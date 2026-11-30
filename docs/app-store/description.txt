@@ -20,7 +20,7 @@ WHERE THE NUMBERS COME FROM
 The 4D-STEM methods are ported from py4DSTEM and checked against it. Where the app departs from py4DSTEM, the source says so and why. Every quantity keeps its calibration and where it came from through display, export and reopening, and every export names the method a result came from and its reference.
 
 YOUR DATA STAYS ON YOUR MAC
-No account, no analytics, no telemetry. Datasets and results are read from and written to your own storage only. The one network request is an optional Materials Project lookup that you start yourself, with your own API key, which is kept in the macOS Keychain.
+No account, no analytics, no telemetry. Datasets and results are read from and written to your own storage only. The one network request is an optional Materials Project search that you start yourself; no account is needed.
 
 OPEN SOURCE
 4DSTEM Studio is free software under GPL-3.0. The source, the issue tracker and the tolerance each function is checked to are linked from the website.

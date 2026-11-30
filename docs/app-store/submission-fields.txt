@@ -8,7 +8,7 @@ Copyright: 2026 Paul Lobpreis
 Price: Free (Tier 0), all territories
 Seller: individual; EU Digital Services Act: non-trader
 Sign-in required for review: No
-Content rights: contains third-party content, with the necessary rights (the optional Materials Project lookup shows Materials Project data, CC BY 4.0, fetched with the user's own key; code ported from GPL-3.0 projects is credited in NOTICE and Licenses/)
+Content rights: contains third-party content, with the necessary rights (the optional Materials Project lookup shows Materials Project data, CC BY 4.0, fetched when the user searches for a phase; code ported from GPL-3.0 projects is credited in NOTICE and Licenses/)
 Export compliance: uses no non-exempt encryption (Info.plist ITSAppUsesNonExemptEncryption = NO; the only encryption is HTTPS through URLSession)
 Version: the release tag's version (Config/Version.xcconfig); build: CURRENT_PROJECT_VERSION, or STORE_BUILD_NUMBER for a re-upload
 Build: uploaded with tools/release.sh --store --upload from the release tag

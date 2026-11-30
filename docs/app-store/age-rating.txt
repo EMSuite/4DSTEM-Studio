@@ -3,7 +3,7 @@ Age rating questionnaire (App Store Connect)
 Features
 - Parental Controls: No
 - Age Assurance: No
-- Unrestricted Web Access: No (the optional Materials Project request is an API call for a crystal structure, not a browser)
+- Unrestricted Web Access: No (the optional Materials Project search is a request for crystal structures, not a browser)
 - User-Generated Content: No
 - Messaging and Chat: No
 - Advertising: No

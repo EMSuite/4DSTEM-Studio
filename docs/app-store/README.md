@@ -9,14 +9,14 @@ One plain UTF-8 file per App Store Connect field. Counts are characters (`wc -m`
 - `name.txt`: 13 / 30
 - `subtitle.txt`: 28 / 30
 - `promotional-text.txt`: 147 / 170
-- `description.txt`: 2799 / 4000 (plain text, no markdown)
+- `description.txt`: 2761 / 4000 (plain text, no markdown)
 - `keywords.txt`: 93 / 100 (comma-separated, no spaces after commas; no word from the name or subtitle, which Apple indexes already, and no other product names)
 - `whats-new.txt`: 900 / 4000 (5.5.0)
 - `category.txt`: primary Education, secondary Productivity (no limit)
 - `urls.txt`: support, marketing and privacy policy URLs on mac4dstem.com (no limit)
 - `age-rating.txt`: questionnaire answers, all None, rating 4+ (no limit)
 - `app-privacy.txt`: Data Not Collected, with the Materials Project reasoning (no limit)
-- `review-notes.txt`: 2899 / 4000
+- `review-notes.txt`: 3071 / 4000
 
 Every claim comes from the README, CHANGELOG or mac4dstem.com as of 2026-11-05; nothing from the roadmap.
 

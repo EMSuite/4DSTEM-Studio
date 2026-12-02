@@ -32,6 +32,19 @@ jobs:
         with:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
+      - name: Point the new release at the Mac App Store
+        # The release notes are release-please's CHANGELOG entry; this adds one line for the store, the first way to get
+        # the app, with the DMG below it as the second. The store follows once Apple has reviewed the version.
+        if: steps.release.outputs.release_created
+        run: |
+          body="$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq .body)"
+          line="**Mac App Store:** [4DSTEM Studio](https://apps.apple.com/app/id6831377995) (this version reaches the store once Apple has reviewed it). The DMG below updates itself."
+          case "$body" in *"apps.apple.com/app/id6831377995"*) exit 0 ;; esac
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq .id)" \
+            -f body="$line"$'\n\n'"$body" >/dev/null
+        env:
+          TAG: ${{ steps.release.outputs.tag_name }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Run CI on the Release PR
         if: steps.release.outputs.pr
         run: gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$(jq -r .headBranchName <<<"$PR")" -f light=true

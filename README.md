@@ -8,6 +8,8 @@ on interactively instead of in scripts.
 4DSTEM Studio is the companion to [Electron Microscopy Studio](https://github.com/EMSuite/Electron-Microscopy-Studio). Both are free, open source and built for
 Apple silicon.
 
+<p align="center"><a href="https://apps.apple.com/app/id6831377995"><img src="https://toolbox.marketingtools.apple.com/api/badges/download-on-the-mac-app-store/black/en-us?size=250x83" alt="Download on the Mac App Store" height="54"></a></p>
+
 <p align="center">
   <img src="docs/images/strain-map-workspace.png" alt="4DSTEM Studio showing a diffraction pattern with detected Bragg disks and a lattice fit, beside the resulting strain map" width="100%">
 </p>
@@ -17,10 +19,11 @@ Documentation: [mac4dstem.com/docs/4dstem-studio](https://mac4dstem.com/docs/4ds
 
 ## Download
 
-Get the signed and notarised DMG:
+Get it from the [Mac App Store](https://apps.apple.com/app/id6831377995), or get the signed and notarised DMG:
 [4DSTEM-Studio.dmg](https://github.com/EMSuite/4DSTEM-Studio/releases/latest/download/4DSTEM-Studio.dmg) (all versions are on the
-[releases page](https://github.com/EMSuite/4DSTEM-Studio/releases)). It needs macOS 26 or later on an Apple silicon Mac.
-Everything it needs is inside the app.
+[releases page](https://github.com/EMSuite/4DSTEM-Studio/releases)). Both need macOS 26 or later on an Apple silicon Mac.
+Everything it needs is inside the app. The App Store version follows each release once Apple has reviewed it, so it can be a
+version behind; the DMG updates itself.
 
 ## What it does
 

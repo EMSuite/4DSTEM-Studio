@@ -18,7 +18,7 @@ Documentation: [mac4dstem.com/docs/4dstem-studio](https://mac4dstem.com/docs/4ds
 ## Download
 
 Get the signed and notarised DMG:
-[mac4DSTEM.dmg](https://github.com/EMSuite/4DSTEM-Studio/releases/latest/download/mac4DSTEM.dmg) (all versions are on the
+[4DSTEM-Studio.dmg](https://github.com/EMSuite/4DSTEM-Studio/releases/latest/download/4DSTEM-Studio.dmg) (all versions are on the
 [releases page](https://github.com/EMSuite/4DSTEM-Studio/releases)). It needs macOS 26 or later on an Apple silicon Mac.
 Everything it needs is inside the app.
 

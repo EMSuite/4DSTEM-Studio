@@ -12,6 +12,10 @@
         {
           "type": "generic",
           "path": "Config/Version.xcconfig"
+        },
+        {
+          "type": "generic",
+          "path": "CITATION.cff"
         }
       ]
     }

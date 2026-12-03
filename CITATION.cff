@@ -1,9 +1,10 @@
 cff-version: 1.2.0
 message: >-
-  If you use mac4DSTEM in published work, please cite both this software and
+  If you use 4DSTEM Studio in published work, please cite both this software and
   the py4DSTEM paper, which is the origin of the underlying methods and the
-  reference implementation this port is validated against.
-title: mac4DSTEM
+  reference implementation this port is validated against. The EMSuite
+  Swift kits it is built on are listed under references.
+title: 4DSTEM Studio
 abstract: >-
   A native macOS application for interactive four-dimensional scanning
   transmission electron microscopy (4D-STEM) analysis on Apple Silicon.
@@ -17,8 +18,9 @@ type: software
 authors:
   - family-names: Lobpreis
     given-names: Paul
-version: 5.0.1
-date-released: "2026-10-23"
+# x-release-please-start-version
+version: 5.5.0
+# x-release-please-end
 license: GPL-3.0-only
 repository-code: https://github.com/EMSuite/4DSTEM-Studio
 url: https://mac4dstem.com
@@ -46,3 +48,51 @@ references:
     start: 712
     end: 743
     doi: 10.1017/S1431927621000477
+  - type: software
+    title: "FormatoKit"
+    abstract: "EMSuite Swift package: file readers and writers for electron microscopy data."
+    authors:
+      - family-names: Lobpreis
+        given-names: Paul
+    license: GPL-3.0-only
+    repository-code: "https://github.com/EMSuite/FormatoKit"
+  - type: software
+    title: "ImagoKit"
+    abstract: "EMSuite Swift package: image processing."
+    authors:
+      - family-names: Lobpreis
+        given-names: Paul
+    license: GPL-3.0-only
+    repository-code: "https://github.com/EMSuite/ImagoKit"
+  - type: software
+    title: "DiffractoKit"
+    abstract: "EMSuite Swift package: electron diffraction."
+    authors:
+      - family-names: Lobpreis
+        given-names: Paul
+    license: GPL-3.0-only
+    repository-code: "https://github.com/EMSuite/DiffractoKit"
+  - type: software
+    title: "SpectroKit"
+    abstract: "EMSuite Swift package: EDS and EELS spectroscopy."
+    authors:
+      - family-names: Lobpreis
+        given-names: Paul
+    license: GPL-3.0-only
+    repository-code: "https://github.com/EMSuite/SpectroKit"
+  - type: software
+    title: "CuboKit"
+    abstract: "EMSuite Swift package: 4D-STEM data cubes."
+    authors:
+      - family-names: Lobpreis
+        given-names: Paul
+    license: GPL-3.0-only
+    repository-code: "https://github.com/EMSuite/CuboKit"
+  - type: software
+    title: "EMSuiteUI"
+    abstract: "EMSuite Swift package: the shared window shell, controls and Metal view of the EMSuite apps."
+    authors:
+      - family-names: Lobpreis
+        given-names: Paul
+    license: GPL-3.0-only
+    repository-code: "https://github.com/EMSuite/EMSuiteUI"

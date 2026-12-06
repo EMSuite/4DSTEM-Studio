@@ -1,0 +1,25 @@
+name: Feedback
+description: Tell us how the app works for you - what is confusing, missing, slow, or good. No bug needed.
+labels: [user feedback]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you. Anything is welcome here: a task that took too many steps, a result you did not trust, a file the app could not read, a feature you expected. For a crash or a wrong number, the Bug report form asks for the details that help most.
+  - type: textarea
+    id: feedback
+    attributes:
+      label: What would you tell us?
+      description: What were you trying to do, and how did the app help or get in the way?
+    validations:
+      required: true
+  - type: input
+    id: data
+    attributes:
+      label: Kind of data (optional)
+      description: Format and instrument, for example "DM4 4D-STEM scan" or "Velox EDS map". Please do not attach datasets.
+  - type: input
+    id: version
+    attributes:
+      label: App version and macOS version (optional)
+      description: App menu, About

@@ -75,6 +75,22 @@ unit_tests() (
   # Warm builds (2026-10-14): a lane's repeated runs may reuse one DerivedData by setting MAC4DSTEM_UNIT_DERIVED_DATA to a
   # directory of its own (kept between runs); unset, the build is cold in a throwaway folder — the landing gate stays cold.
   dd="${MAC4DSTEM_UNIT_DERIVED_DATA:-$work/DerivedData}"
+  # Compilation cache (suite#205, as Electron Microscopy Studio's #1304): MAC4DSTEM_COMPILATION_CACHE names a store that
+  # outlives the run (CI restores and saves it). The build itself stays cold in a folder that is emptied first, but at a
+  # fixed path beside the store: the cache's lookups carry the build paths, so mktemp's random folder would never hit.
+  # A store over 6 GB is emptied (it only ever grows).
+  local -a ccache=()
+  if [[ -n "${MAC4DSTEM_COMPILATION_CACHE:-}" && -z "${MAC4DSTEM_UNIT_DERIVED_DATA:-}" ]]; then
+    local store="$MAC4DSTEM_COMPILATION_CACHE"
+    if [[ -d "$store" ]] && (( $(du -sk "$store" | cut -f1) > 6 * 1024 * 1024 )); then rm -rf "$store"; fi
+    mkdir -p "$store"
+    dd="${store:h}/mac4dstem-unit-derived-data"
+    rm -rf "$dd"; mkdir -p "$dd"
+    ln -s "$store" "$dd/CompilationCache.noindex"
+    trap 'rm -rf "$work" "$dd"' EXIT
+    ccache=(COMPILATION_CACHE_ENABLE_CACHING=YES)
+    echo "unit: compilation cache: $(du -sh "$store" | cut -f1) before the build"
+  fi
   # The scheme runs the suite in parallel (`parallelizable`); the workers are capped at 8, the suite's limit for heavy CPU
   # jobs (load 22-25 on 18 cores through 2026-10-14). MAC4DSTEM_UNIT_PARALLEL=NO runs it serially (the comparison run).
   local -a par=(-parallel-testing-enabled "${MAC4DSTEM_UNIT_PARALLEL:-YES}")
@@ -100,13 +116,14 @@ unit_tests() (
   fi
   # A result bundle, so a failure says WHY (#370): with -quiet and parallel workers the log names a failing test and nothing
   # else, and an intermittent CI failure could not be diagnosed from it (#368, #369).
-  local rc=0
+  local rc=0 started=$SECONDS
   LLVM_PROFILE_FILE="$work/default-%p.profraw" \
     xcodebuild test -project "$ROOT/FourDSTEMStudio.xcodeproj" -scheme FourDSTEMStudio \
       -configuration Debug -destination 'platform=macOS' \
       -derivedDataPath "$dd" "${par[@]}" -resultBundlePath "$work/unit.xcresult" \
       "${only[@]}" -testLanguage en -testRegion US \
-      SWIFT_OPTIMIZATION_LEVEL=-O CODE_SIGNING_ALLOWED=NO "${loud[@]}" || rc=$?
+      SWIFT_OPTIMIZATION_LEVEL=-O CODE_SIGNING_ALLOWED=NO "${ccache[@]}" "${loud[@]}" || rc=$?
+  (( ${#ccache[@]} == 0 )) || echo "unit: compilation cache: $(du -sh "$MAC4DSTEM_COMPILATION_CACHE" | cut -f1) after the build; xcodebuild took $(( SECONDS - started )) s"
   (( rc == 0 )) || print_test_failures "$work/unit.xcresult"
   return $rc
 )

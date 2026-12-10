@@ -307,9 +307,27 @@ jobs:
       - name: Build the package layers standalone (core)
         if: needs.changes.outputs.light != 'true'
         run: tools/run-tests.sh core
+      - name: Restore the compilation cache (GitHub's runners)
+        # suite#205: GitHub's runners start empty, so the unit gate compiled the app and every kit from nothing on each run.
+        # Xcode's compilation cache answers an unchanged compile by content; its store rides in actions/cache, newest first.
+        # Restored on every run, saved only by a run on main (the nightly; the step after the gate), so pull requests read
+        # main's store and never push it out of the repository's 10 GB of caches.
+        if: needs.changes.outputs.light != 'true' && runner.environment == 'github-hosted'
+        uses: actions/cache/restore@v5
+        with:
+          path: ~/Library/Caches/mac4dstem-compilation-cache
+          key: xccache-${{ runner.os }}-${{ github.run_id }}
+          restore-keys: xccache-${{ runner.os }}-
       - name: Run the unit gate
         if: needs.changes.outputs.light != 'true'
-        run: tools/run-tests.sh unit
+        # The Mac keeps its store on disk (outside the workspace) and needs no restore.
+        run: MAC4DSTEM_COMPILATION_CACHE="$HOME/Library/Caches/mac4dstem-compilation-cache" tools/run-tests.sh unit
+      - name: Save the compilation cache (main, GitHub's runners)
+        if: needs.changes.outputs.light != 'true' && runner.environment == 'github-hosted' && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@v5
+        with:
+          path: ~/Library/Caches/mac4dstem-compilation-cache
+          key: xccache-${{ runner.os }}-${{ github.run_id }}
 
   scientific:
     name: scientific (py4DSTEM parity)

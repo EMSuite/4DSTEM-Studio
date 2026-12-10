@@ -269,7 +269,9 @@ jobs:
     # A same-repo pull request: the org's Mac runner while the org variable MACEM_MAC_RUNNER is set and `changes` found it free
     # (MAC OR GITHUB in the header; an empty answer counts as free); a fork PR, tags and the nightly: GitHub's macos-26, the
     # macOS 26 runtime proof. Deleting the variable puts every run back on macos-26 with no PR.
-    runs-on: ${{ needs.changes.outputs.light == 'true' && 'ubuntu-latest' || github.event_name == 'pull_request' && vars.MACEM_MAC_RUNNER && !github.event.pull_request.head.repo.fork && needs.changes.outputs.mac != 'false' && fromJSON(vars.MACEM_MAC_RUNNER) || 'macos-26' }}
+    # The label `github-runner` on a pull request sends it to macos-26 at once (the Mac offline, which `changes` cannot see:
+    # suite rule of 9 Dec 2026, as Electron Microscopy Studio's #1296). Put it on before the push: it is read from the event.
+    runs-on: ${{ needs.changes.outputs.light == 'true' && 'ubuntu-latest' || github.event_name == 'pull_request' && vars.MACEM_MAC_RUNNER && !github.event.pull_request.head.repo.fork && !contains(github.event.pull_request.labels.*.name, 'github-runner') && needs.changes.outputs.mac != 'false' && fromJSON(vars.MACEM_MAC_RUNNER) || 'macos-26' }}
     # The three former jobs' timeouts (unit 90, core 30, inventory 10), summed.
     timeout-minutes: 130
     steps:

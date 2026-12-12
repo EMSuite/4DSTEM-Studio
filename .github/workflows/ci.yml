@@ -159,13 +159,14 @@ jobs:
         if: github.event_name == 'pull_request'
         run: |
           set -euo pipefail
+          files=$(git diff --name-only --no-renames HEAD^1 HEAD)   # on its own line: a failure fails the step, and `unit` runs
           macos=false
           dirs=$(ls -d FourDSTEMStudioTests* tools/run-tests.sh tools/lib 2>/dev/null || true)
           while IFS= read -r f; do
             [ -n "$f" ] || continue
             if [[ "$f" != */* && "$f" == *.md ]] || [[ "$f" == .github/ISSUE_TEMPLATE/* ]]; then
               echo "docs only: $f"
-            elif [[ "$f" == docs/* ]] || [[ "$f" =~ ^(LICENSE|NOTICE|CITATION\.cff|\.gitignore|\.gitattributes|\.github/pull_request_template\.md|\.github/dependabot\.yml)$ ]]; then
+            elif [[ "$f" == docs/* ]] || [[ "$f" =~ ^(LICENSE|NOTICE|CITATION\.cff|\.gitignore|\.github/pull_request_template\.md|\.github/dependabot\.yml)$ ]]; then
               # NON-CODE (suite rule of 12 Dec 2026): repository settings count as docs; an AI review is their gate.
               # A doc or a settings file a test or a tool reads is code to them.
               if [ -n "$dirs" ] && git grep -q -F "$f" -- $dirs; then
@@ -176,7 +177,7 @@ jobs:
             else
               echo "needs macOS: $f"; macos=true
             fi
-          done < <(git diff --name-only --no-renames HEAD^1 HEAD)
+          done <<< "$files"
           echo "macos=$macos" | tee -a "$GITHUB_OUTPUT"
       - name: Light run for a Release PR (LIGHT in the header)
         id: light

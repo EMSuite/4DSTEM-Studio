@@ -138,10 +138,9 @@ final class AppState {
         self.preferences = preferences
         self.operationCenter = OperationCenter(
             beginKeepAwake: {
-                guard preferences.keepAwake else { return nil }
-                return ProcessInfo.processInfo.beginActivity(
-                    options: [.idleSystemSleepDisabled],
-                    reason: "mac4DSTEM analysis run"
+                ProcessInfo.processInfo.beginActivity(
+                    options: AppState.analysisActivityOptions(keepAwake: preferences.keepAwake),
+                    reason: "4DSTEM Studio analysis run"
                 )
             },
             endKeepAwake: { ProcessInfo.processInfo.endActivity($0) }
@@ -1275,6 +1274,12 @@ final class AppState {
     var activeOperation: String? { operationCenter.activeOperation }
 
     var canCancelActiveOperation: Bool { operationCenter.canCancel }
+
+    /// What macOS is told while an analysis runs. Always user-initiated work: without it a run in a covered or background window
+    /// (an agent drives the app, or the user works elsewhere) is slowed by App Nap (#517). The setting adds "no idle sleep".
+    nonisolated static func analysisActivityOptions(keepAwake: Bool) -> ProcessInfo.ActivityOptions {
+        keepAwake ? .userInitiated : .userInitiatedAllowingIdleSystemSleep
+    }
 
     func beginCancellableOperation(
         _ name: String, status: String, totalUnits: Int? = nil

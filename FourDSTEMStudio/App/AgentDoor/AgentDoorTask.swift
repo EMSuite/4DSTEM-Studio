@@ -59,7 +59,8 @@ extension Mac4DSTEMAgentDoor {
                       + "pixels each tolerance is, and scale_phase_matching_to_detector sets them to one pixel. Changing the "
                       + "classifier resets min_intensity_fraction to the classifier's default, as the picker does. "
                       + "orientation_source is structures (orientations found from each phase's structure, the default) or "
-                      + "typedZones (each phase matched at its typed zone axis). add_phase, set_phase and remove_phase change the "
+                      + "typedZones (each phase matched at its typed zone axis). A setting the current source or classifier does not "
+                      + "use is stored and named in the answer's not_used_now, with what would make it count. add_phase, set_phase and remove_phase change the "
                       + "phase list.",
                   input: .window,
                   parameters: PhaseSetting.all.map(\.parameter) + [
@@ -83,7 +84,13 @@ extension Mac4DSTEMAgentDoor {
             }
             // An Output line names what the agent set, so the person sees which values were not theirs.
             state.statusText = agentChangeLine("Phase mapping", call.arguments)
-            return .json(phaseMappingSettings(of: state))
+            var answer = phaseMappingSettings(of: state)
+            // Judged after every change of this call: the source and the classifier may have come with the setting (#334).
+            answer["not_used_now"] = PhaseSetting.all.map(\.parameter.name).filter { call.arguments[$0] != nil }.compactMap { name in
+                PhaseSetting.appliesOnlyWith(name, source: product.orientationSource, rule: product.matching.classificationRule)
+                    .map { ["setting": name, "applies_with": $0] }
+            }
+            return .json(answer)
         },
         AgentTool(name: "scale_phase_matching_to_detector", title: "Scale to This Detector",
                   summary: "Sets Phase mapping's pair radius and matrix removal to one detector pixel and \"not indexed above\" to "
@@ -191,6 +198,29 @@ extension Mac4DSTEMAgentDoor {
                          read: { $0[keyPath: path] }, apply: { $1[keyPath: path] = Int($0) })
         }
 
+        /// The settings that would make `name` count, or nil when a run uses it now. A structures run reads five of them
+        /// (`runPhaseMappingFromStructures`); a typed run reads its classifier's own cutoffs only. The panel shows the same split.
+        static func appliesOnlyWith(_ name: String, source: PhaseOrientationSource,
+                                    rule: PhaseVectorSettings.ClassificationRule) -> String? {
+            let ownRule: PhaseVectorSettings.ClassificationRule? = switch name {
+            case "not_indexed_above_inv_angstrom": .search
+            case "residual_cutoff_inv_angstrom", "direct_matrix_max_vectors", "min_specific_reflections": .knownVariants
+            default: nil
+            }
+            switch source {
+            case .structures:
+                let used: Set<String> = ["max_q_inv_angstrom", "ignore_peaks_beyond_inv_angstrom", "pair_radius_inv_angstrom",
+                                         "matrix_removal_inv_angstrom", "residual_cutoff_inv_angstrom"]
+                if used.contains(name) { return nil }
+                return "orientation_source typedZones" + (ownRule.map { " and classifier \($0.rawValue)" } ?? "")
+            case .typedZones:
+                guard let ownRule, ownRule != rule else { return nil }
+                return "classifier \(ownRule.rawValue)"
+            case .grains:
+                return nil
+            }
+        }
+
         static let all: [PhaseSetting] = [
             PhaseSetting(parameter: AgentParameter("classifier", .choice(PhaseVectorSettings.ClassificationRule.allCases.map(\.rawValue)),
                                                    summary: "search (the shipped rule) or knownVariants (Thronsen et al. 2024)."),
@@ -209,8 +239,8 @@ extension Mac4DSTEMAgentDoor {
                    \.matching.matrixToleranceInvAngstrom),
             number("not_indexed_above_inv_angstrom", 0...1, "search only: a best match farther than this is not indexed, Å⁻¹.",
                    \.matching.notIndexedAboveInvAngstrom),
-            number("residual_cutoff_inv_angstrom", 0...1, "knownVariants only: a winner whose mean residual is above this is not "
-                       + "indexed, Å⁻¹.", \.matching.residualCutoffInvAngstrom),
+            number("residual_cutoff_inv_angstrom", 0...1, "structures, or typedZones with knownVariants: a winner whose mean residual "
+                       + "is above this is not indexed, Å⁻¹.", \.matching.residualCutoffInvAngstrom),
             integer("direct_matrix_max_vectors", 0...1000, "knownVariants only: positions with at most this many surviving peaks "
                         + "are the matrix.", \.matching.directMatrixMaximumVectors),
             integer("min_specific_reflections", 0...1000, "knownVariants only: a winner matching fewer reflections the matrix "

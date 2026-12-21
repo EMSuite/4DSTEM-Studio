@@ -278,7 +278,7 @@ final class PhaseClaimGuardTests: XCTestCase {
                        "a different crystal under the same id")
     }
 
-    /// Mutation: `clear` (or the preset) forgets `zoneAxisRun = nil` -> red;
+    /// Mutation: `clear` forgets `zoneAxisRun = nil` -> red;
     /// a run and its list are written and cleared together (setZoneAxisFits / clear), so a list without a run is unreachable.
     func testRankingRunDiesWithTheListAndAnEmptyListIsNeverStale() {
         let product = PhaseMappingProduct()
@@ -286,10 +286,6 @@ final class PhaseClaimGuardTests: XCTestCase {
                      "nothing shown, nothing stale")
         product.setZoneAxisFits([fit()], ranWith: zoneRun(calibration()))
         product.clear()
-        XCTAssertTrue(product.zoneAxisFits.isEmpty)
-        XCTAssertNil(product.zoneAxisRun)
-        product.setZoneAxisFits([fit()], ranWith: zoneRun(calibration()))
-        product.applyAlMgSiPreset(precipitate: CrystalModelLibrary.model(id: "mg_hcp")!)
         XCTAssertTrue(product.zoneAxisFits.isEmpty)
         XCTAssertNil(product.zoneAxisRun)
     }

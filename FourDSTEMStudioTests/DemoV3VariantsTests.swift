@@ -3,7 +3,7 @@
 //  Role: Count variants on the simulated Al-Mg-Si demo, version 3 (mac4DSTEM#115). Version 2 planted beta'' at the matrix's in-plane
 //        angle plus 0 or 90 degrees, which is no variant of the Andersen 1998 relationship, so every object came out unassigned.
 //        Version 3 plants each precipitate as one of the twelve variants (`truth_edx.json`: `precipitates[].variant`, in DiffractoKit's
-//        order). The test runs the app's own steps (open, origin, disks, the Al-Mg-Si preset, Map Phases, objects, Count variants at
+//        order). The test runs the app's own steps (open, origin, disks, the Al-Mg-Si phase list, Map Phases, objects, Count variants at
 //        default settings) and compares each planted precipitate's object with its planted variant.
 //  Gate:  real files, outside the repo (References/demo-edx-v3/AlMgSi_4D_EDX.dm4, 254 MB, and the beta'' CIF): skipped when they are
 //        not there. `MACEM_REFERENCES` names the folder that holds `mac4DSTEM/`; otherwise the repo's own `References`.
@@ -28,7 +28,7 @@ final class DemoV3VariantsTests: XCTestCase {
     ///   0.31 degrees from the variant. On version 2 none of the six end-on needles was assigned.
     /// - No precipitate is assigned a variant other than its planted one.
     /// - Not assigned, and not this file's fault: E2 (variant 4), E3 and E6 (variant 5) are "ambiguous", the entry the phase map chose
-    ///   for them lies about 27 degrees from every variant (#197); the needles in the foil plane H1 and V1 are objects of the preset's
+    ///   for them lies about 27 degrees from every variant (#197); the needles in the foil plane H1 and V1 are objects of the list's
     ///   second phase entry and get no value, and H2 has no object (#198). The two regions of another phase (Q1, Q2) have no variant.
     func testCountVariantsGivesThePlantedVariants() async throws {
         let folder = Self.references.appendingPathComponent("demo-edx-v3")
@@ -45,7 +45,10 @@ final class DemoV3VariantsTests: XCTestCase {
         await state.calibrateOrigin()
         state.navigation.analysisMode = .disks
         _ = await state.runDiskDetection()
-        state.applyAlMgSiPreset(precipitateCIF: cif)
+        let precipitate = try CIFModelImport.crystalModel(from: String(contentsOf: cif, encoding: .utf8),
+                                                          fileBaseName: cif.deletingPathExtension().lastPathComponent)
+        state.acomSession.importedCrystalModels.append(precipitate)
+        state.phaseMapping.useAlMgSiPhaseList(precipitate: precipitate)
         state.navigation.analysisMode = .phaseMapping
         _ = await state.runPhaseMapping()
         let map = try XCTUnwrap(state.phaseMapping.map, state.statusText)

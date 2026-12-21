@@ -8,19 +8,10 @@ import Foundation
 import FormatoCore
 
 extension FormatoArray {
-    /// In bounds by construction (mac4DSTEM#300 asked): `FormatoArray.init` refuses bytes that are not exactly `count × byteSize`.
-    /// delete at FormatoKit 0.16.0: `FormatoArray.floats()` (colour types become a refusal at the call sites).
-    /// Every element as Float, in C order, each converted the way a C cast does (round to nearest even; what `H5Dread` into
-    /// `H5T_NATIVE_FLOAT` did): float32 is copied as stored. Nil for a colour type, which no 4D source holds.
+    /// Every element as Float, in C order, each converted the way a C cast does (FormatoKit's `floats()`). Nil for a colour type,
+    /// which no 4D source holds: the kit would hand back its samples interleaved.
     package nonisolated func float32Values() -> [Float]? {
-        let n = count
-        guard dataType.convertsToFloat32 else { return nil }
-        return bytes.withUnsafeBytes { p -> [Float] in
-            [Float](unsafeUninitializedCapacity: n) { out, initialized in
-                if let base = out.baseAddress { _ = dataType.convertToFloat32(p, count: n, into: base) }
-                initialized = n
-            }
-        }
+        dataType.convertsToFloat32 ? floats() : nil
     }
 }
 
@@ -38,8 +29,8 @@ extension FormatoDataType {
     package nonisolated var isHeldAsStored: Bool { convertsToFloat32 && byteSize <= MemoryLayout<Float>.stride }
 
     /// Converts `count` little-endian elements at the start of `p` (any alignment) to Float into `out`, each the way a C cast
-    /// does. The one conversion of `FormatoArray.float32Values()` and of every read out of a stored-type resident cube, so the
-    /// two are bit-identical. Returns false (and writes nothing) for a colour type.
+    /// does. Every read out of a stored-type resident cube converts with it; `FormatoArray.floats()` rounds the same way, so a
+    /// resident and a streamed read are bit-identical. Returns false (and writes nothing) for a colour type.
     @discardableResult
     package nonisolated func convertToFloat32(
         _ p: UnsafeRawBufferPointer, count n: Int, into out: UnsafeMutablePointer<Float>

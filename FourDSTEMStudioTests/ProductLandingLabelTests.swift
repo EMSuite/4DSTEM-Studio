@@ -131,7 +131,7 @@ final class ProductLandingLabelTests: XCTestCase {
         let state = try await openedState()
         assertRAndQDiffer(state)
         let beta = try XCTUnwrap(CrystalModelLibrary.model(id: "mg_hcp"))
-        state.phaseMapping.applyAlMgSiPreset(precipitate: beta)
+        state.phaseMapping.useAlMgSiPhaseList(precipitate: beta)
         state.navigation.analysisMode = .disks
         _ = await state.runDiskDetection()
         XCTAssertNotNil(state.resultPresentation.braggVectors, state.statusText)

@@ -85,7 +85,7 @@ final class PhaseLibraryReachTests: XCTestCase {
         } }
         state.resultPresentation.setBraggVectors(BraggVectors(scanWidth: d.rx, scanHeight: d.ry, peaks: peaks))
 
-        state.phaseMapping.applyAlMgSiPreset(precipitate: beta)
+        state.phaseMapping.useAlMgSiPhaseList(precipitate: beta)
         state.navigation.analysisMode = .phaseMapping
         let outcome = await state.runPhaseMapping()
         XCTAssertEqual(outcome, .published, state.statusText)
@@ -133,7 +133,7 @@ final class AlMgSiDemoPhaseMappingTests: XCTestCase {
         state.navigation.analysisMode = .disks
         _ = await state.runDiskDetection()
         XCTAssertNotNil(state.resultPresentation.braggVectors, state.statusText)
-        state.phaseMapping.applyAlMgSiPreset(precipitate: CrystalModel(
+        state.phaseMapping.useAlMgSiPhaseList(precipitate: CrystalModel(
             id: "preset_betaDoublePrime", displayName: "betaDoublePrime",
             structure: CrystalPresets.betaDoublePrime, symmetry: .monoclinic, source: .builtIn))
         let outcome = await state.runPhaseMapping()

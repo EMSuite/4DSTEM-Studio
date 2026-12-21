@@ -38,7 +38,7 @@ final class PhaseMappingFromStructuresTests: XCTestCase {
         product.orientationSource = .typedZones
         XCTAssertNotEqual(product.phaseSignature, structures)
         product.orientationSource = .structures
-        product.applyAlMgSiPreset(precipitate: si)
+        product.useAlMgSiPhaseList(precipitate: si)
         XCTAssertEqual(product.orientationSource, .typedZones)
     }
 

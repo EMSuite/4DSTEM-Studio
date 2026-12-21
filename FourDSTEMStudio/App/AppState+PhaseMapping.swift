@@ -905,10 +905,9 @@ extension AppState {
     /// giving them no way to answer it is half a feature — this is the other
     /// half.
     ///
-    /// Reports the top three, because a tie across a symmetry-equivalent
-    /// family is the sign the sweep is behaving (all five sampled ⟨110⟩ tied
-    /// at 39.0 %, measured 2026-09-12) and a user who sees only the winner
-    /// cannot tell a fit from a coin toss.
+    /// Reports the top three families: a user who sees only the winner cannot
+    /// tell a fit from a coin toss, and symmetry-equivalent axes, which tie by
+    /// construction, are one row (`ZoneAxisFamilies`, #341).
     func findMatrixZoneAxis() async -> AnalysisRunOutcome {
         guard let descriptor else { return .failed("Open a dataset first.") }
         if diskDetectionSettingsAreStale {
@@ -1003,7 +1002,8 @@ extension AppState {
         // `fitZoneAxis` returns a total order (count, mean distance, then the
         // axis indices), so which three rows show — and which one is written
         // below — no longer depends on the order the sweep met the axes in.
-        phaseMapping.setZoneAxisFits(Array(fits.prefix(3)), ranWith: zoneAxisRun)
+        let families = ZoneAxisFamilies.onePerFamily(fits, symmetry: crystal.laueGroup)
+        phaseMapping.setZoneAxisFits(Array(families.prefix(3)), ranWith: zoneAxisRun)
         guard winner.isInformative(multiple: matching.chanceMatchMultiple) else {
             return .failed("No zone axis stands out for \(slot.model.displayName): the best, "
                            + "[\(winner.zoneAxis.x) \(winner.zoneAxis.y) \(winner.zoneAxis.z)], "

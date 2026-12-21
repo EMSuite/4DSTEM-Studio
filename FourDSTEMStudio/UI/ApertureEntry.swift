@@ -7,10 +7,10 @@ import DSTEMSession
 /// A virtual-detector value typed into the Imaging inspector (UI audit 2026-10-14, "Aperture is drag-only"): the drag's own rules
 /// applied to a typed number, so a typed aperture and a dragged one can never disagree.
 ///
-/// The edit goes through `Aperture.snappedEdit`, the chokepoint every handle drag uses (an edited radius snapped to whole pixels; a centre snapped and
-/// clamped only when it was actually changed, so a typed radius never re-rounds a fractional fitted centre and never discards
-/// the fitted origin), then `AppState.updateAperture` and `commitApertureChange`, the same two calls a drag makes per tick and at
-/// its end.
+/// The edit goes through `Aperture.snappedEdit`, the chokepoint every handle drag uses (an edited radius snapped to whole
+/// pixels; a centre snapped and clamped only when it was actually changed, so a typed radius never re-rounds a fractional
+/// fitted centre and never discards the fitted origin), then `AppState.updateAperture` and `commitApertureChange`, the same two
+/// calls a drag makes per tick and at its end.
 enum ApertureEntry {
     enum Field: Hashable {
         case centerX, centerY, inner, outer

@@ -384,10 +384,9 @@ package final class PhaseMappingProduct {
     // MARK: Result
 
     package private(set) var map: PhaseMap?
-    /// The top few zone-axis fits from the last `findMatrixZoneAxis`, so the
-    /// panel can show the runners-up. A tie across a symmetry-equivalent
-    /// family is what says the fit is real rather than arbitrary, and only the
-    /// runners-up show it. Cleared with the dataset, like the map.
+    /// The top few zone-axis fits from the last `findMatrixZoneAxis`, one per
+    /// symmetry-equivalent family (#341), so the panel can show the
+    /// runners-up. Cleared with the dataset, like the map.
     package private(set) var zoneAxisFits: [PhaseVectorMatcher.ZoneAxisFit] = []
     /// The Q scale and calibration `zoneAxisFits` were computed under, written
     /// with them and cleared with them (S4: the list used to outlive a

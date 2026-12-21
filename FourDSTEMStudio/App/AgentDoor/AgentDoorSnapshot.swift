@@ -170,10 +170,14 @@ extension AppState {
             "task_settings": AgentJSON.orNull(agentTaskSettings),
             "display": agentDisplay,
         ] as [String: Any]
+        let metrics = activeOperationMetrics()
         snapshot["operation"] = [
             "busy": agentBusy,
             "name": AgentJSON.orNull(activeOperation ?? (datasetSession.isLoading || openInFlight ? "Opening" : nil)),
             "progress": AgentJSON.number(progress),
+            // The status bar's own elapsed time and estimate (#517); null while there is nothing to measure.
+            "elapsed_s": AgentJSON.number(metrics?.elapsed),
+            "remaining_s": AgentJSON.number(metrics?.eta),
             "status": statusText,
             "error": AgentJSON.orNull(errorMessage ?? lastComputeFailure),
             // The last export the door started (#514): writing, written, failed with its error, or cancelled.

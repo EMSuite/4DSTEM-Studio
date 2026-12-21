@@ -51,6 +51,19 @@ final class AgentDoorRunStateTests: XCTestCase {
         XCTAssertEqual(next, id + 1)
     }
 
+    /// A long run says how long it has taken and how long is left, as the status bar does (#517).
+    /// Mutation: either key left out, or the estimate given before there is progress to measure.
+    func testARunningOperationSaysElapsedAndRemainingTime() throws {
+        let state = AppState()
+        XCTAssertTrue(try operation(state)["elapsed_s"] is NSNull, "nothing runs")
+        let token = state.beginCancellableOperation("test run", status: "Testing…", totalUnits: 100)
+        defer { state.finishCancellableOperation(token) }
+        XCTAssertNotNil(try operation(state)["elapsed_s"] as? Double)
+        XCTAssertTrue(try operation(state)["remaining_s"] is NSNull, "no progress yet, so no estimate")
+        state.updateCancellableOperation(token, progress: 0.5, status: "Testing…")
+        XCTAssertNotNil(try operation(state)["remaining_s"] as? Double)
+    }
+
     /// A run whose step fails after it started reports failed and the error. Mutation: state from `finished` alone - red.
     func testAFailedRunSaysFailed() async throws {
         let state = AppState()

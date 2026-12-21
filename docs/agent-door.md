@@ -221,6 +221,7 @@ result's display `orientation` (0, 90, 180, 270) and `mirrored` (display only, n
   reaches that id when the run ends, and `operation.last_run` holds its state (`running`, `finished`, `failed`), its error, the
   status line it ended on (a cancel or a refusal says so there), its length in seconds and `changed_disk_settings`, each disk
   setting it moved with `from` and `to`. A script waits on the id, never on `busy` alone.
+  While something runs, `operation.elapsed_s` and `operation.remaining_s` are the status bar's elapsed time and estimate (#517).
 - **The pattern says when it belongs to the position (#330).** `select_scan_position` answers before the pattern loads.
   `get_detected_disks` and `get_window`'s `pattern` carry `ready`: true once the pattern on screen is the selected position's
   and, in the Disks task with a kernel, its live detection has finished on it; `pattern_scan_position` names the position the

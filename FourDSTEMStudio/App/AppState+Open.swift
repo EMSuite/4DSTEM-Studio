@@ -565,6 +565,9 @@ extension AppState {
         // the last file (its phases, their excitation slabs) never runs on this one unasked. A session file of this
         // dataset brings its own list back (`restorePhaseSetupFromLineage`, below).
         phaseMapping.phases = []
+        // The analysis settings go the same way (#538), but only when the dataset is another one: a promote or a reopen of
+        // the same file keeps them. Before the session restore below, whose own settings win.
+        resetAnalysisSettingsIfNewDataset(sourceDescriptor)
         // Built from the phase map's OWN scan positions and this session's
         // calibration; neither survives a dataset change, so this dies with
         // the map that produced it, not on its own later trigger.

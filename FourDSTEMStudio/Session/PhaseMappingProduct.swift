@@ -348,7 +348,7 @@ package final class PhaseMappingProduct {
     // Explicit so the default initializer is `package` (synthesized ones are internal).
     package nonisolated init() {}
 
-    // MARK: Run controls (survive a dataset change, like StrainProduct's)
+    // MARK: Run controls (another dataset resets them: `resetSettingsForNewDataset`)
 
     /// The phase list. Empty is the honest starting state: this method cannot
     /// guess a specimen's phases, and a pre-seeded aluminium would be a guess
@@ -711,66 +711,7 @@ package final class PhaseMappingProduct {
         return repeated
     }
 
-    /// Al–Mg–Si preset: the DATASET-INDEPENDENT phase setup only (owner
-    /// decision 2026-09-30, from archived the archived notes
-    /// "The app recipe for this cube"). Replaces the phase list with
-    /// Al (matrix, zone [0 0 1]) and the given β″ (Mg5Si6) structure twice —
-    /// zone [0 1 0] (needles end-on) and [0 0 1] (in-plane) — with
-    /// "Parallel to matrix" empty, and selects the Known-variants classifier
-    /// (with that rule's own intensity-floor default, exactly what the picker
-    /// does on a switch). It touches NOTHING else: not the tolerances, not
-    /// the reference settings beyond that floor, and — living elsewhere — not
-    /// the calibration (ellipse, Q, R). A calibration is a property of its
-    /// dataset and is never a default (the threshold rule).
-    /// The β″ structure is passed in because the repo does not redistribute
-    /// its CIF (archived `tools/crystal-structures/make_beta_double_prime.py`).
-    /// Stale zone-axis fits belonged to the old list and are dropped.
-    package func applyAlMgSiPreset(precipitate: CrystalModel,
-                                   matrix: CrystalModel? = CrystalModelLibrary.model(id: "al_fcc")) {
-        guard let matrix else { return }
-        phases = [
-            PhaseMappingSlot(model: matrix, isMatrix: true, u: 0, v: 0, w: 1),
-            PhaseMappingSlot(model: precipitate, isMatrix: false, u: 0, v: 1, w: 0),
-            PhaseMappingSlot(model: precipitate, isMatrix: false, u: 0, v: 0, w: 1),
-        ]
-        orientationSource = .typedZones
-        if matching.classificationRule != .knownVariants {
-            matching.classificationRule = .knownVariants
-            reference.minimumIntensityFraction =
-                PhaseMappingRuleDefaults.minimumIntensityFraction(for: .knownVariants)
-        }
-        zoneAxisFits = []
-        zoneAxisRun = nil
-    }
-
-    // MARK: Undo (UI audit 2026-10-14): what the preset and the minus button take away can be put back
-
-    /// What the Al–Mg–Si preset replaces, taken before it runs: the phase list, the classifier it selects, that
-    /// rule's intensity floor and the zone-axis ranking it drops. (A map already made stays; it was made with the
-    /// list as it was, and `isStale` says so either way.)
-    package struct ListSnapshot: Equatable {
-        package let phases: [PhaseMappingSlot]
-        package let classificationRule: PhaseVectorSettings.ClassificationRule
-        package let orientationSource: PhaseOrientationSource
-        package let minimumIntensityFraction: Double
-        package let zoneAxisFits: [PhaseVectorMatcher.ZoneAxisFit]
-        package let zoneAxisRun: ZoneAxisRun?
-    }
-
-    package var listSnapshot: ListSnapshot {
-        ListSnapshot(phases: phases, classificationRule: matching.classificationRule, orientationSource: orientationSource,
-                     minimumIntensityFraction: reference.minimumIntensityFraction,
-                     zoneAxisFits: zoneAxisFits, zoneAxisRun: zoneAxisRun)
-    }
-
-    package func restoreList(_ snapshot: ListSnapshot) {
-        phases = snapshot.phases
-        matching.classificationRule = snapshot.classificationRule
-        orientationSource = snapshot.orientationSource
-        reference.minimumIntensityFraction = snapshot.minimumIntensityFraction
-        zoneAxisFits = snapshot.zoneAxisFits
-        zoneAxisRun = snapshot.zoneAxisRun
-    }
+    // MARK: Undo (UI audit 2026-10-14): what the minus button takes away can be put back
 
     /// A phase taken out of the list, with where it stood.
     package struct Removal {
@@ -935,5 +876,16 @@ package final class PhaseMappingProduct {
         zoneAxisFits = []
         zoneAxisRun = nil
         if hadMap { generation += 1; onChange?() }
+    }
+
+    /// Another dataset opened (#538): the run controls back to their defaults. The phase list is emptied by every
+    /// activation (#294), not here.
+    package func resetSettingsForNewDataset() {
+        let fresh = PhaseMappingProduct()
+        reference = fresh.reference
+        matching = fresh.matching
+        orientationSource = fresh.orientationSource
+        grainsReliableAbove = fresh.grainsReliableAbove
+        orientationPhase = fresh.orientationPhase
     }
 }

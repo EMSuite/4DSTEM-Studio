@@ -96,6 +96,9 @@ package final class SpectroscopySession {
     /// The 4D file whose open attached this spectrum image (a GMS joint attach), registered or not; nil for a spectrum
     /// image opened on its own. A cube from another file starts without it (mac4DSTEM#322).
     package var attachedCubePath: String?
+    /// The file the method's typed thickness belongs to; nil before the first spectrum image. Outlives `close()`, so a
+    /// detach between two files does not hide the change.
+    package var thicknessFilePath: String?
     /// The newest pool request; a build that lands for an older one is dropped (the window bumps it).
     package var poolRequest = 0
     /// The build in flight, so a newer request can cancel it.
@@ -105,8 +108,8 @@ package final class SpectroscopySession {
 
     /// Takes a spectrum image as this window's, and starts the room over on it:
     /// no elements yet (the proposer runs on open, WP3). The method is kept — it is the user's
-    /// choice, not a property of the file (as `DiffractionGroupsProduct`
-    /// keeps its run controls across datasets).
+    /// choice, not a property of the file — except the specimen thickness
+    /// (`AppState.dropThicknessOfAnotherFile`).
     package func open(_ source: any SpectrumImageSource) {
         self.source = source
         selectedTool = .edx

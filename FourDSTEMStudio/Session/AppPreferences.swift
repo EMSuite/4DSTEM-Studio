@@ -163,8 +163,8 @@ package final class AppPreferences {
         didSet { persist(figureFormat, forKey: Keys.figureFormat) }
     }
 
-    /// `false` is today's shipped behaviour: nothing calls
-    /// `ProcessInfo.beginActivity` for an interactive run today.
+    /// Whether a run also keeps the Mac from idle sleep. Every run is declared to macOS as user-initiated work either way
+    /// (`AppState.analysisActivityOptions`).
     package var keepAwake: Bool {
         didSet { persist(keepAwake, forKey: Keys.keepAwake) }
     }

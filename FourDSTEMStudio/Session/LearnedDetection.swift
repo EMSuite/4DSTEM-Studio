@@ -173,13 +173,20 @@ package final class LearnedDetectionSession {
     /// Dataset activation: the two compared runs and the probe reference die
     /// with the dataset (the probe reference mirrors `AppState.probeKernel`'s
     /// own lifecycle — a stale probe from a different detector grid is not
-    /// just outdated, it is the wrong shape). The option, the threshold, and
-    /// the loaded detector survive: they are session-scoped, not dataset-scoped.
+    /// just outdated, it is the wrong shape). The loaded detector survives: it
+    /// is app-wide. The option and the threshold are `resetSettingsForNewDataset`'s.
     package func clear() {
         lastClassical = nil
         lastLearned = nil
         probeReference = nil
         onDatasetCleared?()
+    }
+
+    /// Another dataset opened (#538): the detector option and its threshold back to their defaults. Restored disks set both
+    /// from their session, so kept they would run the previous session's detector here. The active model stays (app-wide).
+    package func resetSettingsForNewDataset() {
+        detectorClass = .classical
+        threshold = LearnedDiskDetector.defaultThreshold
     }
 
     /// Both runs are on the same (freshly cleared) dataset because `clear()`

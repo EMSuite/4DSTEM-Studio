@@ -69,6 +69,7 @@ extension AppState {
         spectroscopy.open(source)
         spectroscopy.attachedCubePath = hasDataset ? descriptor?.filePath : nil
         wireEDS()
+        dropThicknessOfAnotherFile(opening: source.metadata.filePath)   // before the bind, which cancels the old image's work
         edx.bind(source)
         // E1: the only registration the app states is the identity of a GMS joint attach (same Experiment ID and scan grid).
         if hasDataset, source.metadata.sameScanAsCube {

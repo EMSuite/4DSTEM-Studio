@@ -429,7 +429,7 @@ package nonisolated enum ObjectVariantAssigner {
     /// them is a tie, and the variant index and the needle direction are counted in the matrix frame: without this the same needles were
     /// numbered differently from run to run (mac4DSTEM#155). Only operators that keep the beam are used, so the zone axis the user chose
     /// and the end-on direction keep their names. A crystal without a standard setting is returned unchanged.
-    /// INTERIM in the app: the rule belongs beside `OrientationVariantSet` in DiffractoKit; delete at DiffractoKit 0.13.0.
+    /// INTERIM in the app: the rule belongs beside `OrientationVariantSet` in DiffractoKit; delete when DiffractoKit#280 ships.
     package static func canonicalMatrixOrientation(_ orientation: simd_double3x3, crystal: CrystalStructure) -> simd_double3x3 {
         guard let symmetry = PhaseModel.orientationSymmetry(of: crystal) else { return orientation }
         let beam = orientation.columns.2

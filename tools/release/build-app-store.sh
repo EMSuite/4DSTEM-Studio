@@ -7,8 +7,9 @@
 #
 # Needs Xcode signed in to Paul's Apple ID (team 3B8SMSSAX4): -allowProvisioningUpdates lets Xcode create the
 # "Apple Distribution" and "Mac Installer Distribution" certificates and the App Store profiles on first use.
-# STORE_BUILD_NUMBER overrides CURRENT_PROJECT_VERSION when a version has to be uploaded a second time (App Store
-# Connect refuses a build number it has seen for that version).
+# The build number comes from the version: 5.6.0 is 5060000 (major, two digits minor, two digits patch, 00), so each release's
+# is higher than the last, which App Store Connect requires. A second upload of the same version needs a higher one:
+# STORE_BUILD_NUMBER=5060001 (#547).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 . "$(dirname "$0")/../lib/developer-dir.sh"
@@ -22,8 +23,11 @@ EXPORT="$OUT/store"
 mkdir -p "$OUT"
 rm -rf "$ARCHIVE" "$EXPORT"
 
-BUILD_ARGS=()
-[[ -n "${STORE_BUILD_NUMBER:-}" ]] && BUILD_ARGS+=("CURRENT_PROJECT_VERSION=$STORE_BUILD_NUMBER")
+VERSION="$(sed -n 's/^MARKETING_VERSION = //p' "$ROOT/Config/Version.xcconfig")"
+[[ "$VERSION" =~ '^([0-9]+)\.([0-9]{1,2})\.([0-9]{1,2})$' ]] \
+  || { echo "FAIL: MARKETING_VERSION '$VERSION' in Config/Version.xcconfig is not major.minor.patch" >&2; exit 1; }
+BUILD_NUMBER="${STORE_BUILD_NUMBER:-$(( match[1] * 1000000 + match[2] * 10000 + match[3] * 100 ))}"
+echo "store build number: $VERSION ($BUILD_NUMBER)"
 
 # MACEM_STORE_BUILD=YES is the one switch the store build flips: the Sparkle updater (#122) compiles only when it is
 # not set, because the App Store refuses an app that updates itself.
@@ -35,7 +39,7 @@ xcodebuild archive \
   -allowProvisioningUpdates \
   CODE_SIGN_STYLE=Automatic DEVELOPMENT_TEAM="$TEAM" \
   MACEM_STORE_BUILD=YES \
-  "${BUILD_ARGS[@]}"
+  "CURRENT_PROJECT_VERSION=$BUILD_NUMBER"
 
 xcodebuild -exportArchive \
   -archivePath "$ARCHIVE" \

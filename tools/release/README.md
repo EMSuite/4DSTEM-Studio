@@ -170,7 +170,8 @@ Sparkle. Output: `build/release/<stamp>/store/mac4DSTEM.pkg`.
 - Validate and upload need an App Store Connect API key: `ASC_KEY_ID`, `ASC_ISSUER_ID`, the `.p8` in
   `~/.appstoreconnect/private_keys/`. With the key, `--store` validates; `--store --upload` validates and uploads.
   Without it the run stops after the checks.
-- A second upload of the same version needs a new build number: `STORE_BUILD_NUMBER=2 tools/release.sh --store --upload`.
+- The build number comes from the version (5.6.0 is 5060000), so each release's is higher than the last. A second upload of
+  the same version needs a higher one: `STORE_BUILD_NUMBER=5060001 tools/release.sh --store --upload`.
 
 ### The App Store submission, as it ran for 5.2.0 (2026-11-06)
 

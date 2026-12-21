@@ -27,6 +27,112 @@ import ImageIO
 import UniformTypeIdentifiers
 import ShellMetal
 
+/// The key of a categorical map on an exported figure: the rows the pane's `CategoricalLegend` shows, in the colorbar's place and
+/// its measures (a 14 pt swatch for the 14 pt bar, the label 19 pt in, the same font). The column grows with the longest name and
+/// wraps it past `wrapWidth`; a name is never cut.
+struct FigureLegend {
+    var title: String?
+    var rows: [CategoricalLegendRow]
+
+    static let swatchSide = 14
+    static let labelOffset: CGFloat = 19
+    static let rowGap: CGFloat = 5
+    static let wrapWidth: CGFloat = 220
+
+    /// One line of the legend; `top` counts down from the legend's top edge. The title has no swatch.
+    struct PlacedRow {
+        var label: String
+        var swatch: CategoricalLegendRow?
+        var top: CGFloat
+        var textHeight: CGFloat
+        var height: CGFloat
+    }
+
+    private static var attributes: [NSAttributedString.Key: Any] {
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineBreakMode = .byWordWrapping
+        return [
+            .font: NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .regular),
+            .foregroundColor: NSColor.white,
+            .paragraphStyle: paragraph,
+        ]
+    }
+
+    private static func lineWidth(_ text: String) -> CGFloat {
+        ceil((text as NSString).size(withAttributes: attributes).width) + 1
+    }
+
+    /// The labels' width: the longest name's, at most `wrapWidth`, but never less than the longest single word.
+    var textWidth: CGFloat {
+        var names = rows.map { $0.label }
+        if let title { names.append(title) }
+        let widest = names.map { Self.lineWidth($0) }.max() ?? 0
+        let longestWord = names.flatMap { $0.split(separator: " ") }.map { Self.lineWidth(String($0)) }.max() ?? 0
+        return min(widest, max(Self.wrapWidth, longestWord))
+    }
+
+    /// What the legend adds to the figure's width, its gap to the image included; at least the colorbar's 76 pt.
+    var columnWidth: CGFloat { max(76, 14 + Self.labelOffset + textWidth) }
+
+    var height: CGFloat { placedRows.last.map { $0.top + $0.height } ?? 0 }
+
+    var placedRows: [PlacedRow] {
+        let width = textWidth
+        var placed: [PlacedRow] = []
+        var top: CGFloat = 0
+        func place(_ label: String, swatch: CategoricalLegendRow?) {
+            // `.usesFontLeading` as in `captionTextHeight`: `draw(in:)` lays out with it.
+            let bounds = (label as NSString).boundingRect(
+                with: NSSize(width: width, height: .greatestFiniteMagnitude),
+                options: [.usesLineFragmentOrigin, .usesFontLeading],
+                attributes: Self.attributes, context: nil)
+            let textHeight = ceil(bounds.height)
+            let height = max(CGFloat(Self.swatchSide), textHeight)
+            placed.append(PlacedRow(label: label, swatch: swatch, top: top, textHeight: textHeight, height: height))
+            top += height + Self.rowGap
+        }
+        if let title { place(title, swatch: nil) }
+        for row in rows { place(row.label, swatch: row) }
+        return placed
+    }
+
+    /// Draws into the current graphics context (y up), its top left corner at (`x`, `top`).
+    func draw(x: CGFloat, top: CGFloat) {
+        let width = textWidth
+        let side = CGFloat(Self.swatchSide)
+        for row in placedRows {
+            let rowTop = top - row.top
+            if let swatch = row.swatch {
+                Self.drawSwatch(swatch, in: NSRect(x: x, y: rowTop - side, width: side, height: side))
+            }
+            let inset = max(0, floor((side - row.textHeight) / 2))   // a single line sits at the swatch's middle
+            (row.label as NSString).draw(
+                in: NSRect(x: row.swatch == nil ? x : x + Self.labelOffset, y: rowTop - inset - row.textHeight,
+                           width: width, height: row.textHeight),
+                withAttributes: Self.attributes)
+        }
+    }
+
+    /// The swatch in the map's own bytes (device RGB, as the map image is), striped by the map's rule at 1 pt per map pixel. The
+    /// thin frame keeps a black or dark swatch visible on the figure's black ground.
+    private static func drawSwatch(_ row: CategoricalLegendRow, in rect: NSRect) {
+        func color(_ tone: PhaseMapPresentation.RGB) -> NSColor {
+            NSColor(deviceRed: CGFloat(tone.r) / 255, green: CGFloat(tone.g) / 255, blue: CGFloat(tone.b) / 255, alpha: 1)
+        }
+        NSColor(deviceWhite: 0.45, alpha: 1).setFill()
+        rect.insetBy(dx: -1, dy: -1).fill()
+        color(row.color).setFill()
+        rect.fill()
+        guard let stripe = row.stripe else { return }
+        color(stripe).setFill()
+        for line in 0..<swatchSide {
+            for column in 0..<swatchSide where !PhaseMapPresentation.isFirstStripeTone(x: column, y: line) {
+                NSRect(x: rect.minX + CGFloat(column), y: rect.maxY - CGFloat(line + 1), width: 1, height: 1).fill()
+            }
+        }
+    }
+}
+
 extension AppState {
 
     // MARK: - Rendering helpers
@@ -56,16 +162,19 @@ extension AppState {
     /// `pixelScale` is the export's pixels per point (1x, 2x, 3x): `image` is already that many times larger than its layout
     /// size, and the margins, text, colorbar and caption are laid out in points exactly as at 1x and drawn at that many pixels per
     /// point, so a 2x figure is the 1x figure with twice the pixels.
+    /// `legend` is the key of a categorical map: it stands where the colorbar stands, and instead of it.
     static func publicationFigure(
         image: CGImage, title: String, caption: String,
         valueRange: (low: Double, high: Double)?, valueUnits: String,
         colormap: ColormapKind, masksNoData: Bool = false, gamma: Float = 1,
-        pixelScale: Int = 1
+        pixelScale: Int = 1, legend: FigureLegend? = nil
     ) -> CGImage {
         let pixels = CGFloat(max(pixelScale, 1))
         let imageWidth = CGFloat(image.width) / pixels, imageHeight = CGFloat(image.height) / pixels   // points
         let margin: CGFloat = 18
-        let colorbarWidth: CGFloat = valueRange == nil ? 0 : 76
+        let colorbarWidth: CGFloat = legend?.columnWidth ?? (valueRange == nil ? 0 : 76)
+        // A legend taller than the image makes the figure taller; it is never cut.
+        let contentHeight = max(imageHeight, legend?.height ?? 0)
         let width = imageWidth + margin * 2 + colorbarWidth
         // The caption WRAPS; the figure grows to hold it (v2 S7). It used to
         // truncate at one 17 pt line with `.byTruncatingTail` — and the
@@ -76,7 +185,7 @@ extension AppState {
         let captionHeight: CGFloat = 41 + captionText
         let size = NSSize(
             width: width,
-            height: imageHeight + margin * 2 + captionHeight
+            height: contentHeight + margin * 2 + captionHeight
         )
         guard let bitmap = NSBitmapImageRep(
             bitmapDataPlanes: nil,
@@ -94,7 +203,7 @@ extension AppState {
         NSColor.black.setFill()
         NSRect(origin: .zero, size: size).fill()
         let imageRect = NSRect(
-            x: margin, y: margin + captionHeight,
+            x: margin, y: margin + captionHeight + contentHeight - imageHeight,
             width: imageWidth, height: imageHeight
         )
         NSImage(cgImage: image, size: imageRect.size).draw(in: imageRect)
@@ -119,7 +228,9 @@ extension AppState {
                 .paragraphStyle: captionParagraph,
             ]
         )
-        if let range = valueRange {
+        if let legend {
+            legend.draw(x: imageRect.maxX + 14, top: imageRect.maxY)
+        } else if let range = valueRange {
             let lut = Colormaps.lutRGBA(colormap, count: 256)
             let barX = imageRect.maxX + 14
             let barY = imageRect.minY

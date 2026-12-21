@@ -1251,7 +1251,7 @@ private struct ACOMSections: View {
             // retired `tools/acom-groundtruth` (restore: the archived notes
             // tools-retired-2026-09-23.md); no other phase has been measured.
             // Static on purpose: a number with its date and scope, not a promise.
-            InspectorNote("Orientation accuracy, measured on aluminium at 200 templates: exact to the bank's spacing on most zone axes, up to 1.9° off on ⟨011⟩ and 13.6° off on ⟨122⟩. Not measured for other phases; more templates measured worse.")
+            InspectorNote(ACOMAccuracy.note)   // the badge on an angle map reads the same source
                 .help("Measured on 136 planted aluminium patterns across nine zone axes and two azimuthal bins of in-plane rotation (2026-09-15). The angles are the total error against the planted axis: the template bank's own spacing accounts for at most 0.8° of the 13.6°; the rest comes from the score preferring a wrong template when the true one's ring groups straddle an azimuthal bin.")
 
             ACOMScopeControls()
@@ -1442,7 +1442,7 @@ private struct ACOMSections: View {
             if let semantics = appState.acomSession.lastRunSemantics {
                 Label {
                     Text(semantics.scale.provenance.isPhysical
-                         ? "Physical ACOM result" : "Exploratory ACOM result")
+                         ? "Physical Q scale" : "Exploratory Q scale")
                 } icon: {
                     Image(systemName: semantics.scale.provenance.isPhysical
                           ? "checkmark.seal.fill" : "exclamationmark.triangle.fill")

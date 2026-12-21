@@ -106,7 +106,8 @@ final class SoftwareUpdateTests: XCTestCase {
             XCTAssertTrue(feed.contains(part), "feed.py no longer writes \(part)")
         }
         let store = try text("tools/release/build-app-store.sh")
-        for check in ["otool -L", "SUFeedURL", "temporary-exception", "FormatoLibHDF5 FormatoLibSZ FormatoLibAEC"] {
+        for check in ["otool -L", "SUFeedURL", "temporary-exception", "FormatoLibHDF5 FormatoLibSZ FormatoLibAEC",
+                      "CURRENT_PROJECT_VERSION=$BUILD_NUMBER"] {
             XCTAssertTrue(store.contains(check), "build-app-store.sh no longer checks \(check)")
         }
     }

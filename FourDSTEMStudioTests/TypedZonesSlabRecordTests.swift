@@ -28,7 +28,7 @@ final class TypedZonesSlabRecordTests: XCTestCase {
         state.calibrationSession.calibration.originProvenance = .fitted
         state.aperture.centerX = beam.x
         state.aperture.centerY = beam.y
-        state.phaseMapping.applyAlMgSiPreset(precipitate: try XCTUnwrap(CrystalModelLibrary.model(id: "mg_hcp")))
+        state.phaseMapping.useAlMgSiPhaseList(precipitate: try XCTUnwrap(CrystalModelLibrary.model(id: "mg_hcp")))
 
         let candidates = state.phaseMapping.phases.filter { !$0.isMatrix }
         let own = try XCTUnwrap(candidates.first)

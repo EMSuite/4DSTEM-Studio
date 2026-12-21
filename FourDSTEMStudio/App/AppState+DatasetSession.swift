@@ -9,6 +9,29 @@ import ShellEDXModel
 /// recovery, navigation and error presentation.
 extension AppState {
 
+    /// #538, the one rule: every analysis setting that depends on the dataset returns to its default when another dataset
+    /// opens in this window (py4DSTEM takes every setting per call, so nothing carries there either). A new setting joins
+    /// its owner's `resetSettingsForNewDataset`; a new owner joins this list. Settings `activate` derives from the new
+    /// detector (aperture, disk detection, ellipse radii) are set there. What stays: display choices, the ACOM engine,
+    /// imported structures and the active learned model.
+    func resetAnalysisSettingsIfNewDataset(_ source: DatasetDescriptor) {
+        defer { analysisSettingsDataset = (source.filePath, source.datasetPath) }
+        // A fresh window has only defaults.
+        guard let previous = analysisSettingsDataset,
+              previous.filePath != source.filePath || previous.datasetPath != source.datasetPath else { return }
+        calibrationSession.resetSettingsForNewDataset()
+        learnedDetection.resetSettingsForNewDataset()
+        strain.resetSettingsForNewDataset()
+        acomSession.resetSettingsForNewDataset()
+        diffractionGroups.settings = DiffractionEmbedding.Settings()
+        phaseMapping.resetSettingsForNewDataset()
+        precipitateClassification.minimumObjectAreaPx = 1
+        assignPrecipitateThickness(nil)
+        assignPrecipitateVariantSettings(nil)
+        phaseContrast.resetSettingsForNewDataset()
+        ptychography.resetSettingsForNewDataset()
+    }
+
     func openRecent(_ recent: RecentDataset) {
         do {
             let resolved = try WorkspaceRecoveryStore.resolve(recent.bookmark)

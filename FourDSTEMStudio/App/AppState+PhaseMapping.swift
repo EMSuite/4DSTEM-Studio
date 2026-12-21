@@ -1022,40 +1022,6 @@ extension AppState {
         return .published
     }
 
-    /// The Al–Mg–Si typed-zones setup. It left the Add Phase menu with mac4DSTEM#244 (a phase list needs the structures
-    /// only since #184); the typed-zones tests and a replayed session still build their list with it. Import the user's β″
-    /// CIF (not bundled — see `PhaseMappingProduct.applyAlMgSiPreset`), then
-    /// replace the phase list and select the classifier. Calibration is not
-    /// touched; it is per dataset.
-    func applyAlMgSiPreset(precipitateCIF url: URL, undoManager: UndoManager? = nil) {
-        let accessed = url.startAccessingSecurityScopedResource()
-        defer { if accessed { url.stopAccessingSecurityScopedResource() } }
-        do {
-            let text = try String(contentsOf: url, encoding: .utf8)
-            let baseName = url.deletingPathExtension().lastPathComponent
-            let model = try CIFModelImport.crystalModel(from: text, fileBaseName: baseName)
-            if let index = acomSession.importedCrystalModels.firstIndex(where: { $0.id == model.id }) {
-                acomSession.importedCrystalModels[index] = model
-            } else {
-                acomSession.importedCrystalModels.append(model)
-            }
-            acomSession.importedCIFSources[model.id] = PhaseSetupRecord.CIFSource(text: text, fileBaseName: baseName)
-            let before = phaseMapping.listSnapshot
-            phaseMapping.applyAlMgSiPreset(precipitate: model)
-            statusText = "Al–Mg–Si preset: Al (matrix) + \"\(model.displayName)\" at [0 1 0] and [0 0 1], "
-                + "Known variants. Calibrate this dataset yourself."
-            // It replaces the whole phase list: Edit > Undo puts the old one back (UI audit 2026-10-14).
-            let product = phaseMapping
-            ReplaceUndo.register(in: undoManager, target: self, actionName: "Al–Mg–Si Preset",
-                                 before: before, after: product.listSnapshot) { snapshot in
-                product.restoreList(snapshot)
-                return true
-            }
-        } catch {
-            present(error)
-        }
-    }
-
     /// The phase list's minus button. The phase leaves the list at once; Edit > Undo Remove Phase puts it back where
     /// it stood (UI audit 2026-10-14). The same matrix rule as before: removing the matrix promotes the first phase.
     func removePhaseMappingSlot(slotID: UUID, undoManager: UndoManager? = nil) {

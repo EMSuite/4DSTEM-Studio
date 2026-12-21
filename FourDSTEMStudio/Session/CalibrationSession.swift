@@ -179,6 +179,15 @@ package final class CalibrationSession {
         parkedRecordedOrigin = nil
     }
 
+    /// Another dataset opened (#538): how the origin and probe are measured goes back to the defaults. `clear()` leaves
+    /// these, because Clear Calibration is not a new dataset.
+    package func resetSettingsForNewDataset() {
+        let fresh = CalibrationSession()
+        originFitFunction = fresh.originFitFunction
+        originMethod = fresh.originMethod
+        probeRadiusSource = fresh.probeRadiusSource
+    }
+
     /// Is there anything for a clear control to remove? `.unusable` counts: an
     /// origin that failed its own fit gate is present, and clearing it is
     /// exactly what a user does about it.

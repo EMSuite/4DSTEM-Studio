@@ -22,9 +22,9 @@ package final class DiffractionGroupsProduct {
     package nonisolated init() {}
 
     /// Run controls, read by the settings panel and by
-    /// `AppState.runDiffractionGroups()`. Deliberately NOT cleared on
-    /// dataset activation — matches `StrainProduct`'s run controls, so a
-    /// setting the user picked survives switching datasets.
+    /// `AppState.runDiffractionGroups()`. `clear()` leaves them; another
+    /// dataset resets them (`AppState.resetAnalysisSettingsIfNewDataset`),
+    /// as it does `StrainProduct`'s run controls.
     package var settings = DiffractionEmbedding.Settings()
 
     /// The retained result of the last successful run. Survives task
@@ -98,7 +98,7 @@ package final class DiffractionGroupsProduct {
     }
 
     /// Dataset activation: the result and its reference position die with
-    /// the dataset; `settings` survives (see above).
+    /// the dataset; `settings` is not touched here (see above).
     package func clear() {
         let hadResult = result != nil
         result = nil

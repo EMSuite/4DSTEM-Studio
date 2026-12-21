@@ -14,7 +14,7 @@ The door itself (listener, token, Settings section, window list, MCP endpoint) i
 | `get_workflow_guide` | how a person works through a scan here and how to judge each step (topics overview, calibration, disks, phase_mapping); read first (#236) |
 | `list_windows` | the open windows: id, file, workspace and task, whether a run is in progress (the door's own tool) |
 | `get_window` | dataset and loaded view, calibration and its verdict, task and its settings, running operation, displayed result with provenance, disk-detection parameters and statistics, saved results, recipe steps |
-| `get_result_image` | the result figure File > Export writes: colour scale, scale bar, caption |
+| `get_result_image` | the result figure File > Export writes: colour scale (a phase or group map: its legend), scale bar, caption |
 | `get_pattern_image` | the diffraction pattern as its pane shows it; the detector outlined in the Virtual Detector task, the detected disks drawn in the Disks task; `disks` false leaves them off, `crop_x`/`crop_y`/`crop_half` cut and magnify a square of detector pixels (#234) |
 | `get_detected_disks` | the detected disks of the pattern on screen |
 | `get_pattern_values` | the raw counts in a box around a detector pixel, its brightest pixel and the box edge's median (local background), to tell a weak disk from noise (#234) |
@@ -221,13 +221,15 @@ result's display `orientation` (0, 90, 180, 270) and `mirrored` (display only, n
   reaches that id when the run ends, and `operation.last_run` holds its state (`running`, `finished`, `failed`), its error, the
   status line it ended on (a cancel or a refusal says so there), its length in seconds and `changed_disk_settings`, each disk
   setting it moved with `from` and `to`. A script waits on the id, never on `busy` alone.
+  While something runs, `operation.elapsed_s` and `operation.remaining_s` are the status bar's elapsed time and estimate (#517).
 - **The pattern says when it belongs to the position (#330).** `select_scan_position` answers before the pattern loads.
   `get_detected_disks` and `get_window`'s `pattern` carry `ready`: true once the pattern on screen is the selected position's
   and, in the Disks task with a kernel, its live detection has finished on it; `pattern_scan_position` names the position the
   disks were found on.
 - **Origin and result numbers (#330).** `get_window`'s calibration gives `origin_fit_rms_px` (the status line's fit RMS) and
   `origin_method`: `centre_of_mass`, `friedel`, `bragg_peaks` or `manual` from the run in force, else `file`, `session` or null
-  for the detector's middle. The displayed result carries `statistics` over its valid finite pixels: `count_finite`, `mean`,
+  for the detector's middle. The displayed result carries `quantitative_status` and, in `quantitative_status_reason`,
+  why (the badge's own words, null when there is nothing to say), and `statistics` over its valid finite pixels: `count_finite`, `mean`,
   `std` (population, numpy's default ddof 0), `min` and `max`; null for a colour result.
 - **A fresh start on a file (#330).** `open_file` with `without_session` true opens the file with its saved session left aside,
   as Reopen Without Session does: the session file is neither read nor changed.

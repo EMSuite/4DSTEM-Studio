@@ -268,6 +268,20 @@ package final class ACOMSession {
         regionRadius = max(8, min(rx, ry) / 12)
     }
 
+    /// Another dataset opened (#538): the matching settings back to their defaults. The plan goes first, so no setter
+    /// below redraws the previous dataset's map. The engine and the displayed map are the user's choices and stay.
+    package func resetSettingsForNewDataset() {
+        invalidatePlan()
+        let fresh = ACOMSession()
+        quality = fresh.quality
+        refinesInPlaneAngle = fresh.refinesInPlaneAngle
+        exploratoryScale = fresh.exploratoryScale
+        customZ = fresh.customZ
+        customStructure = fresh.customStructure
+        customLatticeA = fresh.customLatticeA
+        reliabilityThreshold = fresh.reliabilityThreshold
+    }
+
     package func invalidateResult() {
         orientationMap = nil
         hasOrientationMap = false

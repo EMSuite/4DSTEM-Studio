@@ -145,6 +145,17 @@ CSV, py4DSTEM `BraggVectors`, calibrated reduced `DataCube` with the recipe.
    `AppState.publishProduct(...)` (`App/AppState.swift`) is the one choke
    point that writes it, and `appState.displayedProduct` is the one read
    site every viewer, comparison and export path uses.
+   *What the badge means (2026-12-21, #414, #539).* "Quantitative" needs a
+   complete calibration for that family when the run was made, and nothing
+   the app itself flags about the run. `AppState.quantitativeVerdict` is the
+   one rule; it reads the run's snapshot and gives its reasons, which travel
+   in provenance as `quantitative_status_reason`. Strain needs a measured,
+   unflagged origin and a detection without warnings; a missing ellipse is
+   named beside the badge. DPC and iDPC need the fitted origin (the DPC angle
+   also the rotation). ACOM angle maps stay "Exploratory" while
+   `ACOMAccuracy` says their error is degrees or unmeasured. The rule has no
+   threshold of its own: strain's basis RMS, support and condition number are
+   shown but do not move the badge.
 7. **Record the recipe.** `Session/SessionReplay.swift` records completed
    runs into a `SessionReplayRecord` — one step per analysis kind, in
    first-run order, not a keystroke log. `Session/ReplayPlan.swift` parses a

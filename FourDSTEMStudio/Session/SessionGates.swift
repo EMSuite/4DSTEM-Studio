@@ -59,6 +59,25 @@ package final class SessionGates {
         calibration.originFitRefusal
     }
 
+    /// What keeps numbers taken about this origin from being called Quantitative (#414), empty when nothing does. Only the
+    /// app's own judgements: where the origin came from, the fit's refusal (`originFitJudgement`) and the readiness row's
+    /// "Flagged" (`originIsFlagged`). A run asks this when it starts and keeps the answer with its result.
+    package func originReasons(
+        kind: Calibration.ReferenceOriginKind, calibration: Calibration, provenance: CalibrationProvenance
+    ) -> [String] {
+        switch kind {
+        case .geometricMiddle:
+            return ["The origin was not calibrated. Run Calibrate Origin in Prepare, then run this again."]
+        case .manualCentre:
+            return ["The origin was set by hand, not measured. Run Calibrate Origin in Prepare, then run this again."]
+        case .fittedMaps, .recordedMean:
+            if let judgement = calibration.originFitJudgement { return [judgement] }
+            guard CalibrationReadinessReport.originIsFlagged(calibration: calibration, provenance: provenance) else { return [] }
+            return ["The origin is flagged: its centre of mass scattered. "
+                + "Run Origin from Bragg Peaks in Prepare, then run this again."]
+        }
+    }
+
     /// May a *reciprocal* measurement be derived in this frame? — the
     /// stricter question (archived `docs/q-calibration-design.md` §2). Q calibration
     /// asks this one; everything that needs only a centred frame keeps

@@ -131,6 +131,20 @@ package struct ACOMScaleSemantics: Sendable, Equatable {
     }
 }
 
+/// How well ACOM's orientations are known, stated once: the Orientation room's note and the badge on an angle map both read it,
+/// so they cannot disagree (#539).
+package nonisolated enum ACOMAccuracy {
+    private static let worstCase = "13.6° off on ⟨122⟩"
+    private static let otherPhases = "ot measured for other phases"
+
+    package static let note = "Orientation accuracy, measured on aluminium at 200 templates: exact to the bank's spacing on most "
+        + "zone axes, up to 1.9° off on ⟨011⟩ and \(worstCase). N\(otherPhases); more templates measured worse."
+
+    /// Why no angle map is called Quantitative. nil once the accuracy is measured and good enough to claim.
+    package static let angleReason: String? =
+        "Orientation angles are up to \(worstCase) for aluminium and n\(otherPhases)."
+}
+
 /// Immutable scientific contract captured when a map finishes. Export and
 /// session persistence use this snapshot, never whichever controls happen to
 /// be visible later.
@@ -145,27 +159,40 @@ package struct ACOMRunSemantics: Sendable, Equatable {
     /// calibration and describe an origin the map was never computed against
     /// (Gate B finding).
     package let originProvenance: [String: String]
+    /// What the app flagged about the run's input (its origin, its disk detection) when it started; empty when nothing (#414).
+    package let qualityReasons: [String]
 
     package init(
         materialModelID: String, materialDescription: String,
         scale: ACOMScaleSemantics,
         materialProvenance: [String: String] = [:],
-        originProvenance: [String: String] = [:]
+        originProvenance: [String: String] = [:],
+        qualityReasons: [String] = []
     ) {
         self.materialModelID = materialModelID
         self.materialDescription = materialDescription
         self.scale = scale
         self.materialProvenance = materialProvenance
         self.originProvenance = originProvenance
+        self.qualityReasons = qualityReasons
     }
 
     package func productStatus(for kind: String) -> ProductQuantitativeStatus {
-        guard scale.provenance.isPhysical else { return .exploratory }
-        if kind.contains("ipf") { return .categorical }
-        if kind.contains("reliability") || kind.contains("score") {
-            return .relative
+        productVerdict(for: kind).status
+    }
+
+    /// The badge of one of this run's maps and why. An angle map needs a calibrated Q scale, a sound origin, a clean disk
+    /// detection and a known accuracy.
+    package func productVerdict(for kind: String) -> ProductQuantitativeVerdict {
+        guard scale.provenance.isPhysical else {
+            return ProductQuantitativeVerdict(status: .exploratory, reasons: [
+                "The Q scale was not calibrated. Set it in Prepare, then run this again."])
         }
-        return .quantitative
+        if kind.contains("ipf") { return ProductQuantitativeVerdict(status: .categorical) }
+        if kind.contains("reliability") || kind.contains("score") {
+            return ProductQuantitativeVerdict(status: .relative)
+        }
+        return ProductQuantitativeVerdict(reasons: qualityReasons + [ACOMAccuracy.angleReason].compactMap { $0 })
     }
 
     package var provenance: [String: String] {

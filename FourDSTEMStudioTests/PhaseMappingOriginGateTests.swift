@@ -36,7 +36,7 @@ final class PhaseMappingOriginGateTests: XCTestCase {
         state.aperture.centerX = beam.x
         state.aperture.centerY = beam.y
         let beta = try XCTUnwrap(CrystalModelLibrary.model(id: "mg_hcp"))
-        state.phaseMapping.applyAlMgSiPreset(precipitate: beta)
+        state.phaseMapping.useAlMgSiPhaseList(precipitate: beta)
         return state
     }
 

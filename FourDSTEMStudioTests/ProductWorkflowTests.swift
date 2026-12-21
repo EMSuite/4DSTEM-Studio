@@ -1023,7 +1023,8 @@ final class ProductWorkflowTests: XCTestCase {
         )
         XCTAssertEqual(physical.productStatus(for: "acom_reliability"), .relative)
         XCTAssertEqual(physical.productStatus(for: "acom_score"), .relative)
-        XCTAssertEqual(physical.productStatus(for: "acom_phi1"), .quantitative)
+        // #539: the app's own note says angles are up to 13.6° off, so an angle map claimed too much.
+        XCTAssertEqual(physical.productStatus(for: "acom_phi1"), .exploratory)
         XCTAssertEqual(physical.productStatus(for: "acom_ipf_z"), .categorical)
         XCTAssertEqual(physical.provenance["q_scale_provenance"], "imported_file")
     }

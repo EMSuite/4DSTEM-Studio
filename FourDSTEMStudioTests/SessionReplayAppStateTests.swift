@@ -597,10 +597,10 @@ final class SessionReplayAppStateTests: XCTestCase {
 extension SessionReplayAppStateTests {
 
     /// Any structure that is not Al stands in for the precipitate CIF (as in
-    /// `AlMgSiPresetTests`); the demo carries a physical Q scale.
+    /// `AlMgSiPhaseListFixture`); the demo carries a physical Q scale.
     private func preparePhaseMapping(_ state: AppState) throws {
         let beta = try XCTUnwrap(CrystalModelLibrary.model(id: "mg_hcp"))
-        state.phaseMapping.applyAlMgSiPreset(precipitate: beta)
+        state.phaseMapping.useAlMgSiPhaseList(precipitate: beta)
     }
 
     private func detectDisks(_ state: AppState, _ context: String) async {

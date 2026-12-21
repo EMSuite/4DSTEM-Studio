@@ -14,6 +14,7 @@
 import XCTest
 import DSTEMCore
 import DSTEMSession
+@testable import FourDSTEMStudio
 
 @MainActor
 final class OperationCenterKeepAwakeTests: XCTestCase {
@@ -96,5 +97,17 @@ final class OperationCenterKeepAwakeTests: XCTestCase {
         XCTAssertTrue(center.finish(token))
         XCTAssertEqual(counter.ends, 1)
         XCTAssertFalse(center.isBusy)
+    }
+
+    // MARK: 5 — what the activity says (#517)
+
+    /// Every run is user-initiated work, so App Nap leaves it alone; only the setting also holds off idle sleep.
+    /// Mutation: no activity while the setting is off (the shipped 5.5.0), or the setting ignored.
+    func testARunIsUserInitiatedWorkWhateverTheSetting() {
+        let off = AppState.analysisActivityOptions(keepAwake: false), on = AppState.analysisActivityOptions(keepAwake: true)
+        XCTAssertTrue(off.contains(.userInitiatedAllowingIdleSystemSleep))
+        XCTAssertFalse(off.contains(.idleSystemSleepDisabled), "the Mac may sleep when the setting is off")
+        XCTAssertTrue(on.contains(.userInitiatedAllowingIdleSystemSleep))
+        XCTAssertTrue(on.contains(.idleSystemSleepDisabled))
     }
 }

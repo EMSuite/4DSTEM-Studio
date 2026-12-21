@@ -1,6 +1,6 @@
 //
 //  ReplaceUndoTests.swift
-//  UI audit 2026-10-14, A (safety): Import Labels, the Al-Mg-Si preset and the phase minus button replace or
+//  UI audit 2026-10-14, A (safety): Import Labels and the phase minus button replace or
 //  remove hand-made work, so each registers its undo with the window's `UndoManager` (`ReplaceUndo`). Driven with
 //  a real `UndoManager` and explicit undo groups (the app's `groupsByEvent` closes a group per event).
 //
@@ -9,9 +9,8 @@
 //   2. `importDiskCentreLabels` does not call `ReplaceUndo.register`              -> testImportLabelsUndo...
 //   3. `restoreSnapshot` skips the dataset check                                   -> testUndoOfAnImportRefuses...
 //   4. `DiskCentreLabelStore.restoreSnapshot` leaves `positions` alone             -> testImportLabelsUndo...
-//   5. `restoreList` leaves `classificationRule` alone                             -> testPresetUndo...
-//   6. `reinsert` appends instead of inserting at the recorded index               -> testRemovedPhaseComesBack...
-//   7. `reinsert` does not clear the promoted matrix                               -> testRemovingTheMatrix...
+//   5. `reinsert` appends instead of inserting at the recorded index               -> testRemovedPhaseComesBack...
+//   6. `reinsert` does not clear the promoted matrix                               -> testRemovingTheMatrix...
 //
 
 import XCTest
@@ -157,50 +156,6 @@ final class ReplaceUndoTests: XCTestCase {
         XCTAssertEqual(state.diskCentreLabels.filePath, "/elsewhere/other.h5")
         XCTAssertFalse(m.canRedo)
         XCTAssertTrue(state.statusText.contains("cannot be undone"), "the menu offered the undo, so say why it did nothing: \(state.statusText)")
-    }
-
-    // MARK: - The Al-Mg-Si preset
-
-    private let betaCIF = """
-    data_beta
-    _cell_length_a 4.0
-    _cell_length_b 5.0
-    _cell_length_c 6.0
-    _cell_angle_alpha 90
-    _cell_angle_beta 90
-    _cell_angle_gamma 90
-    loop_
-    _atom_site_label
-    _atom_site_type_symbol
-    _atom_site_fract_x
-    _atom_site_fract_y
-    _atom_site_fract_z
-    Mg1 Mg 0 0 0
-    Si1 Si 0.5 0.5 0.5
-    """
-
-    func testPresetUndoBringsTheOldPhaseListAndClassifierBack() throws {
-        let state = AppState()
-        _ = state.phaseMapping.add(CrystalModelLibrary.model(id: "cu_fcc")!)
-        _ = state.phaseMapping.add(CrystalModelLibrary.model(id: "fe_bcc")!)
-        let before = state.phaseMapping.listSnapshot
-        XCTAssertEqual(before.classificationRule, .search, "precondition: the preset will change the classifier")
-        let cif = directory.appendingPathComponent("beta.cif")
-        try betaCIF.write(to: cif, atomically: true, encoding: .utf8)
-        let m = manager()
-
-        act(m) { state.applyAlMgSiPreset(precipitateCIF: cif, undoManager: m) }
-        XCTAssertEqual(state.phaseMapping.phases.count, 3)
-        XCTAssertEqual(state.phaseMapping.matching.classificationRule, .knownVariants)
-        let after = state.phaseMapping.listSnapshot
-        XCTAssertEqual(m.undoActionName, "Al–Mg–Si Preset")
-
-        m.undo()
-        XCTAssertEqual(state.phaseMapping.listSnapshot, before,
-                       "list, classifier and its intensity floor all come back")
-
-        m.redo()
-        XCTAssertEqual(state.phaseMapping.listSnapshot, after)
     }
 
     // MARK: - The phase minus button

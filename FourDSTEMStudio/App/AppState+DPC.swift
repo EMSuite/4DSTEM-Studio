@@ -36,6 +36,7 @@ extension AppState {
 
         do {
             let epoch = datasetSession.epoch
+            let originReasons = dpcOriginReasons   // of the origin this run subtracts, before anything can change it
             let field = try await computeCoMField(cancellation: cancellation)
             guard epoch == datasetSession.epoch else { return .failed("The dataset changed during the run") }
             if cancellation.isCancelled {
@@ -51,6 +52,7 @@ extension AppState {
                 return .failed("DPC could not run — no data is loaded")
             }
             comField = field
+            dpc.originReasons = originReasons
             // A failed display derivation (an iDPC integration refusal) must
             // not be papered over with "DPC ✓", must not become a recipe
             // step, and must not report `.published` over a blank pane —
@@ -213,6 +215,17 @@ extension AppState {
                        extraProvenance: own.provenance.merging(frameKeys) { _, frame in frame },
                        ownProvenanceOnly: true)
         return nil
+    }
+
+    /// What keeps DPC measured against the origin in force from being quantitative (#414). It needs the per-position fit, as
+    /// physical iDPC does: a single centre leaves the descan in the values.
+    private var dpcOriginReasons: [String] {
+        let calibration = calibrationSession.calibration
+        guard calibration.hasFittedOrigin else {
+            return ["No fitted origin was subtracted, so descan is still in the values. "
+                + "Run Calibrate Origin in Prepare, then run DPC again."]
+        }
+        return gates.originReasons(kind: .fittedMaps, calibration: calibration, provenance: calibrationSession.provenance)
     }
 
     /// The frame a DPC magnitude / angle / colour wheel is measured in:

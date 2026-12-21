@@ -266,6 +266,7 @@
 				Session/StrainProduct.swift,
 				Session/SystemMonitor.swift,
 				Session/WorkspaceRecovery.swift,
+				Session/ZoneAxisFamilies.swift,
 				Training/DetectionScorer.swift,
 				Training/DetectorFineTuning.swift,
 				Training/DetectorGraph.swift,

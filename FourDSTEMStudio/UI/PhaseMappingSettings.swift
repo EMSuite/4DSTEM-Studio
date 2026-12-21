@@ -113,8 +113,8 @@ struct PhaseMappingSections: View {
                     // 2026-09-24): disabled, and the help says which.
                     let refusal = appState.matrixZoneAxisRefusal
                     InspectorAdaptiveButton("Find Matrix Zone Axis", systemImage: "scope",
-                                             help: refusal ?? ("Symmetry-equivalent axes should tie exactly. They are shown "
-                                                 + "so a fit can be told from a coin toss.")) {
+                                             help: refusal ?? ("Ranks the low-index zone axes by how much of the detected "
+                                                 + "pattern each explains. Symmetry-equivalent axes are one row.")) {
                         PendingEdits.run { _ = await appState.findMatrixZoneAxis() }
                     }
                     .disabled(appState.isBusy || refusal != nil)
@@ -140,7 +140,7 @@ struct PhaseMappingSections: View {
                         id: \.offset) { rank, fit in
                     let aboveChance = fit.isAboveChance(
                         multiple: appState.phaseMapping.matching.chanceMatchMultiple)
-                    InspectorRow("[\(fit.zoneAxis.x) \(fit.zoneAxis.y) \(fit.zoneAxis.z)]", emphasized: rank == 0) {
+                    InspectorRow("⟨\(fit.zoneAxis.x) \(fit.zoneAxis.y) \(fit.zoneAxis.z)⟩", emphasized: rank == 0) {
                         HStack(spacing: 6) {
                             Text("\(Num.fixed(100 * Double(fit.explainedFraction), 0)) % · \(Num.fixed(Double(fit.meanDistance), 4)) Å⁻¹")
                                 .monospacedDigit()

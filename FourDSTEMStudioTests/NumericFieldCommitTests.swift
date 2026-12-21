@@ -122,13 +122,14 @@ final class NumericFieldCommitTests: XCTestCase {
                        "a field with no value yet takes its first entry")
     }
 
-    /// The caveat, pinned so it is a decision and not a surprise: while a finer value is stored, typing exactly the
-    /// text the field shows is a no-op; any other spelling of that number (trailing zero, other separator) sets it.
-    /// Mutation: compare the parsed numbers instead of the texts in the guard -> red on the last line.
-    func testTypingExactlyTheDisplayedTextOverAFinerValueIsANoOp() {
+    /// The shown text over a finer stored value (#416): a field only passed through keeps the finer value; the same text typed
+    /// by the user is an edit and sets the number shown. Any other spelling of it (trailing zero, other separator) sets it too.
+    /// Mutation: ignore `edited` in the shown-text guard -> red on the second assertion.
+    func testTypingTheDisplayedTextOverAFinerValueSetsItAndPassingThroughKeepsIt() {
         let e = entry(0...2)
         let shown = e.format(0.0275)               // "0,03"
-        XCTAssertEqual(Field.resolve(typed: shown, current: 0.0275, emptyClears: false, entry: e), .keep)
+        XCTAssertEqual(Field.resolve(typed: shown, current: 0.0275, emptyClears: false, entry: e, edited: false), .keep)
+        XCTAssertEqual(Field.resolve(typed: shown, current: 0.0275, emptyClears: false, entry: e, edited: true), .set(0.03))
         XCTAssertEqual(Field.resolve(typed: shown + "0", current: 0.0275, emptyClears: false, entry: e), .set(0.03),
                        "a different spelling of the number is an edit")
         XCTAssertEqual(Field.resolve(typed: "0.03", current: 0.0275, emptyClears: false, entry: e), .set(0.03))

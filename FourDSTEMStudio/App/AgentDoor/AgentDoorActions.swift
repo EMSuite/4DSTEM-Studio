@@ -38,7 +38,7 @@ extension Mac4DSTEMAgentDoor {
         },
         AgentTool(name: "find_matrix_zone_axis", title: "Find Matrix Zone Axis",
                   summary: "Ranks the matrix phase's zone axes against the detected disks, as Find Matrix Zone Axis does (typed "
-                      + "zone axes): symmetry-equivalent axes should tie exactly. It answers at once; get_window's "
+                      + "zone axes): symmetry-equivalent axes are one row. It answers at once; get_window's "
                       + "phase_mapping.zone_axis_fits lists the ranking with the chance level, and the best axis is written into the "
                       + "matrix row.",
                   input: .window, acts: true) { call in

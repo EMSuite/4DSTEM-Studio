@@ -145,6 +145,30 @@ final class AgentDoorTaskTests: XCTestCase {
         withExtendedLifetime(state) {}
     }
 
+    /// #334: a setting the orientation source or the classifier ignores is named, with what would make it count.
+    /// Mutation: `appliesOnlyWith` returns nil for structures, or is judged before the call's own changes - red.
+    func testASettingTheOrientationSourceIgnoresIsNamed() async throws {
+        let state = AppState()
+        door.enroll(state) { [weak state] in state?.agentSummary() ?? [:] }
+        door.runsAllowed = true
+        func unused(_ arguments: [String: Any]) async throws -> [String: String] {
+            let result = try await call("set_phase_mapping", arguments)
+            XCTAssertFalse(result.refused, result.text)
+            let rows = try XCTUnwrap(try object(result.text)["not_used_now"] as? [[String: String]], result.text)
+            return Dictionary(uniqueKeysWithValues: rows.map { ($0["setting"] ?? "", $0["applies_with"] ?? "") })
+        }
+        let structures = try await unused(["classifier": "knownVariants", "not_indexed_above_inv_angstrom": 0.02,
+                                           "residual_cutoff_inv_angstrom": 0.05, "pair_radius_inv_angstrom": 0.03])
+        XCTAssertEqual(structures, ["classifier": "orientation_source typedZones",
+                                    "not_indexed_above_inv_angstrom": "orientation_source typedZones and classifier search"])
+        let typed = try await unused(["orientation_source": "typedZones", "classifier": "knownVariants",
+                                      "not_indexed_above_inv_angstrom": 0.02, "residual_cutoff_inv_angstrom": 0.05])
+        XCTAssertEqual(typed, ["not_indexed_above_inv_angstrom": "classifier search"])
+        let none = try await unused(["pair_radius_inv_angstrom": 0.03])
+        XCTAssertEqual(none, [:])
+        withExtendedLifetime(state) {}
+    }
+
     /// Mutation: the tool scales without a physical Q scale, or does not scale - red.
     func testScaleToThisDetectorWaitsForAQPixelSize() async throws {
         let state = AppState()

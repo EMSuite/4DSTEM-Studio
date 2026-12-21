@@ -21,7 +21,7 @@ final class ApertureSnappedEditTests: XCTestCase {
         let out = raw.snappedEdit(from: fitted, patternWidth: 128, patternHeight: 128)
         XCTAssertEqual(out.centerX, fitted.centerX, "an unchanged centre must not be re-rounded")
         XCTAssertEqual(out.centerY, fitted.centerY)
-        XCTAssertEqual(out.outer, 30, "radii still snap to whole pixels")
+        XCTAssertEqual(out.outer, 30, "an edited radius still snaps to whole pixels")
         XCTAssertEqual(out.inner, 0)
     }
 
@@ -43,6 +43,19 @@ final class ApertureSnappedEditTests: XCTestCase {
         XCTAssertEqual(out.centerY, 127, "clamp after rounding (ui-08): 128 would be one past the last pixel")
         raw.centerX = -3
         XCTAssertEqual(raw.snappedEdit(from: fitted, patternWidth: 128, patternHeight: 128).centerX, 0)
+    }
+
+    /// #366: moving the centre, or the other radius, keeps a fractional radius. Mutation: round both radii on every edit - red.
+    func testAnEditElsewhereKeepsAFractionalRadius() {
+        let start = Aperture(centerX: 64, centerY: 64, inner: 3.27, outer: 11.62)
+        var moved = start
+        moved.centerX = 70.4
+        let afterMove = moved.snappedEdit(from: start, patternWidth: 128, patternHeight: 128)
+        XCTAssertEqual(afterMove, Aperture(centerX: 70, centerY: 64, inner: 3.27, outer: 11.62))
+        var widened = start
+        widened.outer = 14.4
+        let afterWiden = widened.snappedEdit(from: start, patternWidth: 128, patternHeight: 128)
+        XCTAssertEqual(afterWiden, Aperture(centerX: 64, centerY: 64, inner: 3.27, outer: 14))
     }
 
     func testAnIntegerCentreIsUnchangedByEitherPolicy() {

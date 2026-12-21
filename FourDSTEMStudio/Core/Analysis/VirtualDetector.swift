@@ -41,9 +41,9 @@ package struct Aperture: Equatable {
     }
 
     /// A gesture's raw edit (`self`) snapped to whole detector pixels, given the
-    /// aperture it started from. A virtual detector sums whole pixels, so
-    /// fractional radii are meaningless and stay rounded; the CENTRE is
-    /// snapped only when the gesture actually moved it. After an origin fit or
+    /// aperture it started from. Each value is snapped only when the gesture
+    /// changed it: a calibrated radius can be fractional (the measured disk
+    /// radius, #366), and moving the centre must not round it. After an origin fit or
     /// restore the live centre is fractional (the fitted mean, e.g.
     /// (69.3133, 54.5009)); rounding it on a radius-only drag published a
     /// "changed" centre, tripped `updateAperture`'s centre-change branch and
@@ -61,8 +61,8 @@ package struct Aperture: Equatable {
         snapped.centerY = centerY == previous.centerY
             ? previous.centerY
             : min(max(0, centerY.rounded()), Float(patternHeight - 1))
-        snapped.inner = inner.rounded()
-        snapped.outer = outer.rounded()
+        snapped.inner = inner == previous.inner ? previous.inner : inner.rounded()
+        snapped.outer = outer == previous.outer ? previous.outer : outer.rounded()
         return snapped
     }
 

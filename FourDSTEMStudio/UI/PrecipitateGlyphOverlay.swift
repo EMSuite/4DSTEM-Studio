@@ -1,12 +1,13 @@
 //
 //  PrecipitateGlyphOverlay.swift
-//  Role: draws a `PrecipitateGlyphSet` over a scan-grid pane in one Canvas through the pane's own size (the same transform as the
-//        marks): counted objects in their phase colour, edge and small ones dimmed, the table-selected ones in a bright outline,
-//        labels when asked. It reads only values (the set, the switches, the selection), so a pane redraws on zoom or a switch and
+//  Role: draws a `PrecipitateGlyphSet` over a scan-grid pane in one Canvas of the pane's size, through the transform the shader
+//        draws the image with (`MetalDisplayTransform`): counted objects in their phase colour, edge and small ones
+//        dimmed, the table-selected ones in a bright outline, labels when asked. It reads only values (the set, the switches, the selection), so a pane redraws on zoom or a switch and
 //        not on anything else.
 //
 
 import SwiftUI
+import ShellMetal
 import DSTEMCore
 import DSTEMSession
 
@@ -17,7 +18,9 @@ struct PrecipitateGlyphOverlay: View {
     /// The object under the pointer (readout drawn beside it); nil: none.
     var hover: Int? = nil
     let colour: @Sendable (Int32) -> Color
-    let zoom: CGFloat
+    /// Where the image sits in the pane. The Canvas stands outside the pane's scaled layer: a Canvas is a bitmap of its own size, and
+    /// scaling it up blurred the outlines and labels (#340).
+    let transform: MetalDisplayTransform
 
     /// The glyph's stroke colour for the chosen scheme: the phase's, or the direction's / variant's hue (grey when the object has none).
     private func glyphColour(_ g: PrecipitateGlyph) -> Color {
@@ -27,34 +30,48 @@ struct PrecipitateGlyphOverlay: View {
     }
 
     var body: some View {
-        Canvas { context, size in
+        let imageToPane = transform.imageToPane
+        let zoom = max(transform.zoom, 0.001)
+        Canvas { context, _ in
             for g in set.shown(settings) {
-                let p = PrecipitateGlyphGeometry.place(g, gridWidth: set.width, gridHeight: set.height, paneSize: size)
+                let p = PrecipitateGlyphGeometry.place(g, gridWidth: set.width, gridHeight: set.height, paneSize: transform.imageBox)
                 // Never smaller than a visible dot: a one-pixel object is a speck at fit zoom.
                 let a = max(p.semiMajor, 2 / zoom), b = max(p.semiMinor, 2 / zoom)
                 var path = Path(ellipseIn: CGRect(x: -a, y: -b, width: 2 * a, height: 2 * b))
                 path = path.applying(CGAffineTransform(rotationAngle: CGFloat(p.angleDegrees * .pi / 180))
-                    .concatenating(CGAffineTransform(translationX: p.centre.x, y: p.centre.y)))
+                    .concatenating(CGAffineTransform(translationX: p.centre.x, y: p.centre.y))
+                    .concatenating(imageToPane))
+                let bounds = path.boundingRect
                 let base = glyphColour(g).opacity(g.counted ? 1 : 0.35)
                 let isSelected = selected.contains(g.id)
                 if isSelected {
-                    context.stroke(path, with: .color(.black.opacity(0.85)), lineWidth: 4 / zoom)
-                    context.stroke(path, with: .color(.white), lineWidth: 2 / zoom)
+                    context.stroke(path, with: .color(.black.opacity(0.85)), lineWidth: 4)
+                    context.stroke(path, with: .color(.white), lineWidth: 2)
                 } else {
-                    context.stroke(path, with: .color(.black.opacity(0.6)), lineWidth: 2.5 / zoom)
-                    context.stroke(path, with: .color(base), lineWidth: 1.25 / zoom)
+                    context.stroke(path, with: .color(.black.opacity(0.6)), lineWidth: 2.5)
+                    context.stroke(path, with: .color(base), lineWidth: 1.25)
                 }
                 if g.id == hover {
-                    let text = Text(g.readout).font(.system(size: 11 / zoom).weight(.semibold)).foregroundStyle(.white)
-                    context.draw(context.resolve(text), at: CGPoint(x: p.centre.x + a, y: p.centre.y + b), anchor: .topLeading)
+                    let text = Text(g.readout).font(.system(size: 11).weight(.semibold)).foregroundStyle(.white)
+                    context.draw(context.resolve(text), at: CGPoint(x: bounds.maxX, y: bounds.maxY), anchor: .topLeading)
                 } else if settings.labels {
-                    let text = Text("#\(g.id)").font(.system(size: 10 / zoom)).foregroundStyle(.white)
-                    context.draw(context.resolve(text), at: CGPoint(x: p.centre.x + a, y: p.centre.y - b), anchor: .bottomLeading)
+                    let text = Text("#\(g.id)").font(.system(size: 10)).foregroundStyle(.white)
+                    context.draw(context.resolve(text), at: CGPoint(x: bounds.maxX, y: bounds.minY), anchor: .bottomLeading)
                 }
             }
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+}
+
+extension MetalDisplayTransform {
+    /// Image-box points (origin top-left) to pane points: the inverse of `uv(atPanePoint:)`, for overlays drawn at screen size.
+    nonisolated var imageToPane: CGAffineTransform {
+        CGAffineTransform(translationX: -imageBox.width / 2, y: -imageBox.height / 2)
+            .concatenating(CGAffineTransform(rotationAngle: CGFloat(rotationDegrees * .pi / 180)))
+            .concatenating(CGAffineTransform(scaleX: mirrored ? -zoom : zoom, y: zoom))
+            .concatenating(CGAffineTransform(translationX: offset.width + paneSize.width / 2, y: offset.height + paneSize.height / 2))
     }
 }
 

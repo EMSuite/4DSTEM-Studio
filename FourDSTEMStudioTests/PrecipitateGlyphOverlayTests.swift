@@ -3,6 +3,7 @@
 
 import XCTest
 import CoreGraphics
+import ShellMetal
 import DSTEMCore
 import DSTEMSession
 import DiffractoOrientation
@@ -54,6 +55,19 @@ final class PrecipitateGlyphOverlayTests: XCTestCase {
         // A at row 2, columns 2...4: centre (3, 2) in pixel indices, drawn at the pixel centre of the 8 x 6 grid.
         XCTAssertEqual(small.centre.x, (3 + 0.5) * 8, accuracy: 1e-6)
         XCTAssertEqual(small.centre.y, (2 + 0.5) * 8, accuracy: 1e-6)
+    }
+
+    /// #340: the glyphs are drawn in the pane's own points through the image's transform, not in a layer that is scaled up afterwards.
+    /// The map is the inverse of the one the shader draws the image with, at any zoom, offset, turn and mirror.
+    /// Mutation: leave out the zoom, or mirror before the rotation - red.
+    func testTheOverlayTransformIsTheImagesOwn() {
+        for (degrees, mirrored) in [(0.0, false), (90, false), (90, true), (180, true), (270, false)] {
+            let t = MetalDisplayTransform(paneSize: CGSize(width: 240, height: 320), imageBox: CGSize(width: 320, height: 240),
+                                          zoom: 4, offset: CGSize(width: 17, height: -9), rotationDegrees: degrees, mirrored: mirrored)
+            let uv = t.uv(atPanePoint: CGPoint(x: 80, y: 60).applying(t.imageToPane))
+            XCTAssertEqual(uv.x, 0.25, accuracy: 1e-9, "\(degrees)° mirrored \(mirrored)")
+            XCTAssertEqual(uv.y, 0.25, accuracy: 1e-9, "\(degrees)° mirrored \(mirrored)")
+        }
     }
 
     func testHitTestFindsTheObjectUnderAPixel() throws {

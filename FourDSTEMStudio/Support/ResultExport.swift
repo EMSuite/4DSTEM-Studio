@@ -176,7 +176,7 @@ extension AppState {
     }
 
     /// The exported result figure at `scale` pixels per point, before any panel: the product as displayed, the scale bar burned
-    /// in, the title, caption and colorbar around it. The panel-free half of `exportResultImage`, so a test reads its pixels.
+    /// in, the title, caption and colorbar (a categorical map: its legend) around it. The panel-free half of `exportResultImage`, so a test reads its pixels.
     func resultExportImage(scale: Int) throws -> (image: CGImage, product: DisplayedProduct) {
         let raster = try resultExportRaster()
         let withScale = Self.burnScaleBar(on: raster.image,
@@ -188,9 +188,28 @@ extension AppState {
             valueRange: resultDisplayedValueRange,
             valueUnits: currentResultValueUnits, colormap: resultPresentation.resultColormap,
             masksNoData: raster.masksNoData, gamma: resultPresentation.resultGamma,
-            pixelScale: scale
+            pixelScale: scale, legend: resultFigureLegend(for: raster.product)
         )
         return (figure, raster.product)
+    }
+
+    /// The legend a categorical result's figure carries instead of a colorbar: the pane's own rows (`CategoricalLegendRows`), for the
+    /// two maps the pane keys by swatches. Nil for every other result, and for a map whose pixels are not those of the run in
+    /// hand (reopened from a session file, which keeps no phase list): another run's names would be a wrong key.
+    func resultFigureLegend(for product: DisplayedProduct) -> FigureLegend? {
+        switch product.payload {
+        case .rgba(let image):
+            guard product.kind == "phase_map", let map = phaseMapping.map,
+                  PhaseMapPresentation.image(map).rgba == image.rgba else { return nil }
+            return FigureLegend(title: nil, rows: CategoricalLegendRows.phaseMap(map))
+        case .scalar(let image):
+            guard product.kind == "diffraction_groups", let result = diffractionGroups.result,
+                  DiffractionEmbedding.groupMap(result).pixels == image.pixels,
+                  let range = resultDisplayedValueRange else { return nil }
+            return FigureLegend(title: "Group", rows: CategoricalLegendRows.groups(
+                count: result.groupCount, colormap: displayedResultColormap,
+                low: range.low, high: range.high, gamma: displayedResultGamma))
+        }
     }
 
     /// Export the current real-space result (virtual image / DPC / strain /

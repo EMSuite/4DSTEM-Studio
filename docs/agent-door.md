@@ -141,6 +141,10 @@ structure can be in the list twice with typed zone axes.
 slab each phase was searched with, the reach, whether the settings changed since, and the evidence at the selected scan
 position. The reach is `max_q_inv_angstrom` (capped at the detector's edge).
 
+With typed zone axes, a phase's `relationship_warning` names each pair the run does not use, because one of its vectors does not
+lie in the pattern at the typed zone axis (#357). After a run from the structures, `set_precipitates` with `show` `orientation`
+draws one phase's orientation map (IPF-Z), and `orientation_phase` chooses the phase by its name in the map (#391).
+
 ## Calibration (issue #208)
 
 Behind "Let agents run analyses", like every tool that acts:

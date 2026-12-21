@@ -348,7 +348,7 @@ package final class PhaseMappingProduct {
     // Explicit so the default initializer is `package` (synthesized ones are internal).
     package nonisolated init() {}
 
-    // MARK: Run controls (survive a dataset change, like StrainProduct's)
+    // MARK: Run controls (another dataset resets them: `resetSettingsForNewDataset`)
 
     /// The phase list. Empty is the honest starting state: this method cannot
     /// guess a specimen's phases, and a pre-seeded aluminium would be a guess
@@ -935,5 +935,16 @@ package final class PhaseMappingProduct {
         zoneAxisFits = []
         zoneAxisRun = nil
         if hadMap { generation += 1; onChange?() }
+    }
+
+    /// Another dataset opened (#538): the run controls back to their defaults. The phase list is emptied by every
+    /// activation (#294), not here.
+    package func resetSettingsForNewDataset() {
+        let fresh = PhaseMappingProduct()
+        reference = fresh.reference
+        matching = fresh.matching
+        orientationSource = fresh.orientationSource
+        grainsReliableAbove = fresh.grainsReliableAbove
+        orientationPhase = fresh.orientationPhase
     }
 }

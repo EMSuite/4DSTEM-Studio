@@ -76,6 +76,11 @@ final class PtychographySettings {
         c12bAngstrom = settings.c12bAngstrom
     }
 
+    /// Another dataset opened (#538): every control back to its default. A carried defocus is a wrong probe.
+    func resetSettingsForNewDataset() {
+        apply(PtychographySettings().replaySettings)
+    }
+
     /// The aberrations the next run builds its probe with.
     var probeAberrations: PtychographyProbeAberrations {
         PtychographyProbeAberrations(

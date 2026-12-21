@@ -19,6 +19,17 @@ extension AppState {
         edx.onFailure = { [weak self] in self?.present($0) }
     }
 
+    /// The typed thickness is the specimen's, so another file's spectrum image starts without one (#538): kept, it would
+    /// correct the new at% for the old specimen's absorption. The rest of the method (background, k-factors) is the user's
+    /// and the microscope's, and the shared room keeps it; `bind` itself drops the beam energy and the elements.
+    func dropThicknessOfAnotherFile(opening path: String) {
+        if let previous = spectroscopy.thicknessFilePath, previous != path {
+            edx.changeMethod { $0.thickness = nil }
+            spectroscopy.method.thickness = nil
+        }
+        spectroscopy.thicknessFilePath = path
+    }
+
     /// What the shared EDS room's views ask of this window: the status line, the error sheet, a UI journey's export folder, and the
     /// 4D scan's composition by class.
     var edxActions: EDXRoomActions {

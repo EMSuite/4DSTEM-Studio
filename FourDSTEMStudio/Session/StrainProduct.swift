@@ -96,9 +96,13 @@ package final class StrainProduct {
     /// says the ellipse is missing). Snapshotted at publish for the same reason as `originProvenance`.
     package private(set) var computedWithoutEllipse = false
 
-    // Run controls. Deliberately NOT cleared on dataset activation — the
-    // pre-seam facade preserved them across activations, and a replayed
-    // recipe overwrites them explicitly before running.
+    /// What the app flagged about this map's input when it was computed (its origin, its disk detection); empty when nothing.
+    /// The badge is Quantitative only when it is empty (#414, #539). Snapshotted for the same reason as `originProvenance`.
+    package private(set) var qualityReasons: [String] = []
+
+    // Run controls. `clear()` leaves them (a reopen of the same file keeps
+    // them); another dataset resets them (`resetSettingsForNewDataset`), and a
+    // replayed recipe overwrites them explicitly before running.
     package var referenceMode: StrainReferenceMode = .wholeScan
     package var basisMode: StrainBasisMode = .automatic
     package var g1X: Float = 10
@@ -174,9 +178,19 @@ package final class StrainProduct {
     }
 
     /// Dataset activation: the product and the failure state die with the
-    /// dataset; the run controls survive (see above).
+    /// dataset; the run controls are `resetSettingsForNewDataset`'s.
     package func clear() {
         map = nil
         failureCause = nil
+    }
+
+    /// Another dataset opened (#538): the run controls back to their defaults. The basis is in the previous detector's
+    /// pixels (an automatic run writes its lattice there). The displayed component is a display choice and stays.
+    package func resetSettingsForNewDataset() {
+        let fresh = StrainProduct()
+        referenceMode = fresh.referenceMode
+        basisMode = fresh.basisMode
+        g1X = fresh.g1X; g1Y = fresh.g1Y
+        g2X = fresh.g2X; g2Y = fresh.g2Y
     }
 }

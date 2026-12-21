@@ -149,6 +149,26 @@ package final class PhaseContrastProduct {
         }
     }
 
+    /// Another dataset opened (#538): the KDE, correction and depth controls back to their defaults.
+    package func resetSettingsForNewDataset() {
+        let fresh = PhaseContrastProduct()
+        parallaxKDEUpsampleFactor = fresh.parallaxKDEUpsampleFactor
+        parallaxKDESigmaPixels = fresh.parallaxKDESigmaPixels
+        parallaxKDELowpass = fresh.parallaxKDELowpass
+        parallaxKDELanczosOrder = fresh.parallaxKDELanczosOrder
+        parallaxPositionCorrectionIterations = fresh.parallaxPositionCorrectionIterations
+        parallaxPositionCorrectionCheckerboard = fresh.parallaxPositionCorrectionCheckerboard
+        parallaxDepthStartAngstrom = fresh.parallaxDepthStartAngstrom
+        parallaxDepthEndAngstrom = fresh.parallaxDepthEndAngstrom
+        parallaxDepthPlaneCount = fresh.parallaxDepthPlaneCount
+        parallaxDepthUseFullFit = fresh.parallaxDepthUseFullFit
+        parallaxDepthInformationLimit = fresh.parallaxDepthInformationLimit
+        parallaxDepthInformationPower = fresh.parallaxDepthInformationPower
+        parallaxDepthSelectedIndex = fresh.parallaxDepthSelectedIndex
+        parallaxQLowpassInvAngstrom = fresh.parallaxQLowpassInvAngstrom
+        parallaxQHighpassInvAngstrom = fresh.parallaxQHighpassInvAngstrom
+    }
+
     /// The step the held products make (`ParallaxReplayPlan`), nil with no
     /// preprocess. Correction's filters are read from its result, which
     /// carries them as run (nil for 0).

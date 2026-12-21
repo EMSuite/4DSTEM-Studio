@@ -42,8 +42,8 @@ package final class PrecipitateClassificationProduct {
     /// object. Smaller objects stay listed and drawn (dimmed) but leave the
     /// counted statistics (`PrecipitateObjectReport`). A property of the
     /// dataset the reader judges, never a shipped cut: the published truth's
-    /// own cuts were 4, 782 and 10 px on its dataset. Kept across datasets,
-    /// as a reader analysing a series expects.
+    /// own cuts were 4, 782 and 10 px on its dataset. Back to 1
+    /// when another dataset opens (`AppState.resetAnalysisSettingsIfNewDataset`).
     package var minimumObjectAreaPx: Int = 1 {
         didSet { if minimumObjectAreaPx < 1 { minimumObjectAreaPx = 1 } }
     }
@@ -84,8 +84,8 @@ package final class PrecipitateClassificationProduct {
 
     /// Dataset activation drops a result whose scan coordinates and calibrated
     /// area belong to the previous dataset, and any computation still in
-    /// flight for it. The minimum object size is a reader preference and is
-    /// kept.
+    /// flight for it. The minimum object size is not touched here: a
+    /// reopen of the same file keeps it.
     package func clear() {
         generation &+= 1
         isComputing = false

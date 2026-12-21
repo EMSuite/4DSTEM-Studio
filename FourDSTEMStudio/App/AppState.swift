@@ -1632,6 +1632,10 @@ final class AppState {
     /// Skip a session sidecar for exactly one reopen of this dataset identity.
     var ignoreSessionForDatasetID: String?
 
+    /// The dataset the analysis settings belong to, nil until the first activation (`resetAnalysisSettingsIfNewDataset`).
+    /// Not `descriptor`: a cancelled open clears that while the settings of the dataset before it are still set.
+    @ObservationIgnored var analysisSettingsDataset: (filePath: String, datasetPath: String)?
+
     /// Fitted origin maps displaced by a manual aperture-center drag, with the
     /// fit's own lineage parameters (a manual record can collapse into the fit's
     /// node in place, so Restore re-records the fit from these).

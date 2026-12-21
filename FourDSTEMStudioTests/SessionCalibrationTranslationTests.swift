@@ -87,8 +87,9 @@ final class ProductStatusNegativeControlTests: XCTestCase {
         let app = AppState()
         XCTAssertNotEqual(app.quantitativeStatus(for: "some_future_kind", units: "nm"), .quantitative,
                           "A kind this build has never heard of must not inherit the strongest claim")
-        XCTAssertEqual(app.quantitativeStatus(for: "strain_exx", units: "1"), .quantitative)
-        XCTAssertEqual(app.quantitativeStatus(for: "dpc_magnitude_mrad", units: "mrad"), .quantitative)
+        // #414: with no run in hand nothing says what these were calibrated with.
+        XCTAssertEqual(app.quantitativeStatus(for: "strain_exx", units: "1"), .exploratory)
+        XCTAssertEqual(app.quantitativeStatus(for: "dpc_magnitude_mrad", units: "mrad"), .exploratory)
         XCTAssertEqual(app.quantitativeStatus(for: "virtual_detector", units: "intensity"), .relative)
         XCTAssertEqual(app.quantitativeStatus(for: "dpc_color", units: ""), .categorical)
     }
@@ -134,6 +135,178 @@ final class ProductStatusNegativeControlTests: XCTestCase {
         let wheel = try XCTUnwrap(app.resultPresentation.product)
         XCTAssertEqual(wheel.quantitativeStatus, .categorical)
         if case .rgba = wheel.payload {} else { XCTFail("colour wheel is an RGBA product") }
+    }
+
+    // MARK: - The badge asks the run (#414, #539)
+
+    /// The demo's one-lattice corner with its disks detected, in the Strain room.
+    private func readyForStrain() async throws -> AppState {
+        let app = AppState()
+        var spec = LoadSpecification()
+        spec.scanCrop = AxisCrop(yOffset: 0, xOffset: 0, height: 4, width: 4)
+        await app.openDemoFixture(calibrated: true, specification: spec)
+        app.navigation.analysisMode = .disks
+        await app.runDiskDetection()
+        XCTAssertNotNil(app.resultPresentation.braggVectors, app.statusText)
+        XCTAssertEqual(app.completedDiskSummary?.warnings, [], "fixture: a clean detection")
+        app.navigation.analysisMode = .strain
+        return app
+    }
+
+    /// A fitted origin whose centre of mass scattered by `scatter` px; the fit itself stays on the beam.
+    private func installOrigin(scatter: Float, on app: AppState) throws {
+        let d = try XCTUnwrap(app.descriptor)
+        let count = d.rx * d.ry
+        let x = [Float](repeating: Float(d.qx) / 2, count: count)
+        let y = [Float](repeating: Float(d.qy) / 2, count: count)
+        app.calibrationSession.calibration.probeRadius = 4.5
+        app.calibrationSession.calibration.originProvenance = .fitted
+        app.calibrationSession.calibration.origin = OriginMaps(
+            width: d.rx, height: d.ry,
+            measuredX: x.indices.map { x[$0] + ($0 % 2 == 0 ? scatter : -scatter) }, measuredY: y,
+            fittedX: x, fittedY: y)
+        app.calibrationSession.provenance.suggestsOriginFromBraggPeaks = true
+    }
+
+    private func doorResult(_ app: AppState) throws -> [String: Any] {
+        try XCTUnwrap(app.agentSnapshot()["result"] as? [String: Any])
+    }
+
+    func testStrainOnACalibratedOriginIsQuantitative() async throws {
+        let app = try await readyForStrain()
+        let outcome = await app.runStrainMapping()
+        XCTAssertEqual(outcome, .published, app.statusText)
+        let product = try XCTUnwrap(app.displayedProduct)
+        XCTAssertEqual(product.quantitativeStatus, .quantitative)
+        XCTAssertNil(product.provenance[ProductQuantitativeVerdict.reasonKey])
+    }
+
+    /// Red before: strain was Quantitative from its kind alone.
+    func testStrainWithoutACalibratedOriginSaysWhyItIsNotQuantitative() async throws {
+        let app = try await readyForStrain()
+        // Building the kernel may calibrate an origin by itself, so the origin is taken away after the detection.
+        var bare = Calibration()
+        bare.probeRadius = app.calibrationSession.calibration.probeRadius
+        app.calibrationSession.calibration = bare
+        let outcome = await app.runStrainMapping()
+        XCTAssertEqual(outcome, .published, app.statusText)
+        let product = try XCTUnwrap(app.displayedProduct)
+        XCTAssertEqual(product.quantitativeStatus, .exploratory)
+        let reason = try XCTUnwrap(product.provenance[ProductQuantitativeVerdict.reasonKey])
+        XCTAssertTrue(reason.contains("origin was not calibrated"), reason)
+
+        let door = try doorResult(app)
+        XCTAssertEqual(door["quantitative_status"] as? String, "exploratory")
+        XCTAssertEqual(door["quantitative_status_reason"] as? String, app.displayedStatusNote, "the door says what the badge says")
+        XCTAssertTrue(app.displayedStatusNote?.contains(reason) == true)
+        let bundle = try XCTUnwrap(app.scientificBundleMaps()?.first)
+        XCTAssertEqual(bundle.provenance["quantitative_status"], "exploratory")
+    }
+
+    /// The readiness row reads "Flagged" and the map on that origin wore the green badge. The verdict is the run's: a better
+    /// origin afterwards does not promote the old map.
+    func testStrainOnAFlaggedOriginIsNotQuantitativeUntilItRunsAgain() async throws {
+        let app = try await readyForStrain()
+        try installOrigin(scatter: 2, on: app)
+        XCTAssertNil(app.calibrationSession.calibration.originFitJudgement, "precondition: flagged, not refused")
+        _ = await app.runStrainMapping()
+        XCTAssertEqual(app.displayedProduct?.quantitativeStatus, .exploratory)
+        XCTAssertTrue(app.displayedStatusNote?.contains("origin is flagged") == true, app.displayedStatusNote ?? "nil")
+
+        try installOrigin(scatter: 0.1, on: app)
+        app.applyStrainDisplay()
+        XCTAssertEqual(app.displayedProduct?.quantitativeStatus, .exploratory, "the map still stands on the flagged origin")
+        _ = await app.runStrainMapping()
+        XCTAssertEqual(app.displayedProduct?.quantitativeStatus, .quantitative)
+    }
+
+    /// An origin fit over the probe radius gives the app's own judgement as the reason.
+    func testARefusedOriginFitIsQuotedAsTheReason() throws {
+        let app = AppState()
+        var calibration = Calibration()
+        calibration.probeRadius = 4.5
+        calibration.origin = OriginMaps(width: 2, height: 1, measuredX: [22, 42], measuredY: [32, 32],
+                                        fittedX: [32, 32], fittedY: [32, 32])
+        let judgement = try XCTUnwrap(calibration.originFitJudgement)
+        XCTAssertEqual(app.gates.originReasons(kind: .fittedMaps, calibration: calibration, provenance: CalibrationProvenance()),
+                       [judgement])
+        XCTAssertEqual(app.gates.originReasons(kind: .manualCentre, calibration: Calibration(),
+                                               provenance: CalibrationProvenance()).count, 1, "a typed centre is not a measurement")
+        XCTAssertEqual(app.gates.originReasons(kind: .recordedMean, calibration: Calibration(),
+                                               provenance: CalibrationProvenance()), [])
+    }
+
+    /// The Bragg panel's own warning about the detection reaches the badge of the strain computed from it.
+    func testStrainFromAWarnedDetectionIsNotQuantitative() async throws {
+        let app = try await readyForStrain()
+        let vectors = try XCTUnwrap(app.resultPresentation.braggVectors)
+        app.completedDiskSummary = DiskDetectionScanSummary(vectors: vectors, maximumPeaks: 1)
+        _ = await app.runStrainMapping()
+        XCTAssertEqual(app.displayedProduct?.quantitativeStatus, .exploratory)
+        XCTAssertTrue(app.displayedStatusNote?.contains("Disk detection: ") == true, app.displayedStatusNote ?? "nil")
+    }
+
+    /// Red before: the angle was Quantitative with no origin and no rotation.
+    func testDPCAngleNeedsTheFittedOriginAndTheRotation() async throws {
+        let app = AppState()
+        await app.openDemoFixture(calibrated: false)
+        app.navigation.analysisMode = .dpc
+        app.dpc.dpcDisplay = .angle
+        _ = await app.runDPC()
+        let bare = try XCTUnwrap(app.displayedProduct, app.statusText)
+        XCTAssertEqual(bare.kind, "dpc_angle")
+        XCTAssertEqual(bare.quantitativeStatus, .exploratory)
+        XCTAssertTrue(app.displayedStatusNote?.contains("No fitted origin") == true, app.displayedStatusNote ?? "nil")
+
+        let calibrated = AppState()
+        await calibrated.openDemoFixture(calibrated: true)
+        calibrated.navigation.analysisMode = .dpc
+        calibrated.dpc.dpcDisplay = .angle
+        _ = await calibrated.runDPC()
+        XCTAssertEqual(calibrated.displayedProduct?.quantitativeStatus, .quantitative)
+        calibrated.calibrationSession.calibration.rotationRad = nil
+        XCTAssertNil(calibrated.applyDPCDisplay())
+        XCTAssertEqual(calibrated.displayedProduct?.quantitativeStatus, .exploratory)
+        XCTAssertTrue(calibrated.displayedStatusNote?.contains("rotation is not calibrated") == true)
+    }
+
+    /// iDPC in rad passes its own gate on a flagged origin; the badge still says so.
+    func testPhysicalIDPCOverAFlaggedOriginIsNotQuantitative() {
+        let app = AppState()
+        app.comField = [0, 0]
+        app.dpc.originReasons = []
+        XCTAssertEqual(app.quantitativeStatus(for: "idpc_phase", units: "rad"), .quantitative)
+        app.dpc.originReasons = ["The origin is flagged."]
+        XCTAssertEqual(app.quantitativeStatus(for: "idpc_phase", units: "rad"), .exploratory)
+        let qualitative = app.quantitativeVerdict(for: "idpc_qualitative", units: "detector_px_scan_px")
+        XCTAssertEqual(qualitative.status, .relative)
+        XCTAssertFalse(qualitative.reasons.isEmpty)
+    }
+
+    /// #539: the room's note says how far off the angles are, and that no other phase was measured; the badge of every phase's
+    /// angle map quotes the same source. Red before: Quantitative from the Q scale alone.
+    func testAnACOMAngleMapIsNotQuantitativeWhileItsAccuracyIsNotKnown() throws {
+        let reason = try XCTUnwrap(ACOMAccuracy.angleReason)
+        for figure in ["13.6° off on ⟨122⟩", "ot measured for other phases"] {
+            XCTAssertTrue(ACOMAccuracy.note.contains(figure))
+            XCTAssertTrue(reason.contains(figure))
+        }
+        for phase in ["au_fcc", "al_fcc"] {
+            let app = AppState()
+            app.acomSession.lastRunSemantics = ACOMRunSemantics(
+                materialModelID: phase, materialDescription: phase,
+                scale: ACOMScaleSemantics(invAngstromPerPixel: 0.02, provenance: .measuredInApp),
+                qualityReasons: ["The origin is flagged."])
+            app.acomSession.orientationMap = OrientationMap(width: 2, height: 2)
+            app.acomSession.display = .phi1
+            app.changeMode(.acom)
+            app.applyACOMDisplay()
+            let product = try XCTUnwrap(app.displayedProduct)
+            XCTAssertTrue(product.kind.hasSuffix("phi1"), product.kind)
+            XCTAssertEqual(product.quantitativeStatus, .exploratory, phase)
+            XCTAssertEqual(app.displayedStatusNote, "The origin is flagged. " + reason)
+            XCTAssertEqual(try doorResult(app)["quantitative_status_reason"] as? String, app.displayedStatusNote)
+        }
     }
 
     func testAMissingQUnitNeverBecomesAGuessedUnit() {

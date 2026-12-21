@@ -160,11 +160,13 @@ package final class StrainProduct {
     /// Publish a computed map. An automatic run adopts its resolved basis into
     /// the manual fields so switching the basis picker to Manual starts from
     /// the lattice that actually fit.
-    package func publish(_ newMap: StrainMap, originProvenance: [String: String] = [:], withoutEllipse: Bool = false) {
+    package func publish(_ newMap: StrainMap, originProvenance: [String: String] = [:], withoutEllipse: Bool = false,
+                         qualityReasons: [String] = []) {
         failureCause = nil
         map = newMap
         self.originProvenance = originProvenance
         computedWithoutEllipse = withoutEllipse
+        self.qualityReasons = qualityReasons
         if basisMode == .automatic {
             g1X = newMap.refG1.x; g1Y = newMap.refG1.y
             g2X = newMap.refG2.x; g2Y = newMap.refG2.y

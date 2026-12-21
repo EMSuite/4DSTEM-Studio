@@ -17,6 +17,31 @@ package enum ProductQuantitativeStatus: String, Codable, Sendable {
     case categorical
 }
 
+/// A result's badge and, where it is not `quantitative`, why (#414, #539). The badge, its tooltip, the inspector, the exports and
+/// the agent door all read this one verdict: the reasons travel in the product's provenance under `reasonKey`.
+package nonisolated struct ProductQuantitativeVerdict: Sendable {
+    package static let reasonKey = "quantitative_status_reason"
+
+    package let status: ProductQuantitativeStatus
+    /// Short sentences, each naming what is in the way; empty when the status needs no explanation.
+    package let reasons: [String]
+
+    package init(status: ProductQuantitativeStatus, reasons: [String] = []) {
+        self.status = status
+        self.reasons = reasons
+    }
+
+    /// A result with physical values: quantitative only when nothing is in the way.
+    package init(reasons: [String]) {
+        self.init(status: reasons.isEmpty ? .quantitative : .exploratory, reasons: reasons)
+    }
+
+    /// The provenance keys that carry the reasons; none when there are no reasons.
+    package var reasonProvenance: [String: String] {
+        reasons.isEmpty ? [:] : [Self.reasonKey: reasons.joined(separator: " ")]
+    }
+}
+
 package nonisolated struct ProductSampling: Equatable, Sendable {
     package let row: Double?
     package let column: Double?

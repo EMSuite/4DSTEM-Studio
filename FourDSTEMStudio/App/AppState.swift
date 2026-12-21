@@ -418,13 +418,15 @@ final class AppState {
         provenance: [String: String]
     ) {
         let domain = provenance["display_domain"].flatMap(ProductDomain.init) ?? activeResultDomain
-        let status = provenance["quantitative_status"].flatMap(ProductQuantitativeStatus.init)
-            ?? quantitativeStatus(for: kind, units: valueUnits)
+        let verdict = quantitativeVerdict(for: kind, units: valueUnits)
+        let recorded = provenance["quantitative_status"].flatMap(ProductQuantitativeStatus.init)
+        let status = recorded ?? verdict.status
+        let restored = recorded == nil ? provenance.merging(verdict.reasonProvenance) { own, _ in own } : provenance
         resultPresentation.replaceProduct(DisplayedProduct(
             origin: .restoredFromSidecar,
             kind: kind, displayName: displayName, payload: payload, domain: domain,
             sampling: ProductSampling(row: pixelSizeRow, column: pixelSizeColumn, units: pixelUnits),
-            valueUnits: valueUnits, quantitativeStatus: status, provenance: provenance))
+            valueUnits: valueUnits, quantitativeStatus: status, provenance: restored))
     }
 
     /// v2.5 step 3e: a compute site publishes its product with ITS OWN
@@ -453,9 +455,12 @@ final class AppState {
             provenance["lineage_step"] = step
         }
         provenance["display_domain"] = domain.rawValue
-        let status = provenance["quantitative_status"].flatMap(ProductQuantitativeStatus.init)
-            ?? quantitativeStatus(for: kind, units: valueUnits)
+        let recorded = provenance["quantitative_status"].flatMap(ProductQuantitativeStatus.init)
+        let verdict = quantitativeVerdict(for: kind, units: valueUnits)
+        let status = recorded ?? verdict.status
         provenance["quantitative_status"] = status.rawValue
+        // A site that decides its own status decides its own reasons too.
+        if recorded == nil { provenance.merge(verdict.reasonProvenance) { own, _ in own } }
         resultPresentation.publish(DisplayedProduct(
             kind: kind, displayName: displayName, payload: payload, domain: domain,
             validityMask: validityMask, qualityFields: qualityFields,
@@ -848,26 +853,66 @@ final class AppState {
 
     func quantitativeStatus(for kind: String, units: String)
         -> ProductQuantitativeStatus {
+        quantitativeVerdict(for: kind, units: units).status
+    }
+
+    /// The one rule behind every result's badge (#414, #539). Quantitative needs both: the calibration the numbers depend on was
+    /// complete when the run was made, and nothing the app itself flags about that run is flagged. It reads the run's own
+    /// snapshot, never the calibration in force now, and it adds no threshold: a quality number without one in the app
+    /// (strain's basis RMS, support and condition number) does not move the badge.
+    func quantitativeVerdict(for kind: String, units: String) -> ProductQuantitativeVerdict {
+        let unrecorded = ProductQuantitativeVerdict(status: .exploratory, reasons: [
+            "The calibration this result was made with is not recorded. Run it again."])
         if kind.hasPrefix("acom_") {
-            return acomSession.lastRunSemantics?.productStatus(for: kind) ?? .exploratory
+            return acomSession.lastRunSemantics?.productVerdict(for: kind) ?? unrecorded
         }
-        if kind == "dpc_color" || kind.contains("ipf") { return .categorical }
+        if kind == "dpc_color" || kind.contains("ipf") { return ProductQuantitativeVerdict(status: .categorical) }
         // DPC without the detector's calibration is in detector pixels: the room itself says "qualitative units", and the
         // map beside it wore the green "Quantitative" badge. The badge follows the units the run used.
-        if kind.hasPrefix("dpc"), units.hasPrefix("detector_px") { return .relative }
-        if kind == "idpc_qualitative" || units.contains("intensity")
-            || units.contains("arbitrary") || units.contains("log_") {
-            return .relative
+        if kind.hasPrefix("dpc"), units.hasPrefix("detector_px") {
+            return ProductQuantitativeVerdict(status: .relative, reasons: [
+                "The values are in detector pixels. For mrad, set the Q scale and the voltage in Prepare and show Magnitude (mrad)."])
+        }
+        if kind == "idpc_qualitative" {
+            return ProductQuantitativeVerdict(status: .relative, reasons: [idpcOriginFitRefusal
+                ?? "The phase is in relative units. For rad, iDPC needs a fitted origin, the R–Q rotation, both pixel sizes and the voltage."])
+        }
+        if units.contains("intensity") || units.contains("arbitrary") || units.contains("log_") {
+            return ProductQuantitativeVerdict(status: .relative)
         }
         // Only named families are quantitative. An unknown kind — a future
         // writer, a foreign sidecar — must not inherit the strongest claim
-        // (v2.5 step 3, negative control 2; docs/v2.5-plan.md §9e).
-        let quantitativeFamilies = ["strain", "local_lattice", "dpc", "idpc",
-                                    "virtual_detector", "disk_detection", "matched_template"]
-        if quantitativeFamilies.contains(where: { kind == $0 || kind.hasPrefix($0 + "_") }) {
-            return .quantitative
+        // (v2.5 step 3, negative control 2; docs/v2.5-plan.md §9e). A virtual image and a Bragg map are intensities
+        // (above), and no other family has a run whose calibration could be consulted.
+        func isFamily(_ name: String) -> Bool { kind == name || kind.hasPrefix(name + "_") }
+        if isFamily("strain") {
+            guard strain.map != nil else { return unrecorded }
+            return ProductQuantitativeVerdict(reasons: strain.qualityReasons)
         }
-        return .relative
+        if isFamily("dpc") || isFamily("idpc") {
+            guard comField != nil, var reasons = dpc.originReasons else { return unrecorded }
+            if kind == "dpc_angle", calibrationSession.calibration.rotationRad == nil {
+                reasons.append("The R–Q rotation is not calibrated, so the angle is measured from the detector's axes, not the scan's.")
+            }
+            return ProductQuantitativeVerdict(reasons: reasons)
+        }
+        return ProductQuantitativeVerdict(status: .relative)
+    }
+
+    /// What the app flagged about the Bragg vectors a strain or orientation run is about to use: the origin they are re-centred
+    /// on and the whole-scan detection's own warnings (the Bragg panel's, and the door's `warnings`).
+    func braggQualityReasons(originKind: DSTEMCore.Calibration.ReferenceOriginKind) -> [String] {
+        gates.originReasons(kind: originKind, calibration: calibrationSession.calibration,
+                            provenance: calibrationSession.provenance)
+            + (completedDiskSummary?.warnings ?? []).map { "Disk detection: " + $0 }
+    }
+
+    /// Why the displayed result's badge reads as it does: its recorded reasons, and the missing ellipse of a strain map. The
+    /// badge's tooltip, the inspector and the agent door show this one text; nil when there is nothing to say.
+    var displayedStatusNote: String? {
+        let parts = [displayedProduct?.provenance[ProductQuantitativeVerdict.reasonKey], strainWithoutEllipseNote]
+            .compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " ")
     }
 
     /// The quality field currently shown instead of the scientific map, when

@@ -46,6 +46,7 @@ extension AppState {
 
         let calibrated = calibratedBraggVectors(bragg, descriptor: descriptor)
         let origin = calibrated.origin.point
+        let qualityReasons = braggQualityReasons(originKind: calibrated.origin.kind)   // as the run starts, for the badge
         let referenceMask = strain.referenceMode == .selectedRegion
             ? realSpaceRegionMask(descriptor) : nil
         let initialBasis = strain.manualInitialBasis
@@ -114,7 +115,8 @@ extension AppState {
         // these keys describe the fit this map was computed against, and
         // reading them at export time let them describe a different one.
         strain.publish(map, originProvenance: originFitProvenance,
-                       withoutEllipse: !calibrationSession.calibration.hasEllipse)
+                       withoutEllipse: !calibrationSession.calibration.hasEllipse,
+                       qualityReasons: qualityReasons)
         refreshPrecipitateJoins()
         // Recipe step (v2 S5): the run's modes plus the RESOLVED basis — an
         // automatic basis re-derived on a different view can legitimately
@@ -147,8 +149,8 @@ extension AppState {
 }
 
 extension AppState {
-    /// The note the result badge adds when the displayed strain map was computed with no ellipse correction (#266): the map
-    /// stays Quantitative (Paul, 15 Nov), and the badge says what is missing. nil for every other result.
+    /// The note the result badge adds when the displayed strain map was computed with no ellipse correction (#266): that alone
+    /// leaves the map Quantitative (Paul, 15 Nov), and the badge says what is missing. nil for every other result.
     var strainWithoutEllipseNote: String? {
         guard displayedResultKind.hasPrefix("strain"), strain.map != nil, strain.computedWithoutEllipse else { return nil }
         return "Computed without an ellipse correction: elliptic distortion of the patterns reads as strain. "

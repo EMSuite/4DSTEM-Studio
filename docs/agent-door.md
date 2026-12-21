@@ -227,7 +227,8 @@ result's display `orientation` (0, 90, 180, 270) and `mirrored` (display only, n
   disks were found on.
 - **Origin and result numbers (#330).** `get_window`'s calibration gives `origin_fit_rms_px` (the status line's fit RMS) and
   `origin_method`: `centre_of_mass`, `friedel`, `bragg_peaks` or `manual` from the run in force, else `file`, `session` or null
-  for the detector's middle. The displayed result carries `statistics` over its valid finite pixels: `count_finite`, `mean`,
+  for the detector's middle. The displayed result carries `quantitative_status` and, in `quantitative_status_reason`,
+  why (the badge's own words, null when there is nothing to say), and `statistics` over its valid finite pixels: `count_finite`, `mean`,
   `std` (population, numpy's default ddof 0), `min` and `max`; null for a colour result.
 - **A fresh start on a file (#330).** `open_file` with `without_session` true opens the file with its saved session left aside,
   as Reopen Without Session does: the session file is neither read nor changed.

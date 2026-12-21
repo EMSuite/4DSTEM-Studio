@@ -328,7 +328,8 @@ extension AppState {
             materialProvenance: model.provenance,
             // Snapshot NOW, beside the origin the vectors were just re-centred
             // against — the same moment `strain.publish` takes its copy.
-            originProvenance: originFitProvenance
+            originProvenance: originFitProvenance,
+            qualityReasons: braggQualityReasons(originKind: origin.kind)
         )
         let modelRevision = model.revisionID
         let backend = acomSession.effectiveBackend

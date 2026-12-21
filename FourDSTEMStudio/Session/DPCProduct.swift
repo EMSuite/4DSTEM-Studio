@@ -63,6 +63,10 @@ package final class DPCProduct {
     /// which this owner holds — see the header note.
     @ObservationIgnored package var onDisplayChange: (() -> Void)?
 
+    /// What was wrong with the origin the cached CoM field was measured against, as it stood when DPC ran (#414): empty when
+    /// nothing, nil until a run recorded it. Read only beside `comField`, whose lifetime it shares.
+    @ObservationIgnored package var originReasons: [String]?
+
     package var dpcDisplay: DPCDisplayMode = .magnitude {
         didSet { onDisplayChange?() }
     }

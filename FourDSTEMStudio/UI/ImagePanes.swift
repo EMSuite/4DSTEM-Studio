@@ -1000,8 +1000,9 @@ struct RealSpacePane: View {
                 .accessibilityLabel("Inspecting quality field \(field.name), units \(field.units)")
                 .accessibilityIdentifier("result.statusBadge")
         } else if let status = appState.displayedProduct?.quantitativeStatus {
-            let note = appState.strainWithoutEllipseNote
-            badge(text: status.rawValue.capitalized + (note == nil ? "" : " · no ellipse"), color: statusColor(status))
+            let note = appState.displayedStatusNote
+            badge(text: status.rawValue.capitalized + (appState.strainWithoutEllipseNote == nil ? "" : " · no ellipse"),
+                  color: statusColor(status))
                 .help(note ?? "Interpretation status of the displayed result")
                 .accessibilityLabel("Interpretation status: \(status.rawValue.capitalized)" + (note.map { ". " + $0 } ?? ""))
                 .accessibilityIdentifier("result.statusBadge")

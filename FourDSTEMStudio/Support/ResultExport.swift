@@ -511,6 +511,9 @@ extension AppState {
             provenance["strain_weighting"] = "w_r2"
             provenance["strain_weighting_py4dstem"] = "w2_r2"
             provenance.merge(realSpaceDisplayProvenance) { current, _ in current }
+            let verdict = quantitativeVerdict(for: "strain", units: "strain")
+            provenance["quantitative_status"] = verdict.status.rawValue
+            provenance.merge(verdict.reasonProvenance) { current, _ in current }
             func field(_ kind: String, _ name: String, _ units: String,
                        _ pixels: [Float]) -> ScalarResultMap {
                 ScalarResultMap(
@@ -536,15 +539,15 @@ extension AppState {
         if let map = acomSession.orientationMap, let semantics = acomSession.lastRunSemantics {
             let valid = map.results.map { $0.templateIndex >= 0 }
             var provenance = semantics.provenance
+            let verdict = semantics.productVerdict(for: "orientation_bundle")
+            provenance.merge(verdict.reasonProvenance) { current, _ in current }
             provenance.merge([
                 "bundle": "orientation", "display_domain": "scan",
                 // The Euler frame and convention keys come with `semantics.provenance` (`ACOMEulerFrame`).
                 "symmetry": map.symmetry.rawValue,
                 "matching_backend": map.matchingBackend.rawValue,
                 "template_count": String(map.templateCount),
-                "quantitative_status": semantics.productStatus(
-                    for: "orientation_bundle"
-                ).rawValue,
+                "quantitative_status": verdict.status.rawValue,
                 // As for strain: scan-index order is preserved, and the
                 // viewer's orientation is recorded rather than applied (#17b).
                 "display_orientation_applied": "false",
@@ -1452,6 +1455,8 @@ extension AppState {
         -> (row: Double?, column: Double?, units: String?, provenance: [String: String]) {
         if mode == .dpc, dpc.dpcDisplay == .idpc {
             if let physical = idpcPhysicalCalibration {
+                // The badge's verdict: a phase in rad over a flagged origin is not called quantitative here either.
+                let isQuantitative = quantitativeStatus(for: "idpc_phase", units: "rad") == .quantitative
                 return (
                     Double(physical.rowSamplingAngstrom),
                     Double(physical.columnSamplingAngstrom),
@@ -1459,7 +1464,7 @@ extension AppState {
                     [
                         "analysis_mode": mode.rawValue,
                         "source_product": "idpc_phase",
-                        "quantitative": "true",
+                        "quantitative": isQuantitative ? "true" : "false",
                         "boundary": "symmetric_zero_padded",
                         "padding_factor": "2",
                         "regularization": "0.0001",

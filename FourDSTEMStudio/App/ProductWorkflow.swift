@@ -787,7 +787,7 @@ enum ProductWorkflow {
         case .acom:
             return readiness.hasPhysicalACOMScale
                 ? []
-                : ["Exploratory matching only: set physical Q sampling for quantitative orientation output."]
+                : ["Exploratory matching only: set physical Q sampling to match on the calibrated scale."]
         }
     }
 

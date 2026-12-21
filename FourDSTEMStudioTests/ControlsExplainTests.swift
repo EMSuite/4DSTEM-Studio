@@ -10,8 +10,12 @@ import DSTEMCore
 final class ControlsExplainTests: XCTestCase {
     /// The badge follows the units the run used. Red before: detector px was Quantitative.
     @MainActor
-    func testDPCInDetectorPixelsIsNotQuantitative() {
+    func testDPCInDetectorPixelsIsNotQuantitative() throws {
         let state = AppState()
+        // Runs whose own check found nothing wrong (#414: the badge asks the run, not only the kind and units).
+        state.comField = [0, 0]
+        state.dpc.originReasons = []
+        state.strain.publish(try XCTUnwrap(StrainFrameTests.syntheticStrainMap()))
         XCTAssertEqual(state.quantitativeStatus(for: "dpc_magnitude", units: "detector_px"), .relative)
         XCTAssertEqual(state.quantitativeStatus(for: "dpc_com_x", units: "detector_px"), .relative)
         XCTAssertEqual(state.quantitativeStatus(for: "dpc_magnitude_mrad", units: "mrad"), .quantitative)

@@ -299,6 +299,8 @@ extension AppState {
             "height": product.height,
             "domain": product.domain.rawValue,
             "quantitative_status": product.quantitativeStatus.rawValue,
+            // Why, in the badge's own words (#414, #539); null when there is nothing to say.
+            "quantitative_status_reason": AgentJSON.orNull(displayedStatusNote),
             "value_units": product.valueUnits,
             "pixel_size_row": AgentJSON.number(product.sampling.row),
             "pixel_size_column": AgentJSON.number(product.sampling.column),

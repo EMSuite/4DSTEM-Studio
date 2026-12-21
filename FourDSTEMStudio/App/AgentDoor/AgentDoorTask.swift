@@ -163,6 +163,7 @@ extension Mac4DSTEMAgentDoor {
             "phases": product.phases.enumerated().map { index, slot in
                 ["index": index, "name": slot.model.displayName, "is_matrix": slot.isMatrix, "zone_axis": [slot.u, slot.v, slot.w],
                  "orientation_relationship": slot.orientationRelationshipText,
+                 "relationship_warning": AgentJSON.orNull(product.relationshipWarning(for: slot)),
                  "excitation_slab_inv_angstrom": AgentJSON.number(slot.excitationSlabInvAngstrom)] as [String: Any]
             },
             "settings": settings,

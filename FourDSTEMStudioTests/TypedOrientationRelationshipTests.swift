@@ -87,6 +87,25 @@ final class OrientationRelationshipVariantsTests: XCTestCase {
         }
     }
 
+    /// #357: a pair whose vector does not lie in the pattern at its typed zone axis constrains nothing, and the phase row says so.
+    /// Mutation: check only one of the two vectors, or warn for a pair that holds - red.
+    func testAPairOutsideTheTypedZonesIsNamed() throws {
+        let al = CrystalPresets.aluminum
+        func warning(_ text: String, zone: SIMD3<Int>, matrixZone: SIMD3<Int> = SIMD3(0, 0, 1)) throws -> String? {
+            let pairs = try XCTUnwrap(PhaseMappingSlot.parseOrientationRelationships(text))
+            return OrientationRelationshipVariants.unusedPairsWarning(pairs, candidate: al, candidateZone: zone, matrix: al, matrixZone: matrixZone)
+        }
+        XCTAssertNil(try warning("(0 0 2) ∥ (2 0 0)", zone: SIMD3(1, 0, 0)), "both vectors lie in their patterns")
+        XCTAssertNil(try warning("", zone: SIMD3(1, 0, 0)), "nothing typed, nothing to warn about")
+        let own = try XCTUnwrap(try warning("(0 0 2) ∥ (2 0 0)", zone: SIMD3(0, 0, 1)))
+        XCTAssertEqual(own, "(0 0 2) ∥ (2 0 0) is not used: (0 0 2) at this phase's zone axis [0 0 1] does not lie in the pattern. "
+                           + "The phase is matched at any rotation.")
+        let matrix = try XCTUnwrap(try warning("(0 0 2) ∥ (2 0 0)", zone: SIMD3(1, 0, 0), matrixZone: SIMD3(1, 0, 0)))
+        XCTAssertTrue(matrix.contains("(2 0 0) at the matrix's zone axis [1 0 0]"), matrix)
+        let one = try XCTUnwrap(try warning("(0 0 2) ∥ (2 0 0), (2 0 0) ∥ (0 2 0)", zone: SIMD3(1, 0, 0)))
+        XCTAssertFalse(one.contains("any rotation"), "the first pair still constrains the phase: \(one)")
+    }
+
     func testTypedPairsAreKeptAndNotDoubled() {
         let both = ThronsenReference.phases()[3].orientationRelationships   // T1's two pairs
         let expanded = OrientationRelationshipVariants.expanded(both, matrix: CrystalPresets.aluminum, matrixZone: SIMD3(0, 0, 1))

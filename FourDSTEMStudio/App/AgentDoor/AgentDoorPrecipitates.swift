@@ -18,7 +18,8 @@ extension Mac4DSTEMAgentDoor {
     static let precipitateTools: [AgentTool] = [
         AgentTool(name: "set_precipitates", title: "Precipitate objects settings",
                   summary: "Sets the Precipitates section, only what is given: the overlays on the panes, the minimum counted size "
-                      + "in scan pixels, which phase result the pane shows (phaseMap, objects, distance), the thickness behind N_V "
+                      + "in scan pixels, which phase result the pane shows (phaseMap, objects, distance, or orientation: one phase's IPF-Z "
+                      + "map, of a run from the structures), the thickness behind N_V "
                       + "(nm, with σ and source words, or the source words from macTEM's EELS method JSON in the Agent folder; "
                       + "clear_thickness takes it away), and variant counting (count_variants, its phase, the orientation relationship "
                       + "as a paper states it with the habit and its axis, the angle tolerance in degrees and "
@@ -31,7 +32,9 @@ extension Mac4DSTEMAgentDoor {
                       AgentParameter("labels", .boolean, summary: "Draw labels."),
                       AgentParameter("colour_by", .choice(caseNames(PrecipitateColourBy.self)), summary: "phase, direction or variant."),
                       AgentParameter("minimum_size_px", .integer(1...1_000_000), summary: "Smaller objects are kept but not counted."),
-                      AgentParameter("show", .choice(["phaseMap", "objects", "distance"]), summary: "The phase result on the pane."),
+                      AgentParameter("show", .choice(["phaseMap", "objects", "distance", "orientation"]), summary: "The phase result on the pane."),
+                      AgentParameter("orientation_phase", .text, summary: "The phase whose orientations show orientation draws, by "
+                                         + "its name in the map."),
                       AgentParameter("thickness_nm", .number(0.001...1_000_000), summary: "Specimen thickness, nm."),
                       AgentParameter("thickness_sigma_nm", .number(0...1_000_000), summary: "Its σ, nm."),
                       AgentParameter("thickness_source", .text, summary: "Where the thickness comes from, in words."),
@@ -58,6 +61,18 @@ extension Mac4DSTEMAgentDoor {
                 return .refusal(status: 409, message: "There is no phase map yet; precipitate objects come from Map Phases (run_task).")
             }
             let a = call.arguments
+            // Refused before anything is set, as the panel's own button and picker would be.
+            if a["show"] == "orientation" || a["orientation_phase"] != nil, let blocker = state.phaseOrientationBlocker {
+                return .refusal(status: 409, message: blocker)
+            }
+            var orientationPhase: Int?
+            if let name = a["orientation_phase"] {
+                let names = state.phaseMapping.map?.phaseNames ?? []
+                guard let index = names.firstIndex(of: name) else {
+                    return .refusal(status: 404, message: "No phase \(name) in the map; it has \(names.joined(separator: ", ")).")
+                }
+                orientationPhase = index
+            }
             if let v = a["on_panes"] { state.precipitateOverlay.onPanes = v == "true" }
             if let v = a["counted_only"] { state.precipitateOverlay.countedOnly = v == "true" }
             if let v = a["labels"] { state.precipitateOverlay.labels = v == "true" }
@@ -118,8 +133,10 @@ extension Mac4DSTEMAgentDoor {
                 if let v = a["agreement_min"].flatMap(Double.init) { next.agreementMinimum = v }
                 state.setPrecipitateVariantSettings(next)
             }
+            if let orientationPhase { state.selectOrientationPhase(orientationPhase) }
             if let show = a["show"] {
-                let pictures: [String: PhaseResultPicture] = ["phaseMap": .phaseMap, "objects": .objects, "distance": .distance]
+                let pictures: [String: PhaseResultPicture] = ["phaseMap": .phaseMap, "objects": .objects, "distance": .distance,
+                                                              "orientation": .orientation]
                 if let picture = pictures[show] { state.showPhaseResult(picture) }
             }
             state.statusText = agentChangeLine("Precipitates", a)
@@ -203,7 +220,13 @@ extension Mac4DSTEMAgentDoor {
             "colour_by": caseName(overlay.colourBy),
             "minimum_size_px": state.precipitateClassification.minimumObjectAreaPx,
             "shown": AgentJSON.orNull(state.displayedProduct?.kind),
+            "orientation_refusal": AgentJSON.orNull(state.phaseOrientationBlocker),
         ]
+        if state.phaseOrientationBlocker == nil, let phase = state.resolvedOrientationPhase {
+            out["orientation_phase"] = AgentJSON.orNull(state.phaseMapping.map?.phaseNames[phase])
+        } else {
+            out["orientation_phase"] = NSNull()
+        }
         if let t = state.precipitateThickness {
             out["thickness"] = ["nm": t.nanometres, "sigma_nm": t.sigmaNanometres, "source": t.source] as [String: Any]
         } else {

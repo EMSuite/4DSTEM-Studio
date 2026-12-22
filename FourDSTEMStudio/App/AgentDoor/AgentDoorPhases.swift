@@ -165,8 +165,9 @@ extension Mac4DSTEMAgentDoor {
             guard state.phaseMapping.orientationSource == .structures else {
                 return .refusal(status: 409, message: AppState.phaseMapRegionNeedsStructures)
             }
-            func value(_ name: String) -> Int? { call.arguments[name].flatMap(Int.init) }
-            guard let x = value("x"), let y = value("y"), let width = value("width"), let height = value("height") else {
+            let given = call.arguments
+            guard let x = given["x"].flatMap(Int.init), let y = given["y"].flatMap(Int.init),
+                  let width = given["width"].flatMap(Int.init), let height = given["height"].flatMap(Int.init) else {
                 return .refusal(status: 400, message: "Give x, y, width and height.")
             }
             let region = PhaseMapRegion(x: x, y: y, width: width, height: height)

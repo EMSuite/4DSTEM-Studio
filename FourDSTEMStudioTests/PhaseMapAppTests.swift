@@ -369,6 +369,7 @@ final class ZoneAxisParsingTests: XCTestCase {
     /// #517: "Not indexed" says why, and a position that was not run is not one without peaks (#332). Six positions: matrix (with
     /// a reason of its own, which is not counted), three not indexed, one without peaks, one left out.
     /// Mutation: the matrix's reason counted, the left-out position counted as no peaks, or the fraction of the whole scan - red.
+    @MainActor
     func testNotIndexedSaysWhyAndTheLeftOutPositionIsNotCounted() throws {
         var map = PhaseMap(width: 6, height: 1, matrixEntryIndex: -1, phaseNames: ["Al", "beta"], matrixPhaseIndex: 0)
         map.results[0].verdict = .matrix; map.results[0].phaseIndex = 0
@@ -390,6 +391,7 @@ final class ZoneAxisParsingTests: XCTestCase {
     }
 
     /// #332: a rectangle that leaves the scan is refused, never cut. Mutation: compare `x + width` against the height - red.
+    @MainActor
     func testARegionIsARectangleInsideTheScan() {
         let region = PhaseMapRegion(x: 1, y: 0, width: 2, height: 2)
         XCTAssertEqual(region.positions(scanWidth: 4, scanHeight: 2), [false, true, true, false, false, true, true, false])

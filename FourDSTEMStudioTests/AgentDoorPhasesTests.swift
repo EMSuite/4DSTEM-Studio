@@ -183,8 +183,9 @@ final class AgentDoorPhasesTests: XCTestCase {
         let detected = try XCTUnwrap(state.resultPresentation.braggVectors, state.statusText)
         let origin = state.calibratedBraggVectors(detected, descriptor: d).origin.point
         let r = Float(2 / 4.0495 / state.acomScaleSemantics.invAngstromPerPixel)
-        let pattern = [BraggPeak(x: origin.x, y: origin.y, intensity: 10)]
-            + [(r, 0), (-r, 0), (0, r), (0, -r)].map { BraggPeak(x: origin.x + $0.0, y: origin.y + $0.1, intensity: 1) }
+        let offsets: [SIMD2<Float>] = [SIMD2(r, 0), SIMD2(-r, 0), SIMD2(0, r), SIMD2(0, -r)]
+        var pattern = [BraggPeak(x: origin.x, y: origin.y, intensity: 10)]
+        for offset in offsets { pattern.append(BraggPeak(x: origin.x + offset.x, y: origin.y + offset.y, intensity: 1)) }
         state.resultPresentation.setBraggVectors(BraggVectors(scanWidth: d.rx, scanHeight: d.ry,
                                                               peaks: Array(repeating: pattern, count: d.rx * d.ry)))
         state.phaseMapping.add(try XCTUnwrap(CrystalModelLibrary.model(id: "al_fcc")))

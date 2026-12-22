@@ -145,6 +145,8 @@ jobs:
     permissions:
       contents: read
       actions: read
+      issues: read          # the label read below
+      pull-requests: read
     outputs:
       macos: ${{ steps.light.outputs.macos || steps.files.outputs.macos }}
       light: ${{ steps.light.outputs.light }}
@@ -229,6 +231,12 @@ jobs:
           MAC_DEPTH: 3
         run: |
           set -uo pipefail
+          # The label as it is now, not as the event carried it: a label put on after the pull request opened counts on a re-run
+          # of all jobs, as in the kits.
+          labels=$(gh api "repos/$GITHUB_REPOSITORY/issues/${{ github.event.pull_request.number }}/labels" --jq '.[].name' || true)
+          if grep -qx 'github-runner' <<< "$labels"; then
+            echo "labelled github-runner: this one runs on macos-26"; echo "mac=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
           # Every queued or running job of the other runs (any workflow, any event) of this repo and of the two other public repos
           # whose jobs share the Mac (EMSuiteUI and Electron Microscopy Studio, Electron-Microscopy-Studio#1117), as "status label-kind". The kit runner's jobs
           # (macem-kit) are another machine's and not counted.

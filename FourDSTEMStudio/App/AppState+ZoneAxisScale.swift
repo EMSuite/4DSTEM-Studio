@@ -67,7 +67,7 @@ extension AppState {
         let zoneAxis = ZoneAxis(axis.x, axis.y, axis.z)
         let epoch = datasetSession.epoch
         let outcome = await Task.detached(priority: .userInitiated) { () -> Result<LatticeScaleEstimate, LatticeScaleError> in
-            do {
+            do throws(LatticeScaleError) {
                 return .success(try LinearScale.estimateOnZoneAxis(
                     peaksPerPosition: scan, origin: origin, crystal: structure, zoneAxis: zoneAxis,
                     unobservedRadiusPixels: hidden, priorScale: prior))
@@ -83,7 +83,7 @@ extension AppState {
         case .success(let estimate):
             qCalibration.record(onZoneAxis: estimate)
             // Said in the Q row whenever something else than the measured spots decided.
-            acceptMeasuredQ(estimate.invAngstromPerPixel, caveat: estimate.decidedBy == .measuredSpots ? nil : estimate.explanation)
+            acceptMeasuredQ(estimate.invAngstromPerPixel, caveat: estimate.decidedBy == LatticeScaleEvidence.measuredSpots ? nil : estimate.explanation)
             statusText = "Q calibration ✓  \(Num.fixed(estimate.invAngstromPerPixel, 6)) Å⁻¹/px from \(model.displayName) on \(zoneAxis)"
                 + " · \(QCalibrationRun.zoneAxisText(estimate))"
             recordQCalibrationRun()

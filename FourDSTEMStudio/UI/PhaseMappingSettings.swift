@@ -125,9 +125,9 @@ struct PhaseMappingSections: View {
                 // axis explains a few percent of ANY vectors, indistinguishable
                 // on screen from a real fit (⟨112⟩ at 8 %, measured 2026-09-14).
                 // Each row says whether it beats chance by the matcher's own
-                // multiple AND whether it explains more than a wrong axis does
-                // on this data (the sweep's median, Gate D 2026-09-15) — the
-                // second is what marks the ⟨112⟩, which shares reflections
+                // multiple; the first also whether it is clear of the best axis
+                // of another symmetry family (the kit's `reliability`, #341) —
+                // the second is what marks the ⟨112⟩, which shares reflections
                 // with the true axis.
                 // A ranking from another Q scale, origin or ellipse is not
                 // offered: only a new fit answers for the live calibration.
@@ -148,8 +148,8 @@ struct PhaseMappingSections: View {
                             // The caveat's colour sits on its symbol; the words stay primary text (HIG, Color).
                             if !aboveChance {
                                 caveatWord("at chance")
-                            } else if !fit.isAboveSweep {
-                                caveatWord("no better than a wrong axis")
+                            } else if rank == 0, !fit.isAboveSweep {
+                                caveatWord("too close to another axis")
                             }
                         }
                         .labelsHidden()
@@ -164,10 +164,10 @@ struct PhaseMappingSections: View {
                                 + "explains \(Num.fixed(100 * Double(top.explainedFraction), 1)) %. Treat the ranking as undecided.")
                 } else if staleRanking == nil, let top = product.zoneAxisFits.first, !top.isAboveSweep {
                     InspectorWarning("No axis stands out here. The best explains "
-                                + "\(Num.fixed(100 * Double(top.explainedFraction), 0)) % and the median axis "
-                                + "\(Num.fixed(100 * Double(top.sweepMedianFraction), 0)) %; on a real crystal "
-                                + "a wrong axis explains that much through shared "
-                                + "reflections. Treat the ranking as undecided.")
+                                + "\(Num.fixed(100 * Double(top.explainedFraction), 0)) %"
+                                + (top.rivalFraction.map { " and the best other axis \(Num.fixed(100 * $0, 0)) %" } ?? "")
+                                + "; two axes of one crystal share reflections, so a small lead "
+                                + "does not decide. Treat the ranking as undecided.")
                 }
                 }
             }
@@ -371,7 +371,7 @@ struct PhaseMappingSections: View {
                       + "changed since. Map Phases again to update it.", systemImage: "clock.arrow.circlepath")
             }
 
-            ForEach(Array(PhaseMapPresentation.legend(map).enumerated()), id: \.offset) { _, row in
+            ForEach(Array(PhaseMapPresentation.legend(map, detail: product.runDetail).enumerated()), id: \.offset) { _, row in
                 // The label is a phase's own name, so it truncates rather than
                 // pushing the inspector's minimum width up (`InspectorDataRow`).
                 InspectorDataRow(row.label) {
@@ -405,6 +405,10 @@ struct PhaseMappingSections: View {
                       + "not because the matrix did. There is no threshold here — the "
                       + "number falls as detection admits more noise, so read it against "
                       + "this dataset's own settings.")
+            }
+
+            if let region = run.region {
+                InspectorNote("Covers part of the scan only: \(region.text). Map Phases maps the whole scan.")
             }
 
             if let diagnosis = appState.phaseMappingDiagnosis {

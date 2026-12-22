@@ -145,6 +145,41 @@ extension Mac4DSTEMAgentDoor {
             state.statusText = "An agent removed the phase \(quotedAgentText(slot.model.displayName))."
             return .json(phaseMappingSettings(of: state))
         },
+        AgentTool(name: "map_phases_in_region", title: "Map Phases in a region",
+                  summary: "Runs Map Phases on a rectangle of the scan only, to try a setting on a few hundred positions before "
+                      + "run_task maps the whole scan. Needs orientation_source structures. The numbers are those of a scan cut to "
+                      + "the rectangle: a relationship is learned from its positions alone, so include several precipitates. It "
+                      + "replaces the map on screen; no precipitate objects are made from it and a replay does not run it. It "
+                      + "answers at once with a run_id; phase_mapping.last_run then says the region and the counts inside it.",
+                  input: .window,
+                  parameters: [
+                      AgentParameter("x", .integer(0...1_000_000), summary: "Left edge, scan pixels from 0.", required: true),
+                      AgentParameter("y", .integer(0...1_000_000), summary: "Top edge, scan pixels from 0.", required: true),
+                      AgentParameter("width", .integer(1...1_000_000), summary: "Positions across.", required: true),
+                      AgentParameter("height", .integer(1...1_000_000), summary: "Positions down.", required: true),
+                  ],
+                  acts: true) { call in
+            guard let state = call.window?.state as? AppState else { return notAWindow }
+            guard !state.agentBusy else { return busyRefusal }
+            guard let scan = state.descriptor else { return .refusal(status: 404, message: "This window has no dataset open.") }
+            guard state.phaseMapping.orientationSource == .structures else {
+                return .refusal(status: 409, message: AppState.phaseMapRegionNeedsStructures)
+            }
+            func value(_ name: String) -> Int? { call.arguments[name].flatMap(Int.init) }
+            guard let x = value("x"), let y = value("y"), let width = value("width"), let height = value("height") else {
+                return .refusal(status: 400, message: "Give x, y, width and height.")
+            }
+            let region = PhaseMapRegion(x: x, y: y, width: width, height: height)
+            guard width <= scan.rx - x, height <= scan.ry - y else {
+                return .refusal(status: 400, message: "The region (\(region.text)) does not lie in the scan of \(scan.rx) × \(scan.ry) positions.")
+            }
+            // The room of the run, by the sidebar's route, as select_task goes there.
+            if state.navigation.workspaceArea != AnalysisMode.phaseMapping.workspaceArea { state.selectWorkspace(AnalysisMode.phaseMapping.workspaceArea) }
+            if state.navigation.analysisMode != .phaseMapping { state.changeMode(.phaseMapping) }
+            state.statusText = "An agent started Map Phases on part of the scan: \(region.text)."
+            let id = state.agentRunWithOutcome("map_phases_in_region") { await state.runPhaseMapping(region: region) }
+            return .json(["started": "map_phases_in_region", "region": [x, y, width, height], "run_id": id])
+        },
     ]
 
     /// The matrix picker's rule: exactly one phase is the matrix.
@@ -165,25 +200,31 @@ extension Mac4DSTEMAgentDoor {
         let product = state.phaseMapping
         guard let map = product.map, let run = product.lastRun else { return NSNull() }
         let counts = map.phaseCounts
+        let detail = product.runDetail
         let perPhase: [[String: Any]] = map.phaseNames.indices.map { i in
             ["name": map.phaseNames[i], "is_matrix": i == map.matrixPhaseIndex,
              "positions": counts.indices.contains(i) ? counts[i] : 0] as [String: Any]
         }
         return [
             "orientation_source": run.orientationSource.rawValue,
-            "positions": map.width * map.height,
+            "positions": map.width * map.height - (detail?.notRunCount ?? 0),
+            "region": AgentJSON.orNull(run.region.map { [$0.x, $0.y, $0.width, $0.height] }),
             "phases": perPhase,
             "matrix": map.count(of: .matrix),
             "indexed": map.count(of: .indexed),
             "not_indexed": map.count(of: .notIndexed),
-            "no_data": map.count(of: .noData),
-            "legend": PhaseMapPresentation.legend(map).map { row in
+            "not_indexed_reasons": (detail?.notIndexedByReason(map) ?? []).map {
+                ["reason": $0.reason.displayName, "positions": $0.count] as [String: Any]
+            } as [[String: Any]],
+            "no_data": PhaseMapPresentation.noPeaksCount(map, detail: detail),
+            "legend": PhaseMapPresentation.legend(map, detail: detail).map { row in
                 ["label": row.label, "rgb": [Int(row.color.r), Int(row.color.g), Int(row.color.b)],
                  "stripe_rgb": AgentJSON.orNull(row.stripe.map { [Int($0.r), Int($0.g), Int($0.b)] }),
                  "positions": row.count] as [String: Any]
             } as [[String: Any]],
             "legend_note": "Matrix positions won by challenge carry a lighter stripe over the matrix ground; they are counted "
-                + "in the matrix too. No peaks is transparent. export_result data writes every position's numbers.",
+                + "in the matrix too, as the not-indexed reasons are in not indexed. No peaks and, for a region [x, y, width, "
+                + "height], every position outside it are transparent and in no count. export_result data writes every position's numbers.",
             "learned_relationships": run.learnedRelationships,
             "excitation_slabs": run.excitationSlabs,
             "reach_inv_angstrom": AgentJSON.number(run.libraryKMaxInvAngstrom),

@@ -201,7 +201,7 @@ extension AppState {
         case .rgba(let image):
             guard product.kind == "phase_map", let map = phaseMapping.map,
                   PhaseMapPresentation.image(map).rgba == image.rgba else { return nil }
-            return FigureLegend(title: nil, rows: CategoricalLegendRows.phaseMap(map))
+            return FigureLegend(title: nil, rows: CategoricalLegendRows.phaseMap(map, detail: phaseMapping.runDetail))
         case .scalar(let image):
             guard product.kind == "diffraction_groups", let result = diffractionGroups.result,
                   DiffractionEmbedding.groupMap(result).pixels == image.pixels,

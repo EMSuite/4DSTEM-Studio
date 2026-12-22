@@ -28,11 +28,13 @@ extension AppState {
         guard resultPresentation.product?.kind == "phase_map", let map = phaseMapping.map,
               map.width > 0, map.height > 0, map.results.count == map.width * map.height else { return nil }
         let own = scanMapPersistenceMetadata(for: .phaseMapping)
-        let provenance = own.provenance.merging([
+        var provenance = own.provenance.merging([
             "phase_names": map.phaseNames.joined(separator: "\n"),
             "matrix_phase_index": String(map.matrixPhaseIndex),
             "verdict_codes": PhaseVerdict.allCases.map { "\($0.rawValue) \($0.displayName)" }.joined(separator: ", "),
         ]) { _, new in new }
+        // Outside the region the verdict code is "no data" too, so the file says which part was mapped (#332).
+        if let region = phaseMapping.lastRun?.region { provenance["scan_region"] = region.text }
         func field(_ kind: String, _ name: String, _ units: String, _ value: (PhaseVectorResult) -> Float) -> ScalarResultMap {
             ScalarResultMap(width: map.width, height: map.height, pixels: map.results.map(value), kind: kind,
                             displayName: name, valueUnits: units, pixelSizeRow: own.row, pixelSizeColumn: own.column,

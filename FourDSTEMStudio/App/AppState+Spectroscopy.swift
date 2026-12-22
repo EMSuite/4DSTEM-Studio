@@ -110,7 +110,8 @@ extension AppState {
         let request = spectroscopy.poolRequest
         let inputs = PoolCatalogue.Inputs(
             hasFourDCube: hasDataset, registration: spectroscopy.registration, spectrumWidth: source.nx, spectrumHeight: source.ny,
-            phaseMap: phaseMapping.map, phaseGeneration: phaseMapping.generation,
+            // A map of part of the scan makes no pools: its "Not indexed" would hold every position it left out (#332).
+            phaseMap: phaseMapping.lastRun?.region == nil ? phaseMapping.map : nil, phaseGeneration: phaseMapping.generation,
             groups: diffractionGroups.result, groupGeneration: diffractionGroups.generation)
         spectroscopy.poolTask = Task { @MainActor [weak self] in
             let catalogue = await Task.detached(priority: .userInitiated) { PoolCatalogue.build(inputs) }.value

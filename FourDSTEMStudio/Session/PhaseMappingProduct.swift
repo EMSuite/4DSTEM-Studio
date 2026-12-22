@@ -341,6 +341,27 @@ package enum PhaseMappingMethod: String, Sendable, Equatable, CaseIterable {
     package static let offered: [PhaseMappingMethod] = [.matrixWithPrecipitates]
 }
 
+/// A rectangle of the scan, in scan pixels from the top left, that a structures run is restricted to (#332): a setting is tried on
+/// a few hundred positions before the whole scan is mapped. DiffractoKit gives those positions the numbers of the scan cut to it.
+package struct PhaseMapRegion: Sendable, Equatable {
+    package let x: Int, y: Int, width: Int, height: Int
+
+    package init(x: Int, y: Int, width: Int, height: Int) {
+        self.x = x; self.y = y; self.width = width; self.height = height
+    }
+
+    package var positionCount: Int { width * height }
+    package var text: String { "x \(x), y \(y), \(width) × \(height) positions" }
+
+    /// Which positions of a scan it holds, row-major; nil when it is empty or reaches outside the scan.
+    package func positions(scanWidth: Int, scanHeight: Int) -> [Bool]? {
+        guard x >= 0, y >= 0, width > 0, height > 0, width <= scanWidth - x, height <= scanHeight - y else { return nil }
+        var chosen = [Bool](repeating: false, count: scanWidth * scanHeight)
+        for row in y..<(y + height) { for column in x..<(x + width) { chosen[row * scanWidth + column] = true } }
+        return chosen
+    }
+}
+
 @Observable
 @MainActor
 package final class PhaseMappingProduct {
@@ -434,6 +455,8 @@ package final class PhaseMappingProduct {
     /// What a run from the structures found beside the map: the matrix orientations, the learned relationships, the
     /// free-search verdicts. nil for a typed-zones run. It dies with the run, as the library does.
     package private(set) var lastStructureRun: StructurePhaseMapping?
+    /// Which positions the structures run looked at and why it called no phase; nil for the other sources.
+    package var runDetail: PhaseMapPresentation.RunDetail? { lastStructureRun.map { PhaseMapPresentation.RunDetail($0) } }
     /// What a grains run found (#252): every position's best phase, its reliability and orientation. The map is read from it at
     /// `grainsReliableAbove`. nil for the other sources; it dies with the run.
     package private(set) var lastGrainsRun: GrainsPhaseRun?
@@ -450,7 +473,8 @@ package final class PhaseMappingProduct {
                      qScaleIsPhysical: Bool, peakCount: Int,
                      calibration: CalibrationStamp, libraryKMaxInvAngstrom: Double? = nil,
                      orientationSource: PhaseOrientationSource = .typedZones, learnedRelationships: [String] = [],
-                     excitationSlabs: [String] = []) {
+                     excitationSlabs: [String] = [], region: PhaseMapRegion? = nil) {
+            self.region = region
             self.orientationSource = orientationSource
             self.learnedRelationships = learnedRelationships
             self.excitationSlabs = excitationSlabs
@@ -475,6 +499,8 @@ package final class PhaseMappingProduct {
         package var learnedRelationships: [String]
         /// A structures run: each candidate phase with the excitation slab it was searched with, Å⁻¹ ("name: 0.05").
         package var excitationSlabs: [String]
+        /// The rectangle of the scan the run covered; nil for the whole scan. Outside it the map says nothing.
+        package var region: PhaseMapRegion?
         /// The reference settings as the panel held them; `isStale` compares these with the live ones.
         package var reference: PhaseReferenceSettings
         /// The k range (Å⁻¹) the library was built to: the detector's reach from the reference origin, at most
@@ -843,8 +869,8 @@ package final class PhaseMappingProduct {
     /// reason k is in the diffraction-groups name: two runs over different
     /// phase lists are otherwise indistinguishable in Results and in the
     /// sidecar (`drive-groups` defect 2).
-    package nonisolated static func mapDisplayName(candidatePhases: Int) -> String {
-        "Phase map (\(candidatePhases) candidate\(candidatePhases == 1 ? "" : "s"))"
+    package nonisolated static func mapDisplayName(candidatePhases: Int, partOfScan: Bool = false) -> String {
+        "Phase map (\(candidatePhases) candidate\(candidatePhases == 1 ? "" : "s")\(partOfScan ? ", part of the scan" : ""))"
     }
 
     package nonisolated static let distanceDisplayName = "Phase match distance"

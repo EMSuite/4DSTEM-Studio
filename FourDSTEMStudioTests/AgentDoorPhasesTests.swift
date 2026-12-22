@@ -8,6 +8,7 @@
 import XCTest
 import DSTEMCore
 import DSTEMSession
+import DiffractoCore
 import DiffractoOrientation
 import ShellAgentDoor
 @testable import FourDSTEMStudio
@@ -166,6 +167,67 @@ final class AgentDoorPhasesTests: XCTestCase {
         let none = try await call("remove_phase", ["index": 0])
         XCTAssertTrue(none.refused)
         XCTAssertTrue(none.text.contains("empty"), none.text)
+        withExtendedLifetime(state) {}
+    }
+
+    /// #332: only the rectangle is mapped, and the answer says so. The 8 x 8 demo crop with aluminium's four 200 spots at every
+    /// position. Mutation: the region not handed to the kit, the positions outside it counted, or objects made from it - red.
+    func testOnlyTheRegionIsMapped() async throws {
+        let state = enrolledState()
+        var spec = LoadSpecification()
+        spec.scanCrop = AxisCrop(yOffset: 0, xOffset: 0, height: 8, width: 8)
+        await state.openDemoFixture(specification: spec)
+        let d = try XCTUnwrap(state.descriptor, state.statusText)
+        state.navigation.analysisMode = .disks
+        _ = await state.runDiskDetection()   // the step the staleness check reads; its peaks are replaced below
+        let detected = try XCTUnwrap(state.resultPresentation.braggVectors, state.statusText)
+        let origin = state.calibratedBraggVectors(detected, descriptor: d).origin.point
+        let r = Float(2 / 4.0495 / state.acomScaleSemantics.invAngstromPerPixel)
+        let pattern = [BraggPeak(x: origin.x, y: origin.y, intensity: 10)]
+            + [(r, 0), (-r, 0), (0, r), (0, -r)].map { BraggPeak(x: origin.x + $0.0, y: origin.y + $0.1, intensity: 1) }
+        state.resultPresentation.setBraggVectors(BraggVectors(scanWidth: d.rx, scanHeight: d.ry,
+                                                              peaks: Array(repeating: pattern, count: d.rx * d.ry)))
+        state.phaseMapping.add(try XCTUnwrap(CrystalModelLibrary.model(id: "al_fcc")))
+        state.phaseMapping.add(try XCTUnwrap(CrystalModelLibrary.model(id: "si_diamond")))
+
+        let outside = try await call("map_phases_in_region", ["x": 6, "y": 0, "width": 4, "height": 2])
+        XCTAssertTrue(outside.refused, outside.text)
+        state.phaseMapping.orientationSource = .typedZones
+        let typed = try await call("map_phases_in_region", ["x": 2, "y": 1, "width": 4, "height": 5])
+        XCTAssertTrue(typed.refused, "a typed run has no part")
+        state.phaseMapping.orientationSource = .structures
+
+        let started = try await call("map_phases_in_region", ["x": 2, "y": 1, "width": 4, "height": 5])
+        XCTAssertFalse(started.refused, started.text)
+        for _ in 0..<3000 where state.agentLastRun?.finished != true { try await Task.sleep(for: .milliseconds(20)) }
+        let record = try XCTUnwrap(state.agentLastRun)
+        XCTAssertTrue(record.finished, "the run did not end")
+        XCTAssertNil(record.error)
+        let map = try XCTUnwrap(state.phaseMapping.map, state.statusText)
+        for y in 0..<d.ry { for x in 0..<d.rx {
+            let inside = (2..<6).contains(x) && (1..<6).contains(y)
+            XCTAssertEqual(map.results[y * d.rx + x].verdict != .noData, inside, "position \(x), \(y)")
+        } }
+
+        let run = try XCTUnwrap(Mac4DSTEMAgentDoor.phaseMappingLastRun(of: state) as? [String: Any])
+        XCTAssertEqual(run["region"] as? [Int], [2, 1, 4, 5])
+        XCTAssertEqual(run["positions"] as? Int, 20)
+        XCTAssertEqual(run["no_data"] as? Int, 0, "a position outside the region is not one without peaks")
+        XCTAssertNil(state.precipitateClassification.result, "no objects from part of a scan")
+        XCTAssertFalse(state.replay.lineage.activeNodes().contains { $0.kind == "phase_mapping" }, "a trial is not replayed")
+        let product = try XCTUnwrap(state.displayedProduct)
+        XCTAssertEqual(product.provenance["scan_region"], "x 2, y 1, 4 × 5 positions")
+        XCTAssertEqual(product.provenance["count_not_run"], String(d.rx * d.ry - 20))
+        XCTAssertTrue(product.displayName.contains("part of the scan"), product.displayName)
+
+        // The same disks: the axis of aluminium's four 200 spots is <100>, one row for the family, clear of the next one (#341).
+        let axis = await state.findMatrixZoneAxis()
+        XCTAssertEqual(axis, .published, state.statusText)
+        let fits = state.phaseMapping.zoneAxisFits
+        XCTAssertEqual(Set(fits.compactMap(\.symmetryFamily)).count, fits.count, "one row per family")
+        let best = try XCTUnwrap(fits.first)
+        XCTAssertEqual([best.zoneAxis.x, best.zoneAxis.y, best.zoneAxis.z].map(abs).sorted(), [0, 0, 1])
+        XCTAssertLessThan(try XCTUnwrap(best.rivalFraction), best.explainedFraction)
         withExtendedLifetime(state) {}
     }
 

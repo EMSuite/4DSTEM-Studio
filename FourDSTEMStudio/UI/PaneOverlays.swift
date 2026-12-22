@@ -1196,11 +1196,11 @@ struct CategoricalLegendRow {
 }
 
 enum CategoricalLegendRows {
-    /// The map's own legend minus the matrix sub-row: "of which challenged" is
-    /// a subset of the matrix row, a count for the inspector, not a colour a
-    /// reader needs to decode the map.
-    static func phaseMap(_ map: PhaseMap) -> [CategoricalLegendRow] {
-        PhaseMapPresentation.legend(map)
+    /// The map's own legend minus the sub-rows: "of which challenged" is a
+    /// subset of the matrix row and a reason one of the not-indexed row, counts
+    /// for the inspector, not colours a reader needs to decode the map.
+    static func phaseMap(_ map: PhaseMap, detail: PhaseMapPresentation.RunDetail? = nil) -> [CategoricalLegendRow] {
+        PhaseMapPresentation.legend(map, detail: detail)
             .filter { !$0.label.hasPrefix("of which") }
             .map { CategoricalLegendRow(label: $0.label, color: $0.color, stripe: $0.stripe) }
     }

@@ -33,7 +33,9 @@ struct PrecipitateObjectsSection: View {
                     ProgressView().controlSize(.small).labelsHidden()
                 }
             } else {
-                InspectorNote("Map phases to find precipitate objects.")
+                InspectorNote(appState.phaseMapping.lastRun?.region == nil
+                              ? "Map phases to find precipitate objects."
+                              : "The map covers part of the scan. Map Phases on the whole scan finds the objects.")
             }
         }
         .fileExporter(

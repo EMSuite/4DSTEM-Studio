@@ -152,7 +152,8 @@ extension Mac4DSTEMAgentDoor {
             and matrix removal to one detector pixel; on_this_detector.advice says when a value is below a pixel.
             - `set_phase_mapping` changes the library and matching settings; changing the classifier resets \
             min_intensity_fraction to that classifier's default, as the picker does.
-            - After `run_task`, `get_window` phase_mapping.last_run gives positions per phase, not indexed and the learned \
+            - Try a setting on a rectangle first: `map_phases_in_region` runs only its positions; `run_task` maps the whole scan.
+            - After the run, `get_window` phase_mapping.last_run gives positions per phase, not indexed (and why) and the learned \
             relationships. Judge the map with `get_result_image` against `get_scan_map`: a phase should sit where the \
             features are, with its known shape, and not on the matrix. Check a few called positions with \
             `select_scan_position` and `get_pattern_image`.

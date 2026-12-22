@@ -266,7 +266,6 @@
 				Session/StrainProduct.swift,
 				Session/SystemMonitor.swift,
 				Session/WorkspaceRecovery.swift,
-				Session/ZoneAxisFamilies.swift,
 				Training/DetectionScorer.swift,
 				Training/DetectorFineTuning.swift,
 				Training/DetectorGraph.swift,
@@ -1663,7 +1662,7 @@
 			repositoryURL = "https://github.com/EMSuite/DiffractoKit";
 			requirement = {
 				kind = upToNextMajorVersion;
-				minimumVersion = 0.21.0;
+				minimumVersion = 0.29.0;
 			};
 		};
 		30000000000000000000000D /* XCRemoteSwiftPackageReference "CuboKit" */ = {

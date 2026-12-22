@@ -175,7 +175,10 @@ extension Mac4DSTEMAgentDoor {
             "zone_axis_fits": product.zoneAxisFits.map { fit in
                 ["zone_axis": [fit.zoneAxis.x, fit.zoneAxis.y, fit.zoneAxis.z], "matched_vectors": fit.matchedVectors,
                  "total_vectors": fit.totalVectors, "chance_matched_vectors": AgentJSON.number(fit.chanceMatchedVectors),
-                 "mean_distance_inv_angstrom": AgentJSON.number(fit.meanDistance)] as [String: Any]
+                 "mean_distance_inv_angstrom": AgentJSON.number(fit.meanDistance),
+                 "best_other_axis_fraction": AgentJSON.number(fit.rivalFraction),
+                 "reliability": AgentJSON.number(fit.reliability),
+                 "stands_out": fit.isInformative(multiple: product.matching.chanceMatchMultiple)] as [String: Any]
             },
         ] as [String: Any]]
     }

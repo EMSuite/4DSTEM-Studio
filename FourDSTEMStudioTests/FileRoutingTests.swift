@@ -45,6 +45,11 @@ final class FileRoutingTests: XCTestCase {
         XCTAssertTrue(ser.contains("s.ser") && ser.contains("TIA"), ser)
         guard case .refused(let emi) = FileRouting.route(path: try file("s.emi", [0, 0, 0, 0])) else { return XCTFail() }
         XCTAssertTrue(emi.contains("TIA"), emi)
+        // FormatoKit 0.24 names the SEM-EDS files: a Bruker .bcf by its signature, an EDAX .spd by its extension, a JEOL .pts by its first word.
+        for (name, bytes) in [("m.bcf", Array("AAMVHFSS".utf8)), ("m.spd", [0, 0, 0, 0]), ("m.pts", [0x30, 0x01, 0, 0])] as [(String, [UInt8])] {
+            guard case .refused(let eds) = FileRouting.route(path: try file(name, bytes)) else { return XCTFail(name) }
+            XCTAssertTrue(eds.contains(name) && eds.contains("SEM-EDS"), eds)
+        }
         guard case .refused(let other) = FileRouting.route(path: try file("notes.txt", Array("hello".utf8))) else { return XCTFail() }
         XCTAssertTrue(other.contains("notes.txt"), other)
         // The kit's dedicated-reader refusal: extension and bytes disagree (a .dm4 that is not DM) falls to the signature check.

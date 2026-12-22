@@ -348,9 +348,14 @@ extension AppState {
     /// select_scan_position answers before the pattern loads and the live detection runs.
     var agentPatternReady: Bool {
         let patternIn = patternDisplayMode != .current || currentPatternScan == selectedScan
+        return patternIn && agentDisksReady
+    }
+
+    /// The disk half: in the Disks task with a kernel, the detection on the pattern shown has finished with the settings in force.
+    /// A tool that changes a setting waits for this alone (#573): it loads no pattern, so it must not wait for one.
+    var agentDisksReady: Bool {
         let detecting = diskDetection.liveDetectionInFlight || diskDetection.liveDetectionPending
-        let disksIn = navigation.analysisMode != .disks || probeKernel == nil || detectedPatternScan == currentPatternScan
-        return patternIn && !detecting && disksIn
+        return !detecting && (navigation.analysisMode != .disks || probeKernel == nil || detectedPatternScan == currentPatternScan)
     }
 
     private var agentPattern: Any {

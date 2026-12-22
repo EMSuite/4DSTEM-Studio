@@ -1220,7 +1220,9 @@ extension AppState {
         // py4DSTEM's qx0 is the app's y.
         guard let savedX = saved.qy0Mean, let savedY = saved.qx0Mean else { return nil }
         let origins = replay.lineage.nodes.filter { $0.kind == "calibration_origin" }
+        // A "restored" node only says that an earlier origin is back in force; the node that made that origin knows more.
         let described = origins.last { node in
+            guard node.parameters["method"] != "restored" else { return false }
             guard let x = node.parameters["origin_x_px"].flatMap(Double.init),
                   let y = node.parameters["origin_y_px"].flatMap(Double.init) else { return false }
             return abs(x - savedX) <= 1e-3 && abs(y - savedY) <= 1e-3

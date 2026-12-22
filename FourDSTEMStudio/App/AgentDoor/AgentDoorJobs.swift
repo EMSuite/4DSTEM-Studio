@@ -48,6 +48,11 @@ extension Mac4DSTEMAgentDoor {
             if case .failed(let why) = state.edx.autoID { return .failed(why) }
         default: break
         }
+        // set_disk_detection, reset_disk_detection, set_detector, set_imaging's pattern_shown, and the kernel tools after their run: the next step reads the disks
+        // on the pattern shown (#573).
+        let changesDisks = (answer["disk_detection"] != nil || answer["pattern_shown"] != nil) && answer["ready"] != nil
+            || answer["building"] != nil || answer["rebuilds_kernel"] != nil
+        if changesDisks, !state.agentDisksReady { return .running(progress: "Detecting the disks of the pattern shown") }
         // select_scan_position: the next step reads this position's pattern and disks.
         if answer["scan_position"] != nil, answer["ready"] != nil, !state.agentPatternReady {
             if state.presentedErrorCount != state.agentErrorsAtSelection {

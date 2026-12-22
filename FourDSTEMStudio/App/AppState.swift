@@ -1139,6 +1139,11 @@ final class AppState {
     @ObservationIgnored var lastPresentedError: String?
     /// `presentedErrorCount` when an agent last selected a scan position: an error since then ends its wait for the pattern.
     @ObservationIgnored var agentErrorsAtSelection = 0
+    /// True while `set_virtual_detector` writes its fields: it computes one image at the end, as a run a job can wait for (#573),
+    /// not one per field.
+    @ObservationIgnored var agentSetsVirtualDetector = false
+    /// The shape that call set and computed; the window's change handler, which comes later, skips it once.
+    @ObservationIgnored var agentRanShape: VirtualShapeMode?
 
     private(set) var openDatasetRequest = 0
     private(set) var preprocessingExportRequest = 0

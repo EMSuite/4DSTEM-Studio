@@ -51,9 +51,11 @@ extension Mac4DSTEMAgentDoor {
             var answer: [String: Any] = ["probe_radius_px": Double(radius), "changed_disk_settings": diskChanges(from: before, to: after),
                                          "rebuilds_kernel": state.probeKernel?.source == .synthetic]
             if state.probeKernel?.source == .synthetic {
-                answer["run_id"] = state.agentRun("set_probe_radius") {
+                answer["run_id"] = state.agentRunWithOutcome("set_probe_radius") {
                     await noteDiskSettingChanges(of: state, by: "Build Kernel") { await state.generateProbeKernel() }
                 }
+            } else if !diskChanges(from: before, to: after).isEmpty {
+                state.agentDetectsShownPattern()
             }
             return .json(answer)
         },
@@ -82,7 +84,7 @@ extension Mac4DSTEMAgentDoor {
                 return .refusal(status: 404, message: "No pattern is on screen to build the kernel from.")
             }
             state.statusText = "An agent pressed Build Kernel (\(source.rawValue))."
-            let id = state.agentRun("build_probe_kernel") {
+            let id = state.agentRunWithOutcome("build_probe_kernel") {
                 await noteDiskSettingChanges(of: state, by: "Build Kernel") {
                     switch source {
                     case .synthetic: await state.generateProbeKernel()
@@ -121,8 +123,10 @@ extension Mac4DSTEMAgentDoor {
             }
             state.statusText = "An agent chose the \(learned ? "neural net" : "classical") detector"
                 + (learned ? ", threshold \(numberText(Double(state.learnedDetection.threshold)))." : ".")
-            Task { await state.detectCurrentPattern() }
-            return .json(kernelSummary(of: state))
+            state.agentDetectsShownPattern()
+            var answer = kernelSummary(of: state)
+            answer["ready"] = state.agentDisksReady
+            return .json(answer)
         },
     ]
 
@@ -151,10 +155,12 @@ extension Mac4DSTEMAgentDoor {
 
     /// Runs `work` and, when it moved a disk detection setting the agent did not name, writes an Output line saying which and how
     /// (issue #232: Build Kernel set min_peak_spacing 16 → 4 without a word).
-    static func noteDiskSettingChanges(of state: AppState, by action: String, _ work: () async -> Void) async {
+    static func noteDiskSettingChanges(of state: AppState, by action: String,
+                                       _ work: () async -> AnalysisRunOutcome) async -> AnalysisRunOutcome {
         let before = state.diskDetection.diskParams
-        await work()
+        let outcome = await work()
         if let line = diskChangeLine(from: before, to: state.diskDetection.diskParams, by: action) { state.statusText = line }
+        return outcome
     }
 
     /// A number as door text: six significant digits with a point, never the Mac's decimal comma (`String(format:)` without a

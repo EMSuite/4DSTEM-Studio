@@ -624,6 +624,12 @@ final class FitAnywayRestoresOnReopenTests: XCTestCase {
         XCTAssertTrue(scattered.contains { $0.contains("origin is flagged") }, "\(scattered)")
         let good = try await reasons(here.merging(["method": "centreOfMass", "fit_rms_px": "0.2"]) { $1 })
         XCTAssertEqual(good, [])
+        // A flagged origin that was set aside for one by hand and then restored is still the flagged one.
+        var restored = originLineage(here.merging(["method": "centreOfMass", "fit_rms_px": "1.8"]) { $1 })
+        restored.recordRun(kind: "calibration_origin", parameters: here.merging(["method": "restored"]) { $1 },
+                           frame: SessionLineage.Frame(), at: Date(timeIntervalSince1970: 2))
+        let back = try await reopen(saved: saved, lineage: restored).braggQualityReasons(originKind: .recordedMean)
+        XCTAssertTrue(back.contains { $0.contains("origin is flagged") }, "\(back)")
         // After a rewind the active node can describe another origin than the one saved.
         let another = try await reasons(["method": "centreOfMass", "fit_rms_px": "1.8", "origin_x_px": "33.0", "origin_y_px": "32.0"])
         XCTAssertEqual(another, [], "another origin's node says nothing about this one")

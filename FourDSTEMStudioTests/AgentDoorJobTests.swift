@@ -146,6 +146,29 @@ final class AgentDoorJobTests: XCTestCase {
         XCTAssertEqual((disks["pattern_scan_position"] as? [String: Any])?["x"] as? Int, 1)
     }
 
+    /// #573: a tool that changes the detection is done when the shown pattern's disks are the new ones.
+    /// Mutation: the wait asks for a scan position in the answer, or the old disks count as ready - red.
+    func testAChangedDetectionIsWaitedFor() async throws {
+        let state = AppState()
+        await state.openDemoFixture()
+        state.navigation.analysisMode = .disks
+        await state.generateProbeKernel()
+        for _ in 0..<500 where !state.agentPatternReady { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertTrue(state.agentPatternReady, "precondition: \(state.statusText)")
+        let answer: [String: Any] = ["disk_detection": ["min_peak_spacing": 25], "ready": false]
+        state.agentDetectsShownPattern()
+        XCTAssertEqual(standing(state, answer), "running")
+        for _ in 0..<500 where !state.agentPatternReady { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(standing(state, answer), "finished")
+        // These tools load no pattern, so they never wait for one. Mutation: the whole of agentPatternReady is awaited - red.
+        state.selectedScan = ScanPos(x: 2, y: 1)
+        state.currentPatternScan = nil
+        state.navigation.analysisMode = .strain
+        XCTAssertFalse(state.agentPatternReady, "precondition")
+        XCTAssertEqual(standing(state, answer), "finished")
+        XCTAssertEqual(standing(AppState(), answer), "finished", "a window without a dataset")
+    }
+
     private func call(_ door: AgentDoor, _ port: UInt16, _ name: String, _ arguments: [String: Any]) async throws -> [String: Any] {
         var request = URLRequest(url: try XCTUnwrap(URL(string: "http://127.0.0.1:\(port)/mcp")))
         request.httpMethod = "POST"

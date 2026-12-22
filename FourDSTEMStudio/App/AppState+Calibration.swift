@@ -44,7 +44,7 @@ extension AppState {
             let (maxDP, meanDP) = statistics
             guard epoch == datasetSession.epoch else { return }
             if cancellation.isCancelled {
-                statusText = "DP statistics cancelled"
+                statusText = Self.statisticsCancelledStatus
                 return
             }
             meanPattern = DiffractionPattern(qy: d.qy, qx: d.qx, pixels: meanDP)
@@ -52,7 +52,7 @@ extension AppState {
             patternVersion &+= 1
             statusText = "DP statistics ✓  (mean + max over \(d.rx) × \(d.ry) positions)"
         } catch {
-            if cancellation.isCancelled { statusText = "DP statistics cancelled" }
+            if cancellation.isCancelled { statusText = Self.statisticsCancelledStatus }
             else { presentComputeFailure(error) }
         }
     }
@@ -101,7 +101,7 @@ extension AppState {
             )
             guard epoch == datasetSession.epoch else { return }
             if cancellation.isCancelled {
-                statusText = "Origin calibration cancelled"
+                statusText = Self.originCancelledStatus
                 return
             }
             guard let result else { return }
@@ -170,7 +170,7 @@ extension AppState {
                 statusText = originLine
             }
         } catch {
-            if cancellation.isCancelled { statusText = "Origin calibration cancelled" }
+            if cancellation.isCancelled { statusText = Self.originCancelledStatus }
             else { presentComputeFailure(error) }
         }
     }
@@ -178,12 +178,15 @@ extension AppState {
     /// The spot pattern's origin in one step (#511): Detect All Disks when no current detection exists, then the origin from
     /// those peaks. The route py4DSTEM takes on a spot pattern (`find_Bragg_disks`, then `measure_origin` and `fit_origin` on the
     /// Bragg vectors), where its centre-of-mass `get_origin` follows the brightest disk. A detection that fails or is cancelled
-    /// stops here with its own status line; the origin is left as it was.
-    func originFromBraggPeaksInOneStep() async {
+    /// stops here with its own status line and is the outcome (#573): an agent's job must not go on with the origin before it.
+    @discardableResult
+    func originFromBraggPeaksInOneStep() async -> AnalysisRunOutcome? {
         if !hasCurrentBraggVectors {
-            guard await runDiskDetection() == .published, resultPresentation.braggVectors != nil else { return }
+            let detection = await runDiskDetection()
+            guard detection == .published, resultPresentation.braggVectors != nil else { return detection }
         }
-        await calibrateOriginFromBraggPeaks()
+        await calibrateOriginFromBraggPeaks()   // presents its own refusal, which a door run reads
+        return nil
     }
 
     /// The origin from the detected Bragg peaks (mac4DSTEM#138; `OriginCalibration.fromBraggPeaks`), opt-in: for a crystal
@@ -204,7 +207,10 @@ extension AppState {
             presentComputeFailure(error)
             return
         }
-        guard maps.width == d.rx, maps.height == d.ry else { return }
+        guard maps.width == d.rx, maps.height == d.ry else {
+            presentComputeFailure(SimpleError("The detected disks belong to another scan size. Run Detect All Disks again."))
+            return
+        }
         calibrationSession.provenance.suggestsOriginFromBraggPeaks = false
         calibrationSession.calibration.origin = maps
         clearSupersededFittedOrigin()

@@ -233,13 +233,14 @@ result's display `orientation` (0, 90, 180, 270) and `mirrored` (display only, n
   temporary folder and copied into the Agent folder as a new file, so a drive without exclusive renames or file locks (exFAT)
   takes it.
 - **Runs say when they end (#330).** Every tool that starts a run (`run_task`, `run_calibration`, `build_probe_kernel`,
-  `set_probe_radius`, `run_reconstruction_step`, `find_matrix_zone_axis`, `open_file`, `open_demo`, `rewind_lineage`,
+  `set_probe_radius`, `set_virtual_detector` (when the virtual detector is the current task, or with a preset, which switches to it), `run_reconstruction_step`, `find_matrix_zone_axis`, `open_file`, `open_demo`, `rewind_lineage`,
   `reopen_full_extent`, loading saved results to compare) answers a `run_id`. `get_window`'s `operation.finished_run_id`
   reaches that id when the run ends, and `operation.last_run` holds its state (`running`, `finished`, `failed`,
   `cancelled`: someone pressed Stop), its error (a refusal's reason included), the status line it ended on, its length in seconds and `changed_disk_settings`, each disk
   setting it moved with `from` and `to`. A script waits on the id, never on `busy` alone.
   While something runs, `operation.elapsed_s` and `operation.remaining_s` are the status bar's elapsed time and estimate (#517).
-- **The pattern says when it belongs to the position (#330).** `select_scan_position` answers before the pattern loads.
+- **The pattern says when it belongs to the position (#330).** `select_scan_position` answers before the pattern loads, and
+  `set_disk_detection`, `reset_disk_detection` and `set_detector` before the shown pattern is detected again (#573).
   `get_detected_disks` and `get_window`'s `pattern` carry `ready`: true once the pattern on screen is the selected position's
   and, in the Disks task with a kernel, its live detection has finished on it; `pattern_scan_position` names the position the
   disks were found on.
@@ -271,7 +272,8 @@ checked before the first runs. `AgentDoorJobs.swift` tells the door when a step 
 
 - A step that started a run waits for that run (`run_id`), then for what follows it in the window, such as a restored session.
 - `preprocess` waits for its file and, with `open_after`, for the open; `fetch_phase` for the entry; `run_eds` for the EDS room;
-  `select_scan_position` for the pattern and, in the Disks task, its disks.
+  `select_scan_position` for the pattern and, in the Disks task, its disks; `set_disk_detection`, `reset_disk_detection`,
+  `set_detector`, `set_imaging` with `pattern_shown`, `set_probe_radius` and `build_probe_kernel` for the disks of the pattern shown (#573).
 - The job stops, with the reason, when a run fails or is refused, when someone presses Stop in the window, and when a file opens in
   a new window: `list_windows` names that window, and the remaining steps run there as a new job.
 

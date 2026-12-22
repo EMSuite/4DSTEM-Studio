@@ -1132,6 +1132,11 @@ final class AppState {
     @ObservationIgnored var agentRunSerial = 0
     @ObservationIgnored var agentFinishedRunID: Int?
     var agentLastRun: AgentRunRecord?
+    /// How many times `present` was called, and the last one's words: `errorMessage` alone does not tell the same error raised twice.
+    @ObservationIgnored var presentedErrorCount = 0
+    @ObservationIgnored var lastPresentedError: String?
+    /// `presentedErrorCount` when an agent last selected a scan position: an error since then ends its wait for the pattern.
+    @ObservationIgnored var agentErrorsAtSelection = 0
 
     private(set) var openDatasetRequest = 0
     private(set) var preprocessingExportRequest = 0
@@ -1268,6 +1273,7 @@ final class AppState {
     /// Cooperative: it asks, and the load unwinds at its next checkpoint.
     func cancelDatasetLoad() {
         guard datasetSession.requestCancellation() else { return }
+        noteAgentRunStopped()
         statusText = "Cancelling…"
     }
     /// Short label and unit budget for the performance panel.
@@ -1341,6 +1347,7 @@ final class AppState {
 
     func cancelActiveOperation() {
         guard let name = operationCenter.cancel() else { return }
+        noteAgentRunStopped()
         statusText = "Cancelling \(name)…"
     }
 
@@ -1492,7 +1499,8 @@ final class AppState {
     /// only refreshes lightweight/cached views for some modes. A run that
     /// returns `.failed(reason)` puts the reason in `statusText` (review e6:
     /// phase mapping's refusals were returned and never shown).
-    func runPrimaryWorkspaceTask() async {
+    @discardableResult
+    func runPrimaryWorkspaceTask() async -> AnalysisRunOutcome? {
         var outcome: AnalysisRunOutcome?
         let statusBefore = statusText   // a run that reported its own failure (presentComputeFailure) keeps its richer line
         switch navigation.workspaceArea {
@@ -1537,10 +1545,12 @@ final class AppState {
         case .spectroscopy:
             // Quantify: fit the selected region and record the step (ADR 054 item 8); the fit is live after this.
             await quantifyEDS()
+            if let why = edx.fitFailure { outcome = .failed(why) }
         case .results:
             break
         }
         if case .failed(let reason)? = outcome, statusText == statusBefore { statusText = reason }
+        return outcome
     }
 
     /// One load at a time: the bundled HDF5 is not thread-safe (`OneLoadGuardTests`).

@@ -15,8 +15,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/EMSuite/DiffractoKit",
       "state" : {
-        "revision" : "3daeaad577d27d72ae5e1899410c7d152c10974a",
-        "version" : "0.24.2"
+        "revision" : "4278eb3bc71394807b7282d0b915295b9517450d",
+        "version" : "0.28.0"
       }
     },
     {
@@ -24,8 +24,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/EMSuite/EMSuiteUI",
       "state" : {
-        "revision" : "84d99ca80cf3e0f2434c1bb1ed843804a14d725c",
-        "version" : "0.20.0"
+        "revision" : "93f51275ea1cf3c81549fccd63663f1eac5bdd2c",
+        "version" : "0.25.0"
       }
     },
     {

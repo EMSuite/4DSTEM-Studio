@@ -51,6 +51,7 @@ extension Mac4DSTEMAgentDoor {
                 return .refusal(status: 400, message: "The scan is \(descriptor.rx) × \(descriptor.ry): x is 0...\(descriptor.rx - 1), "
                     + "y is 0...\(descriptor.ry - 1).")
             }
+            state.agentErrorsAtSelection = state.presentedErrorCount
             state.selectScan(x: x, y: y)
             state.statusText = "An agent selected scan position (\(x), \(y))."
             return .json(["scan_position": ["x": x, "y": y], "ready": state.agentPatternReady,
@@ -93,7 +94,7 @@ extension Mac4DSTEMAgentDoor {
                 guard !state.edx.isBusy else { return busyRefusal }
                 if let blocker = state.edx.quantifyBlocker { return .refusal(status: 409, message: blocker) }
                 state.statusText = "An agent started Run (Quantify)."
-                let id = state.agentRun("Quantify") { await state.runPrimaryWorkspaceTask() }
+                let id = state.agentRunWithOutcome("Quantify") { await state.runPrimaryWorkspaceTask() }
                 return .json(["started": "Quantify", "run_id": id])
             }
             guard state.hasDataset else { return .refusal(status: 404, message: "This window has no dataset open.") }
@@ -102,7 +103,7 @@ extension Mac4DSTEMAgentDoor {
             }
             let task = state.navigation.analysisMode.rawValue
             state.statusText = "An agent started Run (\(task))."
-            let id = state.agentRun(task) { await state.runPrimaryWorkspaceTask() }
+            let id = state.agentRunWithOutcome(task) { await state.runPrimaryWorkspaceTask() }
             return .json(["started": task, "run_id": id])
         },
         AgentTool(name: "stop_run", title: "Stop",

@@ -222,8 +222,8 @@ result's display `orientation` (0, 90, 180, 270) and `mirrored` (display only, n
 - **Runs say when they end (#330).** Every tool that starts a run (`run_task`, `run_calibration`, `build_probe_kernel`,
   `set_probe_radius`, `run_reconstruction_step`, `find_matrix_zone_axis`, `open_file`, `open_demo`, `rewind_lineage`,
   `reopen_full_extent`, loading saved results to compare) answers a `run_id`. `get_window`'s `operation.finished_run_id`
-  reaches that id when the run ends, and `operation.last_run` holds its state (`running`, `finished`, `failed`), its error, the
-  status line it ended on (a cancel or a refusal says so there), its length in seconds and `changed_disk_settings`, each disk
+  reaches that id when the run ends, and `operation.last_run` holds its state (`running`, `finished`, `failed`,
+  `cancelled`: someone pressed Stop), its error (a refusal's reason included), the status line it ended on, its length in seconds and `changed_disk_settings`, each disk
   setting it moved with `from` and `to`. A script waits on the id, never on `busy` alone.
   While something runs, `operation.elapsed_s` and `operation.remaining_s` are the status bar's elapsed time and estimate (#517).
 - **The pattern says when it belongs to the position (#330).** `select_scan_position` answers before the pattern loads.
@@ -249,3 +249,18 @@ result's display `orientation` (0, 90, 180, 270) and `mirrored` (display only, n
   `pattern` (a shell glob on the file name, or on the whole path when it holds a `/`), `offset` and `limit`; `total` counts
   every match and `more` says a next page exists. Every save name may hold sub-folders (`maps/run 1/strain`): each part follows
   the file-name rule, the folders are made, and one that leads out of the Agent folder by a link is refused.
+
+## A whole recipe as one job (#518)
+
+`run_steps` takes a list of this app's tools with their arguments and runs them one after another in one window, `get_job` follows
+the job and `cancel_job` ends it (EMSuiteUI `docs/agent-door.md`). The person is asked once for the whole list. Every step is
+checked before the first runs. `AgentDoorJobs.swift` tells the door when a step is done:
+
+- A step that started a run waits for that run (`run_id`), then for what follows it in the window, such as a restored session.
+- `preprocess` waits for its file and, with `open_after`, for the open; `fetch_phase` for the entry; `run_eds` for the EDS room;
+  `select_scan_position` for the pattern and, in the Disks task, its disks.
+- The job stops, with the reason, when a run fails or is refused, when someone presses Stop in the window, and when a file opens in
+  a new window: `list_windows` names that window, and the remaining steps run there as a new job.
+
+A finished job says that the steps ran, not that the results are good: read the app's signals and the pictures after it. A tool
+that answers with a picture cannot be a step.

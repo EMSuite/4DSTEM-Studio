@@ -258,9 +258,11 @@ extension Mac4DSTEMAgentDoor {
             if case .failure(let refusal) = state.replay.lineage.rewindPlan(to: step) {
                 return .refusal(status: 404, message: refusal.description)
             }
-            let id = state.agentRun("rewind_lineage") { await state.rewindLineage(to: step) }
+            let id = state.agentRunWithOutcome("rewind_lineage") {
+                await state.rewindLineage(to: step).map { AnalysisRunOutcome.failed($0) }
+            }
             return .json(["rewinding_to": step, "run_id": id,
-                          "note": "get_window's operation.last_run says when it is done; its status_line says why if refused."])
+                          "note": "get_window's operation.last_run says when it is done, and why if it was refused."])
         },
         AgentTool(name: "reopen_full_extent", title: "Reopen at Full Extent",
                   summary: "Reopens a cropped or binned dataset at its full extent and replays the recorded recipe on it, as Reopen at "
@@ -270,7 +272,13 @@ extension Mac4DSTEMAgentDoor {
             guard !state.agentBusy else { return busyRefusal }
             guard state.hasDataset else { return .refusal(status: 404, message: "This window has no dataset open.") }
             state.statusText = "An agent pressed Reopen at Full Extent."
-            let id = state.agentRun("reopen_full_extent") { await state.promoteAndReplayRecipe() }
+            let id = state.agentRunWithOutcome("reopen_full_extent") {
+                let earlier = state.replayRun.startedAt
+                await state.promoteAndReplayRecipe()
+                // A replay that halted ran only part of the recipe; without a new replay the reason is an earlier one's.
+                guard state.replayRun.startedAt != earlier else { return nil }
+                return state.replayRun.haltReason.map { AnalysisRunOutcome.failed($0) }
+            }
             return .json(["started": true, "run_id": id])
         },
     ]
@@ -303,6 +311,8 @@ struct AgentExportOutcome: Equatable {
     let file: String
     let state: State
     var error: String?
+    /// The run that opens the written file, when the agent asked for that.
+    var openRunID: Int?
     let at = Date()
 
     var json: [String: Any] {

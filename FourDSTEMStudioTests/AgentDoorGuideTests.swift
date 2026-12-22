@@ -64,7 +64,7 @@ final class AgentDoorGuideTests: XCTestCase {
 
     /// Mutation: the guide names a tool that is not registered (renamed or removed) - red.
     func testEveryToolTheGuideNamesExists() throws {
-        let registered = Set(Mac4DSTEMAgentDoor.allTools.map(\.name)).union(["list_windows"])   // list_windows is the door's own
+        let registered = Set(Mac4DSTEMAgentDoor.allTools.map(\.name)).union(["list_windows", "run_steps", "get_job", "cancel_job"])   // the door's own
         let named = try NSRegularExpression(pattern: "`([a-z]+_[a-z_]+)`")
         var seen = Set<String>()
         for topic in Mac4DSTEMAgentDoor.Guide.allCases {

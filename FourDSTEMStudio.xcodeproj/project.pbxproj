@@ -1695,7 +1695,7 @@
 			repositoryURL = "https://github.com/EMSuite/EMSuiteUI";
 			requirement = {
 				kind = upToNextMajorVersion;
-				minimumVersion = 0.20.0;
+				minimumVersion = 0.25.0;
 			};
 		};
 /* End XCRemoteSwiftPackageReference section */

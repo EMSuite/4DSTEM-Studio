@@ -25,8 +25,8 @@
 # skip gives up is the inventory's live-docs check on that pull request; the nightly runs it on main.
 #
 # WHAT RUNS on every pull request, tag and nightly — the jobs below (a push to main: MAIN above), each a
-# gate a public checkout can reproduce. `scientific` (up to three hours on the one
-# Mac runner, not a required check) runs nightly (cron 02:00 UTC) and on
+# gate a public checkout can reproduce. `scientific` (up to three hours on
+# GitHub's macos-26, not a required check) runs nightly (cron 02:00 UTC) and on
 # workflow_dispatch only: never on a push, a tag or a pull request, so no push
 # queues the runner behind it. Dispatch CI on a branch to run it before merging,
 # and on main before a tag.
@@ -335,12 +335,13 @@ jobs:
 
   scientific:
     name: scientific (py4DSTEM parity)
-    # Nightly and by hand only: the one Mac runner is the CI bottleneck and this is the slowest, non-required job. Not on a
+    # Nightly and by hand only: macOS runners are the CI bottleneck and this is the slowest, non-required job. Not on a
     # light Release PR run (LIGHT in the header).
     needs: changes
     if: ${{ !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && needs.changes.outputs.light != 'true' }}
-    # The org's Mac runner while the org variable MACEM_MAC_RUNNER is set (never for a fork PR); else GitHub's macos-26.
-    runs-on: ${{ vars.MACEM_MAC_RUNNER && !github.event.pull_request.head.repo.fork && fromJSON(vars.MACEM_MAC_RUNNER) || 'macos-26' }}
+    # Always GitHub's macos-26, as Electron Microscopy Studio's: tied to the org's Mac, the nightlies of 20 and 21 Dec 2026 waited
+    # 24 hours for a Mac that was off and were cancelled, so nothing merged since had been compared with py4DSTEM.
+    runs-on: macos-26
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v7

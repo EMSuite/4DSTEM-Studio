@@ -36,6 +36,8 @@ extension AppState {
     /// unasked. A room shows its own result when it is entered
     /// (`presentProductForEnteredMode`).
     func runOpeningAnalysis() async {
+        // Cancelled before the pass began: the load's tail unwinds, so nothing is read for it.
+        guard !datasetSession.loadWasCancelled else { return }
         await runVirtualDetector()
         if OpeningAnalysis.restoresPatternReadout(
             selected: selectedScan, hasProduct: resultPresentation.product != nil

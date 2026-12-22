@@ -175,7 +175,7 @@ enum SpectroGolden {
     }
 
     static func method(_ quantify: [String], fitOnly: [String] = [], beam: Double = 200, lock: Bool = false) -> QuantificationMethod {
-        var m = QuantificationMethod()
+        var m = Q.storedVersion1()
         m.elements = quantify.map { .init(symbol: $0, role: .quantify, isManual: false) } + fitOnly.map { .init(symbol: $0, role: .fitOnly, isManual: false) }
         m.beamEnergyKeV = beam
         m.absorptionCorrection = false

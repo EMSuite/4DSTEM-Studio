@@ -6,7 +6,7 @@
 import XCTest
 import DSTEMCore
 import SpectroCore
-import SpectroEDX
+@testable import SpectroEDX
 
 @MainActor
 enum SpectroQuantFixtures {
@@ -18,8 +18,17 @@ enum SpectroQuantFixtures {
         try XCTUnwrap(try SpectrumImageOpener.openGMSEDS(path: fixtures.appendingPathComponent("demo-edx-tiny.dm4").path, fourD: nil))
     }
 
-    static func method(elements: [(String, QuantificationMethod.ElementRole)] = [("Al", .quantify), ("Mg", .quantify), ("Si", .quantify), ("Cu", .quantify), ("O", .fitOnly), ("Ga", .fitOnly)]) -> QuantificationMethod {
+    /// The method as sessions before SpectroKit 0.18.1 stored it: version 1 with the Al K edge background, then the default. The
+    /// golden baseline runs it, so a recorded quantification keeps replaying to the same bits; the new default is the kit's to test.
+    static func storedVersion1() -> QuantificationMethod {
         var m = QuantificationMethod()
+        m.version = 1
+        m.background = .empiricalWithAlEdge
+        return m
+    }
+
+    static func method(elements: [(String, QuantificationMethod.ElementRole)] = [("Al", .quantify), ("Mg", .quantify), ("Si", .quantify), ("Cu", .quantify), ("O", .fitOnly), ("Ga", .fitOnly)]) -> QuantificationMethod {
+        var m = storedVersion1()
         m.elements = elements.map { QuantificationMethod.ElementState(symbol: $0.0, role: $0.1, isManual: false) }
         m.beamEnergyKeV = 200          // the GMS EDS object does not state it
         return m

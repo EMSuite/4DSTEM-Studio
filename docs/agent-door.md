@@ -76,7 +76,13 @@ A batch is a loop: `list_agent_folder`, then for each file `open_file`, the run 
    server, with the port (mac4DSTEM asks for 47811) and the token. Cursor and VS Code take the same address and header.
    Claude desktop connects through EMSuiteUI's extension (`mac4DSTEM.mcpb`, EMSuiteUI `DesktopExtension/`).
 3. New Token shuts out whoever had the old one; copy the command again after it.
-4. For tools that act, also turn on "Let agents run analyses". The agent's client asks before each such call.
+4. For tools that act, also turn on "Let agents run analyses". Whether the agent's client asks before each such call is its own
+   setting.
+
+Or give one agent its own access (#518): New Access… under "Who has access" makes a named one, look only or look and run, that
+ends after 1 to 365 days. Save Configuration… writes the MCP configuration for `claude --mcp-config`, so no key travels through a
+chat; the file holds the key, so never commit it. Each row shows when it was last used and has its own Revoke. EMSuiteUI's
+`docs/agent-door.md` has the rules.
 
 Notes from the first real-agent run (#237):
 - The token reaches an agent only through the person (the copied command). That is on purpose: nothing else on the Mac can
@@ -90,7 +96,7 @@ Notes from the first real-agent run (#237):
 ## How it is kept local
 
 - The app listens on the loopback address (127.0.0.1) only, and only while the switch is on.
-- A request needs the token, kept in the app's preferences until New Token. Requests from web pages (an `Origin` header) and
+- A request needs the token, kept in the app's preferences until New Token, or the key of a named access, of which only a hash is kept. Requests from web pages (an `Origin` header) and
   requests whose `Host` is not the door's own are refused.
 - The sandboxed app needs `com.apple.security.network.server` to listen at all. The app still sends nothing by itself.
 
@@ -171,7 +177,7 @@ to the room first.
 | Tool | What it does |
 |---|---|
 | `get_eds` | what the room holds: the file, the picked elements and their roles, the region, the kept regions, each line window's net counts with σ, Auto ID's suggestions and, once Quantify has run, the results table (the room's CSV: k-factors, wt% and at% with their uncertainties) or why the fit failed |
-| `set_eds` | picks and removes elements, sets an element's role (quantify or fit only) and chooses the region: the whole map, a rectangle or ellipse in scan pixels, or a kept region by name; behind "Let agents run analyses" |
+| `set_eds` | picks and removes elements, sets an element's role (quantify or fit only) and chooses the region: the whole map, a rectangle or ellipse in scan pixels, or a kept region by name; and the fit's settings: `continuum` (`polynomial`, exSpy's and the default, or `al_k_edge`), beam energy, absorption, thickness, estimator, axis lock and the upper end of the fit, which `get_eds` states under `method`; behind "Let agents run analyses" |
 | `run_eds` | Auto ID, Quantify or Stop; answers at once, `get_eds` says busy until done; behind "Let agents run analyses" |
 
 `run_task` in the room presses Quantify, as the toolbar does, with or without a 4D scan.

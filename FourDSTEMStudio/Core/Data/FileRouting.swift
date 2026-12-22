@@ -47,6 +47,8 @@ package nonisolated enum FileRouting {
         case .tiff: return .refused("\(name) is a TIFF image, not a 4D dataset.")
         case .mrc: return .refused("\(name) is an MRC image or stack, not a 4D dataset.")
         case .tia: return .refused("\(name) is a TIA (.ser or .emi) file, which 4DSTEM Studio does not open; Electron Microscopy Studio does.")
+        // FormatoKit 0.24 names the SEM-EDS files (Bruker, EDAX, JEOL).
+        case .brukerEDS, .edaxEDS, .jeolEDS: return .refused("\(name) is a SEM-EDS file, not a 4D dataset.")
         case .unknown:
             // A file the app may not read sniffs as unknown too: say it can't be read, not that its format is wrong (#356).
             if let reason = unreadableReason(path) {

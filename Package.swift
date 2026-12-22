@@ -44,7 +44,7 @@ let package = Package(
     // embeds in Contents/Frameworks and signs with the app's identity. Version ranges up to the next major; the two Package.resolved files
     // (this package's and the Xcode workspace's) hold the versions built, and a package update moves them.
     dependencies: [
-        .package(url: "https://github.com/EMSuite/SpectroKit", from: "0.13.2"),
+        .package(url: "https://github.com/EMSuite/SpectroKit", from: "0.18.1"),
         .package(url: "https://github.com/EMSuite/FormatoKit", from: "0.20.0"),
         // The crystallography (cells, CIF, structure factors, the ring and ellipse fit) is DiffractoKit's and the 4D core
         // (virtual imaging, mean and max, centre of mass, origins) CuboKit's since 2026-10-15.
@@ -54,7 +54,7 @@ let package = Package(
         // the same arithmetic) and FFT1D (ACOM) is ImagoFFT's since 0.1.1. Only DSTEMCore uses it.
         .package(url: "https://github.com/EMSuite/ImagoKit", from: "0.9.1"),
         // The window shell, controls and Metal image view both apps share (suite task 8). DSTEMCore takes ShellMetal only, for MetalEngine and ColormapKind.
-        .package(url: "https://github.com/EMSuite/EMSuiteUI", from: "0.25.0"),
+        .package(url: "https://github.com/EMSuite/EMSuiteUI", from: "0.26.0"),
     ],
     targets: [
         .target(

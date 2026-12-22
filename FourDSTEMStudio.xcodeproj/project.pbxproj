@@ -1654,7 +1654,7 @@
 			repositoryURL = "https://github.com/EMSuite/SpectroKit";
 			requirement = {
 				kind = upToNextMajorVersion;
-				minimumVersion = 0.13.2;
+				minimumVersion = 0.18.1;
 			};
 		};
 		30000000000000000000000C /* XCRemoteSwiftPackageReference "DiffractoKit" */ = {
@@ -1694,7 +1694,7 @@
 			repositoryURL = "https://github.com/EMSuite/EMSuiteUI";
 			requirement = {
 				kind = upToNextMajorVersion;
-				minimumVersion = 0.25.0;
+				minimumVersion = 0.26.0;
 			};
 		};
 /* End XCRemoteSwiftPackageReference section */

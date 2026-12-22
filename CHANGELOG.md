@@ -10,6 +10,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). App
 - **Runs on macOS 26** (was macOS 27) on Apple Silicon. Figure export writes through SwiftUI's `FileDocument`; the toolbar's Save
   button takes its low priority on macOS 26.1 and newer. MacEMUI 0.3.2. CI builds and runs the unit tests again, on Xcode 26.6.
 
+## [5.6.0](https://github.com/EMSuite/4DSTEM-Studio/compare/v5.5.0...v5.6.0) (2026-12-22)
+
+
+### Features
+
+* agent access that expires, and EDS fits exSpy's background by default ([#562](https://github.com/EMSuite/4DSTEM-Studio/issues/562)) ([84357ca](https://github.com/EMSuite/4DSTEM-Studio/commit/84357ca61b32c3658a703bf93201126a4e20ff99))
+* agents can run a whole recipe as one job ([#560](https://github.com/EMSuite/4DSTEM-Studio/issues/560)) ([0a70959](https://github.com/EMSuite/4DSTEM-Studio/commit/0a70959d0219d3aec127471eba99eace25806f3c))
+* map part of a scan, and say why a position is not indexed ([#561](https://github.com/EMSuite/4DSTEM-Studio/issues/561)) ([92ef427](https://github.com/EMSuite/4DSTEM-Studio/commit/92ef4270e32f38075325b9538094222a6cbe8238))
+* Q scale from a stated zone axis, detector distortion corrected in Map Phases, and one position matched against every variant ([#563](https://github.com/EMSuite/4DSTEM-Studio/issues/563)) ([4966b4c](https://github.com/EMSuite/4DSTEM-Studio/commit/4966b4cc82532af0d4e1d776541235c0a9ac427d))
+* sharp object labels at any zoom, a warning for relationships that cannot hold, and orientation maps for agents ([#559](https://github.com/EMSuite/4DSTEM-Studio/issues/559)) ([2c62475](https://github.com/EMSuite/4DSTEM-Studio/commit/2c624754a8c45c120a945f3f7fc6073655e68e44))
+
+
+### Bug Fixes
+
+* a moved detector keeps its radius, zone axes are grouped by symmetry, and the door names unused settings ([#558](https://github.com/EMSuite/4DSTEM-Studio/issues/558)) ([2329187](https://github.com/EMSuite/4DSTEM-Studio/commit/232918768aeb86b2feb8b5a750b7b0339024c126))
+* settings reset with a new dataset, exported phase maps carry their legend, and Quantitative means calibrated ([#556](https://github.com/EMSuite/4DSTEM-Studio/issues/556)) ([2605ab4](https://github.com/EMSuite/4DSTEM-Studio/commit/2605ab4aa78dc56f8608c753df2577c974980a20))
+
 ## [5.5.0](https://github.com/EMSuite/4DSTEM-Studio/compare/v5.4.3...v5.5.0) (2026-11-30)
 
 

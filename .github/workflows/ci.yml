@@ -273,7 +273,8 @@ jobs:
     # macOS 26 runtime proof. Deleting the variable puts every run back on macos-26 with no PR.
     # The label `github-runner` on a pull request sends it to macos-26 at once (the Mac offline, which `changes` cannot see:
     # suite rule of 9 Dec 2026, as Electron Microscopy Studio's #1296). Put it on before the push: it is read from the event.
-    runs-on: ${{ needs.changes.outputs.light == 'true' && 'ubuntu-latest' || github.event_name == 'pull_request' && vars.MACEM_MAC_RUNNER && !github.event.pull_request.head.repo.fork && !contains(github.event.pull_request.labels.*.name, 'github-runner') && needs.changes.outputs.mac != 'false' && fromJSON(vars.MACEM_MAC_RUNNER) || 'macos-26' }}
+    # Dependabot's pull requests stay off the Mac: they run an action nobody here has read yet (EMSuite#203).
+    runs-on: ${{ needs.changes.outputs.light == 'true' && 'ubuntu-latest' || github.event_name == 'pull_request' && vars.MACEM_MAC_RUNNER && !github.event.pull_request.head.repo.fork && github.event.pull_request.user.login != 'dependabot[bot]' && !contains(github.event.pull_request.labels.*.name, 'github-runner') && needs.changes.outputs.mac != 'false' && fromJSON(vars.MACEM_MAC_RUNNER) || 'macos-26' }}
     # The three former jobs' timeouts (unit 90, core 30, inventory 10), summed.
     timeout-minutes: 130
     steps:
@@ -340,7 +341,8 @@ jobs:
     needs: changes
     if: ${{ !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && needs.changes.outputs.light != 'true' }}
     # The org's Mac runner while the org variable MACEM_MAC_RUNNER is set (never for a fork PR); else GitHub's macos-26.
-    runs-on: ${{ vars.MACEM_MAC_RUNNER && !github.event.pull_request.head.repo.fork && fromJSON(vars.MACEM_MAC_RUNNER) || 'macos-26' }}
+    # Dependabot's pull requests stay off the Mac: they run an action nobody here has read yet (EMSuite#203).
+    runs-on: ${{ vars.MACEM_MAC_RUNNER && !github.event.pull_request.head.repo.fork && github.event.pull_request.user.login != 'dependabot[bot]' && fromJSON(vars.MACEM_MAC_RUNNER) || 'macos-26' }}
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v7
@@ -362,7 +364,7 @@ jobs:
           cache: pip
           cache-dependency-path: tools/lib/py4dstem-ci-constraints.txt
       # On the Mac runner setup-python would need sudo; uv puts a Python 3.12 venv (python, python3, pip) on PATH instead.
-      - uses: astral-sh/setup-uv@v7
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
         if: runner.environment == 'self-hosted'
       - name: Python 3.12 venv and the macOS SDK (Mac runner)
         if: runner.environment == 'self-hosted'

@@ -138,7 +138,8 @@ extension Mac4DSTEMAgentDoor {
             }
             state.statusText = "An agent saved \(name) in the Agent folder."
             state.recordExportRun(format: "png", fileName: name, productKind: made.product.kind,
-                                  productStep: made.product.provenance["lineage_step"])
+                                  productStep: made.product.provenance["lineage_step"],
+                                  productIsPartOfScan: made.product.provenance["scan_region"] != nil)
             return .json(["saved": name, "width": made.image.width, "height": made.image.height])
         },
     ]

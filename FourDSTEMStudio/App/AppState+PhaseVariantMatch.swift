@@ -35,9 +35,11 @@ nonisolated struct PhaseVariantRanking: Sendable, Equatable {
     let vectorCount: Int
     /// Disks on no matrix spot.
     let ownVectorCount: Int
+    /// Candidate phases that are in no row because the run learned no relationship to the matrix for them.
+    let unranked: [String]
 
     /// `names`: the candidate phases in the order the run had them.
-    init(_ match: PhaseVariantMatch, names: [String]) {
+    init(_ match: PhaseVariantMatch, names: [String], unranked: [String] = []) {
         var rows: [Row] = []
         var folded = Set<Int>()
         for (index, c) in match.candidates.enumerated() where !folded.contains(index) {
@@ -49,6 +51,12 @@ nonisolated struct PhaseVariantRanking: Sendable, Equatable {
         self.rows = rows
         vectorCount = match.vectorCount
         ownVectorCount = match.ownVectorCount
+        self.unranked = unranked
+    }
+
+    /// "Not compared: T1, S. …", or nil when every candidate phase was ranked.
+    var unrankedNote: String? {
+        unranked.isEmpty ? nil : "Not compared, no relationship to the matrix learned: \(unranked.joined(separator: ", "))."
     }
 }
 
@@ -59,6 +67,11 @@ nonisolated struct PhaseVariantRequest: Sendable {
     let peaks: [SIMD2<Double>]
     let names: [String]
 
+    /// The candidate phases the run learned no relationship to the matrix for.
+    static func unranked(_ names: [String], relationshipCounts: [Int]) -> [String] {
+        zip(names, relationshipCounts).filter { $0.1 == 0 }.map { $0.0 }
+    }
+
     func answer() -> PhaseVariantAnswer {
         guard let match = run.match(at: position, peaks: peaks) else {
             return .unavailable("The matrix has no orientation at this position.")
@@ -66,7 +79,8 @@ nonisolated struct PhaseVariantRequest: Sendable {
         guard !match.candidates.isEmpty else {
             return .unavailable("No candidate to compare here: no phase learned a relationship to the matrix, or none predicts a spot.")
         }
-        return .ranking(PhaseVariantRanking(match, names: names))
+        let unranked = Self.unranked(names, relationshipCounts: run.classification.relationships.map(\.count))
+        return .ranking(PhaseVariantRanking(match, names: names, unranked: unranked))
     }
 }
 

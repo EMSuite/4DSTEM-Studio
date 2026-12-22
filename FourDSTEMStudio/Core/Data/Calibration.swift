@@ -92,6 +92,19 @@ package nonisolated struct CalibrationProvenance: Equatable, Sendable {
     /// The last Calibrate Origin ran on a spot pattern (several disks as bright as the beam), where the centre of mass follows
     /// the spots and not the beam. The Origin & probe row then points to "Origin from Bragg Peaks"; that run clears it.
     package var suggestsOriginFromBraggPeaks = false
+    /// What the session's record says against the origin it restored (#568): the row and the badge would otherwise forget it at a
+    /// reopen. Read through `restoredOriginConcern(for:)`, so a new origin retires it.
+    package var recordedOriginConcern: RestoredOriginConcern?
+
+    package nonisolated enum RestoredOriginConcern: Equatable, Sendable { case setByHand, scattered }
+
+    /// The recorded concern while the restored origin is still the one in force.
+    package func restoredOriginConcern(for calibration: Calibration) -> RestoredOriginConcern? {
+        switch calibration.originProvenance {
+        case .sessionMaps, .sessionMean: recordedOriginConcern
+        default: nil
+        }
+    }
     /// What the known-crystal Q calibration could NOT check about the scale it
     /// produced (lane Q, 2026-09-30): "Shell ratio unchecked — …". Shown on the
     /// Q row only while that row still describes the value it was written for —
@@ -400,6 +413,7 @@ package struct CalibrationReadinessReport: Equatable, Sendable {
     /// py4DSTEM's `get_origin` scatters the same way there (it takes the centre of mass about the brightest disk, which on a spot
     /// pattern is often not the beam). Such an origin reads "Flagged", never "Measured", on the row, the overlay key and the door.
     package static func originIsFlagged(calibration: Calibration, provenance: CalibrationProvenance) -> Bool {
+        if calibration.originBeamStopIsAcceptable, provenance.restoredOriginConcern(for: calibration) == .scattered { return true }
         guard calibration.originProvenance == .fitted, provenance.suggestsOriginFromBraggPeaks,
               calibration.originBeamStopIsAcceptable, let residual = calibration.judgedOriginResidual else { return false }
         return residual > Calibration.centreOfMassScatterHintPixels

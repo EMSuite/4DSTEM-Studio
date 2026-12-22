@@ -418,6 +418,17 @@ final class BraggPeakRestoreOnOpenTests: XCTestCase {
                       "Restored peaks that the recorded step vouches for are current")
     }
 
+    /// #568: the Bragg panel's warning about a detection stands with its disks after a reopen, so a strain map made from them does
+    /// not turn Quantitative. Mutation: the warnings read from this session's summary alone - red.
+    func testTheDetectionsWarningsComeBackWithItsDisks() async throws {
+        var limited = PeakRestoreFixture.params()
+        limited.maxNumPeaks = 1
+        let state = try await open(runParams: limited).state
+        XCTAssertNotNil(state.resultPresentation.braggVectors, state.statusText)
+        XCTAssertNil(state.completedDiskSummary, "no detection ran in this session")
+        XCTAssertTrue(state.braggQualityReasons(originKind: .recordedMean).contains { $0.contains("maximum-peak limit") })
+    }
+
     func testRestoringLeavesTheReplayRecordAndTheLearnedDetectorRecordAlone() async throws {
         let opened = try await open()
         let state = opened.state

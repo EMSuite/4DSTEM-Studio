@@ -206,6 +206,12 @@ extension Mac4DSTEMAgentDoor {
             state.statusText = "An agent started \(step.title)."
             var answer: [String: Any] = ["started": step.rawValue]
             if let runID { answer["run_id"] = runID }
+            if step == .qFromZoneAxis {
+                let input = state.qCalibration.zoneAxisInput
+                answer["zone_axis"] = input.zoneAxis
+                answer["hidden_radius_px"] = AgentJSON.number(input.hiddenRadiusPixels)
+                answer["position"] = input.selectedPositionOnly ? [state.selectedScan.x, state.selectedScan.y] as Any : "all" as Any
+            }
             return .json(answer)
         },
     ]

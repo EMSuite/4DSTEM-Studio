@@ -480,7 +480,7 @@ private struct DiskDetectionRows: View {
             DetectionSettingsStaleWarning(reason: "before using the new settings for strain or ACOM")
         } else if let count = appState.resultPresentation.braggPeakCount {
             InspectorValueRow("Peaks found", CalibrationUnitConversion.displayCount(count))
-            if let summary = appState.completedDiskSummary {
+            if let summary = appState.completedDiskSummary ?? appState.restoredDiskSummary {
                 // Warnings come first: a green "Disks ✓" peak count can be
                 // followed by a median ≤ 1 warning that means one peak per
                 // pattern, the direct beam only — the reader needs the

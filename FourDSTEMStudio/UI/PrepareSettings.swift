@@ -398,7 +398,7 @@ struct PrepareSettings: View {
                         + "that assumption against the crystal; with one it cannot, and says so "
                         + "rather than passing silently.")
             }
-            if let estimate = appState.qCalibration.zoneAxisEstimate {
+            if let estimate = appState.zoneAxisEstimateInForce {
                 InspectorValueRow("Q from zone axis", QCalibrationRun.zoneAxisText(estimate))
                     .help(estimate.explanation)
             }

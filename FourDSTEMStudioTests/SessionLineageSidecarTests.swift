@@ -599,6 +599,36 @@ final class FitAnywayRestoresOnReopenTests: XCTestCase {
         return state
     }
 
+    private func originLineage(_ parameters: [String: String]) -> SessionLineage {
+        var lineage = SessionLineage()
+        lineage.recordRun(kind: "calibration_origin", parameters: parameters, frame: SessionLineage.Frame(),
+                          at: Date(timeIntervalSince1970: 1))
+        return lineage
+    }
+
+    /// #568: what the app held against an origin survives a save and reopen, so a result made on it does not turn Quantitative.
+    /// Mutation: the restore does not read the origin's node, or reads a good fit as flagged - red.
+    func testAnOriginSetByHandOrScatteredIsStillSoAfterAReopen() async throws {
+        let saved = PixelCalibration(qx0Mean: 33, qy0Mean: 32)   // py4DSTEM's qx0 is the app's y
+        func reasons(_ parameters: [String: String]) async throws -> [String] {
+            let state = try await reopen(saved: saved, lineage: originLineage(parameters))
+            XCTAssertEqual(state.calibrationSession.calibration.originProvenance, .sessionMean, "precondition: the origin came back")
+            return state.braggQualityReasons(originKind: .recordedMean)
+        }
+        let older = try await reasons(["method": "manual"])   // before 5.6.0 the node had no centre
+        XCTAssertTrue(older.contains { $0.contains("set by hand") }, "\(older)")
+        let here = ["origin_x_px": "32.0", "origin_y_px": "33.0"]
+        let byHand = try await reasons(here.merging(["method": "manual"]) { $1 })
+        XCTAssertTrue(byHand.contains { $0.contains("set by hand") }, "\(byHand)")
+        let scattered = try await reasons(here.merging(["method": "centreOfMass", "fit_rms_px": "1.8"]) { $1 })
+        XCTAssertTrue(scattered.contains { $0.contains("origin is flagged") }, "\(scattered)")
+        let good = try await reasons(here.merging(["method": "centreOfMass", "fit_rms_px": "0.2"]) { $1 })
+        XCTAssertEqual(good, [])
+        // After a rewind the active node can describe another origin than the one saved.
+        let another = try await reasons(["method": "centreOfMass", "fit_rms_px": "1.8", "origin_x_px": "33.0", "origin_y_px": "32.0"])
+        XCTAssertEqual(another, [], "another origin's node says nothing about this one")
+    }
+
     private var savedEllipse: PixelCalibration {
         PixelCalibration(ellipseA: a, ellipseB: b, ellipseTheta: theta)
     }

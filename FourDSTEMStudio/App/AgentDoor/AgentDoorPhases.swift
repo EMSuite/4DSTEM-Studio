@@ -186,7 +186,8 @@ extension Mac4DSTEMAgentDoor {
                       + "(orientation_source structures), best first, with the map's own score: the mean distance in Å⁻¹, lower is "
                       + "better. margin is the lead over the next row; rotated_away_score is the same spots turned away from their "
                       + "fit. It ranks and does not decide: a wrong phase can be first, so read a small margin, or a score near "
-                      + "rotated_away_score, as undecided. Variants with the same spots are one row (same_spots). Without x and y it "
+                      + "rotated_away_score, as undecided. Variants with the same spots are one row (same_spots). "
+                      + "phases_not_compared names the phases that learned no relationship to the matrix. Without x and y it "
                       + "reads the selected position.",
                   input: .window,
                   parameters: [
@@ -209,7 +210,8 @@ extension Mac4DSTEMAgentDoor {
                      "disks_beside_the_matrix_matched": row.matchedOwn] as [String: Any]
                 }
                 return .json(["position": [x, y], "disks": ranking.vectorCount, "disks_not_the_matrix": ranking.ownVectorCount,
-                              "candidates": rows, "candidates_total": ranking.rows.count])
+                              "candidates": rows, "candidates_total": ranking.rows.count,
+                              "phases_not_compared": ranking.unranked])
             }
         },
     ]

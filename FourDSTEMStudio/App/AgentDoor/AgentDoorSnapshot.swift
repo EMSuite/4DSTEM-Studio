@@ -282,7 +282,7 @@ extension AppState {
         switch run {
         case OriginMethod.centreOfMass.rawValue?: return "centre_of_mass"
         case OriginMethod.friedel.rawValue?: return "friedel"
-        case "bragg_peaks"?, "manual"?, "restored"?: return run!
+        case "bragg_peaks"?, "manual"?: return run!
         default:
             switch calibrationSession.calibration.originProvenance {
             case .geometricDefault: return NSNull()
@@ -400,8 +400,8 @@ extension AppState {
                 "failure": AgentJSON.orNull(diagnostics.detectionFailure),
             ] as [String: Any]
         }
-        out["scan_summary"] = NSNull()   // said, not left out: no whole-scan detection has finished, or the last was cancelled (#266)
-        if let summary = completedDiskSummary {
+        out["scan_summary"] = NSNull()   // said, not left out: this window holds no whole-scan detection (#266)
+        if let summary = completedDiskSummary ?? restoredDiskSummary {
             out["scan_summary"] = [
                 "positions": summary.positionCount,
                 "total_disks": summary.totalPeakCount,
@@ -410,7 +410,7 @@ extension AppState {
                 "maximum_per_position": summary.maximumPeakCount,
                 "positions_without_disks": summary.zeroPeakPositionCount,
                 "positions_at_the_maximum": summary.atMaximumPositionCount,
-                "positions_failed": summary.failedPositionCount,
+                "positions_failed": completedDiskSummary == nil ? NSNull() as Any : summary.failedPositionCount as Any,   // not saved (#569)
                 "warnings": summary.warnings,
             ] as [String: Any]
         }

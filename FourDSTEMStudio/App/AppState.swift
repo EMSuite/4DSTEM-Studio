@@ -555,6 +555,8 @@ final class AppState {
     @ObservationIgnored var detectedPatternScan: ScanPos?
     var currentDiskDiagnostics: DiskDetectionPatternDiagnostics?
     var completedDiskSummary: DiskDetectionScanSummary?
+    /// The same for disks restored from a session, until a detection runs.
+    var restoredDiskSummary: DiskDetectionScanSummary?
     @ObservationIgnored var liveDetectionRequest: UInt64 = 0
     /// Seam 3: the disk-detection run controls'
     /// one owner. Every reader goes there directly; there are no forwarding
@@ -903,7 +905,7 @@ final class AppState {
     func braggQualityReasons(originKind: DSTEMCore.Calibration.ReferenceOriginKind) -> [String] {
         gates.originReasons(kind: originKind, calibration: calibrationSession.calibration,
                             provenance: calibrationSession.provenance)
-            + (completedDiskSummary?.warnings ?? []).map { "Disk detection: " + $0 }
+            + ((completedDiskSummary ?? restoredDiskSummary)?.warnings ?? []).map { "Disk detection: " + $0 }
     }
 
     /// Why the displayed result's badge reads as it does: its recorded reasons, and the missing ellipse of a strain map. The

@@ -33,12 +33,13 @@ you see what a choice does while you make it.
 
 - **Prepare**: inspect the dataset, crop, bin or filter hot pixels without touching the source file, and calibrate:
   probe and origin, elliptical distortion, the rotation between real and reciprocal space, and the reciprocal pixel
-  size from a known crystal.
+  size from a known crystal, by its rings or by the spots of a zone axis you state.
 - **Imaging**: bright field, ADF and HAADF, and annular, rectangular or point detectors you place by hand.
 - **Bragg Disks**: find the disks by cross-correlation with subpixel refinement, with diagnostics to judge the result.
   A learned disk detector runs on the Neural Engine.
 - **Crystal Maps**: strain from a local lattice fit, orientation by template matching (ACOM) against your own CIF or a
-  Materials Project structure, phase maps, and precipitate objects with their sizes, variants and number density.
+  Materials Project structure, phase maps of the scan or a part of it, and precipitate objects with their sizes, variants
+  and number density. One position can be matched against every precipitate variant.
 - **Reconstruction**: DPC, iDPC, parallax and single-slice ptychography.
 - **Spectroscopy**: EDS spectrum images, on their own or with the 4D scan. Auto ID suggests the elements, element maps
   and regions show where they are, and quantification gives wt% and at% with an uncertainty on every number.

@@ -135,11 +135,17 @@ structure can be in the list twice with typed zone axes.
 | `add_phase` | a CIF in the Agent folder becomes a phase, as Add Phase > From CIF file does, or a phase of My Phases by `phase_id`; the first phase is the matrix, `is_matrix` makes this one it; a file that does not read is refused in words, no modal |
 | `set_phase` | one phase: `is_matrix` (exactly one is; the matrix moves by marking another), its own `excitation_slab_inv_angstrom` or `clear_excitation_slab` back to the default, and with typed zone axes `zone_axis` and `orientation_relationship` |
 | `remove_phase` | the minus button (Edit > Undo puts it back); removing the matrix makes the first phase the matrix |
+| `map_phases_in_region` | Map Phases on the rectangle `x`, `y`, `width`, `height` of the scan (structures only), to try a setting before `run_task` maps the whole scan; the map on screen is replaced, no precipitate objects are made and a replay does not run it (#332) |
 
 `phase_mapping` also says the `orientation_source`, the `default_excitation_slab_inv_angstrom` an empty field means, and
-`last_run`: positions per phase, matrix, indexed, not indexed and no data, the relationships a structures run learned, the
+`last_run`: the `region` it covered (null for the whole scan), positions per phase, matrix, indexed, not indexed
+with `not_indexed_reasons` (too few disks, nothing left after the matrix, no match good enough) and no data, the relationships a structures run learned, the
 slab each phase was searched with, the reach, whether the settings changed since, and the evidence at the selected scan
 position. The reach is `max_q_inv_angstrom` (capped at the detector's edge).
+
+`zone_axis_fits`, after `find_matrix_zone_axis`, has one row per symmetry family: `best_other_axis_fraction` is the share the
+best axis of another family explains, `reliability` 100 · (1 − other / own), and `stands_out` says whether the axis was good
+enough to be written into the matrix row (#341).
 
 With typed zone axes, a phase's `relationship_warning` names each pair the run does not use, because one of its vectors does not
 lie in the pattern at the typed zone axis (#357). After a run from the structures, `set_precipitates` with `show` `orientation`

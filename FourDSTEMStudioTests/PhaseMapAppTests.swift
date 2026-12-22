@@ -365,4 +365,38 @@ final class ZoneAxisParsingTests: XCTestCase {
         XCTAssertNotEqual(slot.signature, before,
                           "the signature did not change when the OR text did")
     }
+
+    /// #517: "Not indexed" says why, and a position that was not run is not one without peaks (#332). Six positions: matrix (with
+    /// a reason of its own, which is not counted), three not indexed, one without peaks, one left out.
+    /// Mutation: the matrix's reason counted, the left-out position counted as no peaks, or the fraction of the whole scan - red.
+    @MainActor
+    func testNotIndexedSaysWhyAndTheLeftOutPositionIsNotCounted() throws {
+        var map = PhaseMap(width: 6, height: 1, matrixEntryIndex: -1, phaseNames: ["Al", "beta"], matrixPhaseIndex: 0)
+        map.results[0].verdict = .matrix; map.results[0].phaseIndex = 0
+        for i in 1...3 { map.results[i].verdict = .notIndexed }
+        for i in 4...5 { map.results[i].verdict = .noData }
+        let detail = PhaseMapPresentation.RunDetail(
+            wasRun: [true, true, true, true, true, false],
+            reasons: [.matrixRemovalLeftTooFew, .noAcceptedMatch, .noAcceptedMatch, .matrixRemovalLeftTooFew, .tooFewDisks, nil])
+        let rows = PhaseMapPresentation.legend(map, detail: detail)
+        XCTAssertEqual(rows.map(\.label), ["Al (matrix)", "beta", "Not indexed", "of which nothing left after the matrix",
+                                           "of which no match good enough", "No peaks"])
+        XCTAssertEqual(rows.map(\.count), [1, 0, 3, 1, 2, 1])
+        XCTAssertEqual(rows[2].fraction, 0.6, accuracy: 1e-12)
+        XCTAssertTrue(PhaseMapPresentation.evidenceLine(map.results[1], map: map, reason: .noAcceptedMatch)
+            .hasPrefix("Not indexed: no match good enough"))
+        XCTAssertFalse(PhaseMapPresentation.evidenceLine(map.results[5], map: map, wasRun: false).contains("No peaks"))
+        XCTAssertEqual(AppState.phaseCountProvenance(map, detail: detail)["count_no_peaks"], "1")
+        XCTAssertEqual(AppState.phaseCountProvenance(map, detail: detail)["count_not_run"], "1")
+    }
+
+    /// #332: a rectangle that leaves the scan is refused, never cut. Mutation: compare `x + width` against the height - red.
+    @MainActor
+    func testARegionIsARectangleInsideTheScan() {
+        let region = PhaseMapRegion(x: 1, y: 0, width: 2, height: 2)
+        XCTAssertEqual(region.positions(scanWidth: 4, scanHeight: 2), [false, true, true, false, false, true, true, false])
+        XCTAssertNil(region.positions(scanWidth: 2, scanHeight: 4))
+        XCTAssertNil(PhaseMapRegion(x: 0, y: 1, width: 2, height: 2).positions(scanWidth: 4, scanHeight: 2))
+        XCTAssertNil(PhaseMapRegion(x: 0, y: 0, width: 0, height: 1).positions(scanWidth: 4, scanHeight: 2))
+    }
 }

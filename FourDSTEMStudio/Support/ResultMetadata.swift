@@ -103,7 +103,7 @@ extension AppState {
             let candidates = phaseMapping.map.map { max(0, $0.phaseNames.count - 1) }
                 ?? phaseMapping.phases.filter { !$0.isMatrix }.count
             return ("phase_map",
-                    PhaseMappingProduct.mapDisplayName(candidatePhases: candidates),
+                    PhaseMappingProduct.mapDisplayName(candidatePhases: candidates, partOfScan: phaseMapping.lastRun?.region != nil),
                     "phase")
         case .acom:
             let angular: Set<ACOMDisplayMode> = [.inPlane, .phi1, .Phi, .phi2, .disorientation]

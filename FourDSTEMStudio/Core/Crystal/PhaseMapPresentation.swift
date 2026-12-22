@@ -177,7 +177,40 @@ package nonisolated enum PhaseMapPresentation {
         map.results.map { $0.verdict == .indexed && $0.score.isFinite }
     }
 
-    /// One legend row per phase, plus the two verdicts that are not phases.
+    /// What a run from the structures says beside its map, per position: whether it was run at all (a run on part of the scan
+    /// leaves the rest `.noData`, which is not "no peaks"), and why no phase was called there.
+    package struct RunDetail: Sendable {
+        package let wasRun: [Bool]
+        package let reasons: [NoPhaseReason?]
+
+        package init(wasRun: [Bool], reasons: [NoPhaseReason?]) {
+            self.wasRun = wasRun
+            self.reasons = reasons
+        }
+
+        package init(_ run: StructurePhaseMapping) { self.init(wasRun: run.wasRun, reasons: run.noPhaseReasons) }
+
+        package var notRunCount: Int { wasRun.count { !$0 } }
+
+        /// The not-indexed positions of `map` by reason, in the kit's order; reasons nothing had are left out. The matrix's
+        /// positions carry a reason too, so the verdict is read with it.
+        package func notIndexedByReason(_ map: PhaseMap) -> [(reason: NoPhaseReason, count: Int)] {
+            guard reasons.count == map.results.count else { return [] }
+            var counts: [NoPhaseReason: Int] = [:]
+            for (result, reason) in zip(map.results, reasons) where result.verdict == .notIndexed {
+                if let reason { counts[reason, default: 0] += 1 }
+            }
+            return NoPhaseReason.allCases.compactMap { reason in counts[reason].map { (reason, $0) } }
+        }
+    }
+
+    /// The positions a run looked at and found no usable peak at: a position it left out is not one of them.
+    package static func noPeaksCount(_ map: PhaseMap, detail: RunDetail?) -> Int {
+        map.count(of: .noData) - (detail?.notRunCount ?? 0)
+    }
+
+    /// One legend row per phase, plus the verdicts that are not phases; the fractions are of the positions that were run.
+    /// The not-indexed row is followed by its reasons, a subset of it like the challenged row.
     /// A "challenged" row sits directly under the matrix row when any matrix
     /// position was reached by challenge; it is a SUBSET of the matrix row's
     /// count, not an extra verdict, so the fractions overlap by design.
@@ -192,8 +225,9 @@ package nonisolated enum PhaseMapPresentation {
         package let fraction: Double
     }
 
-    package static func legend(_ map: PhaseMap) -> [LegendRow] {
-        let total = max(1, map.results.count)
+    package static func legend(_ map: PhaseMap, detail: RunDetail? = nil) -> [LegendRow] {
+        let notRun = detail?.notRunCount ?? 0
+        let total = max(1, map.results.count - notRun)
         var rows: [LegendRow] = []
         let counts = map.phaseCounts
         for (index, name) in map.phaseNames.enumerated() {
@@ -216,12 +250,21 @@ package nonisolated enum PhaseMapPresentation {
         rows.append(LegendRow(label: "Not indexed", color: notIndexedColors.0,
                               stripe: notIndexedColors.1, count: notIndexed,
                               fraction: Double(notIndexed) / Double(total)))
-        let noData = map.count(of: .noData)
-        if noData > 0 {
+        for (reason, count) in detail?.notIndexedByReason(map) ?? [] {
+            rows.append(LegendRow(label: "of which " + sentencePart(reason), color: notIndexedColors.0,
+                                  stripe: notIndexedColors.1, count: count, fraction: Double(count) / Double(total)))
+        }
+        let noPeaks = noPeaksCount(map, detail: detail)
+        if noPeaks > 0 {
             rows.append(LegendRow(label: "No peaks", color: (0, 0, 0), stripe: nil,
-                                  count: noData, fraction: Double(noData) / Double(total)))
+                                  count: noPeaks, fraction: Double(noPeaks) / Double(total)))
         }
         return rows
+    }
+
+    /// The kit's words for a reason, as they stand inside a sentence.
+    private static func sentencePart(_ reason: NoPhaseReason) -> String {
+        reason.displayName.prefix(1).lowercased() + reason.displayName.dropFirst()
     }
 
     /// What a finished map says about ITSELF, when the answer is "nothing
@@ -238,10 +281,11 @@ package nonisolated enum PhaseMapPresentation {
     /// answer is "there were no peaks".
     package static func diagnosis(_ map: PhaseMap,
                                   resolution: PhaseVectorResolution?,
-                                  distortionCorrected: Bool = false) -> String? {
-        let total = map.results.count
+                                  distortionCorrected: Bool = false,
+                                  detail: RunDetail? = nil) -> String? {
+        let total = map.results.count - (detail?.notRunCount ?? 0)
         guard total > 0 else { return nil }
-        let noData = map.count(of: .noData)
+        let noData = noPeaksCount(map, detail: detail)
         let notIndexed = map.count(of: .notIndexed)
         let matrix = map.count(of: .matrix)
         let indexed = map.count(of: .indexed)
@@ -310,7 +354,9 @@ package nonisolated enum PhaseMapPresentation {
     /// phase map that cannot say WHY a pixel is that colour is a picture, not
     /// a measurement — and this repo has already been bitten once by a score
     /// whose resolution was invisible (`archive/v3/phase-discrimination-2026-09-11.md`).
-    package static func evidenceLine(_ result: PhaseVectorResult, map: PhaseMap) -> String {
+    package static func evidenceLine(_ result: PhaseVectorResult, map: PhaseMap, wasRun: Bool = true,
+                                     reason: NoPhaseReason? = nil) -> String {
+        guard wasRun else { return "Outside the part of the scan that was mapped." }
         func name(_ i: Int32) -> String {
             let index = Int(i)
             return map.phaseNames.indices.contains(index) ? map.phaseNames[index] : "?"
@@ -345,7 +391,7 @@ package nonisolated enum PhaseMapPresentation {
             if result.verdict == .indexed {
                 parts.append(name(result.phaseIndex))
             } else {
-                parts.append("Not indexed")
+                parts.append("Not indexed" + (reason.map { ": " + sentencePart($0) } ?? ""))
             }
             parts.append("\(result.matchedCount) of \(result.survivingCount) vectors")
             if result.score.isFinite {

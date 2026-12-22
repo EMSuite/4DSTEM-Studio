@@ -115,6 +115,7 @@ enum ProvenanceKeyLabel {
     static func text(_ key: String) -> String {
         if key == "count_not_indexed" { return "Positions: not indexed" }
         if key == "count_no_peaks" { return "Positions: no peaks" }
+        if key == "count_not_run" { return "Positions: not mapped" }
         if key.hasPrefix("count_") {
             let rest = key.dropFirst("count_".count)
             if let underscore = rest.firstIndex(of: "_"), Int(rest[..<underscore]) != nil {

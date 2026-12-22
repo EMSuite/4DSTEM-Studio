@@ -38,7 +38,11 @@ extension AppState {
 
     /// Map Phases, orientations from the structures. Called by `runPhaseMapping` after its refusals (stale disks, the
     /// list's own refusal, no disks, no physical Q scale), so none of them is repeated here.
-    func runPhaseMappingFromStructures() async -> AnalysisRunOutcome {
+    ///
+    /// With a `region` the kit runs only its positions, and the relationships are learned from them alone. Such a run is a trial:
+    /// the map says which part it covers, no precipitate objects or spectrum pools are made from it, and the session's record
+    /// (what a replay runs) stays with the last map of the whole scan.
+    func runPhaseMappingFromStructures(region: PhaseMapRegion? = nil) async -> AnalysisRunOutcome {
         guard let descriptor else { return .failed("Open a dataset first.") }
         guard let rawVectors = resultPresentation.braggVectors else { return .failed("Detect Bragg disks first.") }
         let slots = phaseMapping.phases
@@ -68,6 +72,16 @@ extension AppState {
             StructurePhase(name: slots[index].model.displayName, crystal: slots[index].model.structure, excitationSlabInvAngstrom: slab)
         }
 
+        let scan = calibrated.vectors.phaseScan
+        let scanWidth = calibrated.vectors.scanWidth, scanHeight = calibrated.vectors.scanHeight
+        var chosen: [Bool]?
+        if let region {
+            chosen = region.positions(scanWidth: scanWidth, scanHeight: scanHeight)
+            guard chosen != nil else {
+                return .failed("The region (\(region.text)) does not lie in the scan of \(scanWidth) × \(scanHeight) positions.")
+            }
+        }
+
         let calibrationStamp = PhaseMappingProduct.CalibrationStamp(
             calibration: calibrationSession.calibration, referenceOrigin: origin)
         let scale = acomScaleSemantics
@@ -76,7 +90,7 @@ extension AppState {
         let cancellation = beginCancellableOperation(
             "Phase mapping",
             status: StructurePhaseMappingStage.matrix.status,
-            totalUnits: calibrated.vectors.peaks.count
+            totalUnits: region?.positionCount ?? calibrated.vectors.peaks.count
         )
         defer { finishCancellableOperation(cancellation) }
         let epoch = datasetSession.epoch
@@ -87,15 +101,14 @@ extension AppState {
             }
         }
 
-        let scan = calibrated.vectors.phaseScan
-        let scanWidth = calibrated.vectors.scanWidth, scanHeight = calibrated.vectors.scanHeight
+        let positions = chosen
         // The kit's refusal travels as its words: the error type stays in the kit.
         let outcome: Result<StructurePhaseMapping?, PhaseSearchRefusal> = await Task.detached(priority: .userInitiated) {
             do {
                 return .success(try PhaseVectorMatcher.mapFromStructures(
                     scan: scan, scanWidth: scanWidth, scanHeight: scanHeight,
                     matrix: matrix, candidates: candidates, settings: settings,
-                    originX: origin.x, originY: origin.y, invAngstromPerPixel: invAngstromPerPixel,
+                    originX: origin.x, originY: origin.y, invAngstromPerPixel: invAngstromPerPixel, positions: positions,
                     isCancelled: { cancellation.isCancelled }, progress: progress))
             } catch {
                 return .failure(PhaseSearchRefusal(reason: "\(error)"))
@@ -138,15 +151,20 @@ extension AppState {
             libraryKMaxInvAngstrom: reach,
             orientationSource: .structures,
             learnedRelationships: learned,
-            excitationSlabs: zip(candidates, slabs).map { "\($0.name): " + String(format: "%.3g", $1) }
+            excitationSlabs: zip(candidates, slabs).map { "\($0.name): " + String(format: "%.3g", $1) },
+            region: region
         ), structureRun: found)
 
         // What the run found beyond its map goes to the Output pane (control placement, rule 9).
         for line in learned { activityLog.record("Map Phases: " + line) }
-        recordPhaseMappingRun(map: map, run: phaseMapping.lastRun)
+        if let region {
+            activityLog.record("Map Phases: only \(region.text). No precipitate objects are made from part of a scan.")
+        } else {
+            recordPhaseMappingRun(map: map, run: phaseMapping.lastRun)
+        }
         publishPhaseMapProduct()
         await publishPrecipitateClassificationFromPhaseMap()
-        statusText = Self.phaseMapStatusLine(map)
+        statusText = Self.phaseMapStatusLine(map, detail: phaseMapping.runDetail) + (region.map { " (only \($0.text))" } ?? "")
         return .published
     }
 }

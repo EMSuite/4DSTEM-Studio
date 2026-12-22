@@ -134,12 +134,13 @@ extension AppState {
     @discardableResult
     /// The status line of a finished phase map: every position of the scan is in one of its counts, so the line adds up
     /// (the positions without a detected disk were left out, and "151 + 2897 + 0" was 24 short of 3,072 on the demo).
-    static func phaseMapStatusLine(_ map: PhaseMap, locale: Locale = .autoupdatingCurrent) -> String {
+    static func phaseMapStatusLine(_ map: PhaseMap, detail: PhaseMapPresentation.RunDetail? = nil,
+                                   locale: Locale = .autoupdatingCurrent) -> String {
         let phases = map.phaseCounts.enumerated()
             .filter { $0.offset != map.matrixPhaseIndex && $0.element > 0 }
             .map { (name: map.phaseNames[$0.offset], count: $0.element) }
         return phaseMapStatusLine(phases: phases, matrix: map.count(of: .matrix), notIndexed: map.count(of: .notIndexed),
-                                  noPeaks: map.count(of: .noData), locale: locale)
+                                  noPeaks: PhaseMapPresentation.noPeaksCount(map, detail: detail), locale: locale)
     }
 
     nonisolated static func phaseMapStatusLine(phases: [(name: String, count: Int)], matrix: Int, notIndexed: Int, noPeaks: Int,
@@ -150,7 +151,8 @@ extension AppState {
             + (noPeaks > 0 ? ", no peaks \(n(noPeaks))" : "")
     }
 
-    func runPhaseMapping() async -> AnalysisRunOutcome {
+    /// `region` restricts a structures run to a rectangle of the scan (#332, the agent door's `map_phases_in_region`).
+    func runPhaseMapping(region: PhaseMapRegion? = nil) async -> AnalysisRunOutcome {
         guard let descriptor else { return .failed("Open a dataset first.") }
         // First, as in strain and ACOM: peaks the current settings did not
         // produce must not be matched (mac4DSTEM#69). A caller that skips the
@@ -175,8 +177,9 @@ extension AppState {
         }
         // Orientations found from the structures (mac4DSTEM#184): the same refusals above, another method below.
         if phaseMapping.orientationSource == .structures {
-            return await runPhaseMappingFromStructures()
+            return await runPhaseMappingFromStructures(region: region)
         }
+        if region != nil { return .failed(Self.phaseMapRegionNeedsStructures) }
         // Grains and phases, no matrix (#252): the same refusals above, the best phase per position below.
         if phaseMapping.orientationSource == .grains {
             return await runPhaseMappingGrains()
@@ -318,7 +321,7 @@ extension AppState {
         let own = scanMapPersistenceMetadata(for: .phaseMapping)
         publishProduct(
             kind: "phase_map",
-            displayName: PhaseMappingProduct.mapDisplayName(candidatePhases: candidates),
+            displayName: PhaseMappingProduct.mapDisplayName(candidatePhases: candidates, partOfScan: run.region != nil),
             valueUnits: "phase",
             payload: .rgba(PhaseMapPresentation.image(map)),
             domain: .scan,
@@ -344,6 +347,12 @@ extension AppState {
     /// phase map's.
     func publishPrecipitateClassificationFromPhaseMap() async {
         guard let map = phaseMapping.map else { return }
+        // Objects cut by the region's edge and a density over part of the scan would read as the scan's own (#332).
+        guard phaseMapping.lastRun?.region == nil else {
+            precipitateClassification.clear()
+            refreshPrecipitateJoins()
+            return
+        }
         let labeled = PhaseMapObjectsBridge.labeledMap(from: map)
         let calibration = calibrationSession.calibration
         let labels = labeled.labels, roles = labeled.roles
@@ -729,6 +738,7 @@ extension AppState {
             "q_scale_provenance": run.qScaleIsPhysical ? "physical" : "exploratory",
             "peaks_matched": String(run.peakCount),
         ]
+        if let region = run.region { out["scan_region"] = region.text }
         if run.orientationSource == .structures {
             // No reference library and no typed zone: the keys that describe one are left out, the method is named.
             out["method"] = "vector_matching_orientations_from_structures"
@@ -755,7 +765,7 @@ extension AppState {
             out["direct_beam_radius_inv_angstrom"] = String(format: "%.4g", run.matching.directBeamRadiusInvAngstrom)
             out["reliable_above"] = String(format: "%.4g", phaseMapping.grainsReliableAbove)
             // The counts too, like every other source's (mac4DSTEM#480: a grains run wrote none, so the door read nil).
-            out.merge(Self.phaseCountProvenance(map)) { _, new in new }
+            out.merge(Self.phaseCountProvenance(map, detail: nil)) { _, new in new }
             return out
         }
         // Additive, and empty for `.search` — see `PhaseMappingRuleDefaults
@@ -790,21 +800,25 @@ extension AppState {
                     .joined(separator: " | ")
             }
         }
-        out.merge(Self.phaseCountProvenance(map)) { _, new in new }
+        out.merge(Self.phaseCountProvenance(map, detail: phaseMapping.runDetail)) { _, new in new }
         return out
     }
 
     /// The result's counts as provenance keys: each phase's positions, then the not-indexed and no-peak ones.
-    static func phaseCountProvenance(_ map: PhaseMap) -> [String: String] {
+    static func phaseCountProvenance(_ map: PhaseMap, detail: PhaseMapPresentation.RunDetail?) -> [String: String] {
         var out: [String: String] = [:]
         let counts = map.phaseCounts
         for (index, name) in map.phaseNames.enumerated() {
             out["count_\(index)_\(name)"] = String(index < counts.count ? counts[index] : 0)
         }
         out["count_not_indexed"] = String(map.count(of: .notIndexed))
-        out["count_no_peaks"] = String(map.count(of: .noData))
+        out["count_no_peaks"] = String(PhaseMapPresentation.noPeaksCount(map, detail: detail))
+        if let detail, detail.notRunCount > 0 { out["count_not_run"] = String(detail.notRunCount) }
         return out
     }
+
+    static let phaseMapRegionNeedsStructures =
+        "Part of the scan can be mapped only with the orientations found from the structures (Advanced > Typed zone axes off)."
 
     /// What the phase-mapping tolerances mean on the detector currently open.
     ///
@@ -907,7 +921,7 @@ extension AppState {
     ///
     /// Reports the top three families: a user who sees only the winner cannot
     /// tell a fit from a coin toss, and symmetry-equivalent axes, which tie by
-    /// construction, are one row (`ZoneAxisFamilies`, #341).
+    /// construction, are one row (`ZoneAxisFit.onePerFamily`, #341).
     func findMatrixZoneAxis() async -> AnalysisRunOutcome {
         guard let descriptor else { return .failed("Open a dataset first.") }
         if diskDetectionSettingsAreStale {
@@ -1002,13 +1016,13 @@ extension AppState {
         // `fitZoneAxis` returns a total order (count, mean distance, then the
         // axis indices), so which three rows show — and which one is written
         // below — no longer depends on the order the sweep met the axes in.
-        let families = ZoneAxisFamilies.onePerFamily(fits, symmetry: crystal.laueGroup)
+        let families = PhaseVectorMatcher.ZoneAxisFit.onePerFamily(fits)
         phaseMapping.setZoneAxisFits(Array(families.prefix(3)), ranWith: zoneAxisRun)
         guard winner.isInformative(multiple: matching.chanceMatchMultiple) else {
             return .failed("No zone axis stands out for \(slot.model.displayName): the best, "
                            + "[\(winner.zoneAxis.x) \(winner.zoneAxis.y) \(winner.zoneAxis.z)], "
-                           + "explains \(Num.fixed(100 * Double(winner.explainedFraction), 0)) % "
-                           + "where the median axis explains \(Num.fixed(100 * Double(winner.sweepMedianFraction), 0)) %"
+                           + "explains \(Num.fixed(100 * Double(winner.explainedFraction), 0)) %"
+                           + (winner.rivalFraction.map { ", the best other axis \(Num.fixed(100 * $0, 0)) %" } ?? "")
                            + " — the matrix axis is not changed. The ranking is in the Phases panel.")
         }
         phaseMapping.phases[matrixIndex].u = winner.zoneAxis.x
@@ -1036,7 +1050,8 @@ extension AppState {
     var phaseMappingDiagnosis: String? {
         guard let map = phaseMapping.map, phaseMapping.lastGrainsRun == nil else { return nil }
         return PhaseMapPresentation.diagnosis(map, resolution: phaseVectorResolution,
-                                             distortionCorrected: calibrationSession.calibration.hasEllipse)
+                                             distortionCorrected: calibrationSession.calibration.hasEllipse,
+                                             detail: phaseMapping.runDetail)
     }
 
     /// The evidence for the scan position the user is looking at, in one line.
@@ -1048,6 +1063,9 @@ extension AppState {
         if let grains = phaseMapping.lastGrainsRun {
             return grains.evidenceLine(at: y * map.width + x, reliableAbove: phaseMapping.grainsReliableAbove)
         }
-        return PhaseMapPresentation.evidenceLine(map.results[y * map.width + x], map: map)
+        let position = y * map.width + x
+        let run = phaseMapping.lastStructureRun
+        return PhaseMapPresentation.evidenceLine(map.results[position], map: map, wasRun: run?.wasRun[position] ?? true,
+                                                 reason: run?.noPhaseReasons[position])
     }
 }

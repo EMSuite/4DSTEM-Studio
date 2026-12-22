@@ -1404,7 +1404,7 @@ struct RealSpacePane: View {
                 // as a quantity and sat illegibly over the map.
                 if qualityField == nil, appState.displayedResultKind == "phase_map",
                    let map = appState.phaseMapping.map {
-                    CategoricalLegend(title: nil, rows: CategoricalLegendRows.phaseMap(map))
+                    CategoricalLegend(title: nil, rows: CategoricalLegendRows.phaseMap(map, detail: appState.phaseMapping.runDetail))
                 }
                 let groupRows = qualityField == nil && appState.displayedResultKind == "diffraction_groups"
                     ? appState.diffractionGroups.result.flatMap { result in

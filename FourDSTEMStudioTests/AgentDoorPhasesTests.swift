@@ -221,6 +221,15 @@ final class AgentDoorPhasesTests: XCTestCase {
         XCTAssertEqual(product.provenance["count_not_run"], String(d.rx * d.ry - 20))
         XCTAssertTrue(product.displayName.contains("part of the scan"), product.displayName)
 
+        // #517: match_pattern refuses where the run did not go, outside the scan and where nothing can be compared, each in words.
+        // Mutation: the position read as x * width + y, or a refusal swallowed - red.
+        let notRun = try await call("match_pattern", ["x": 0, "y": 5])
+        XCTAssertTrue(notRun.refused && notRun.text.contains("did not cover"), notRun.text)
+        let away = try await call("match_pattern", ["x": 5000, "y": 0])
+        XCTAssertTrue(away.refused && away.text.contains("outside the map"), away.text)
+        let covered = try await call("match_pattern", ["x": 5, "y": 1])
+        XCTAssertFalse(covered.text.contains("did not cover"), covered.text)
+
         // The same disks: the axis of aluminium's four 200 spots is <100>, one row for the family, clear of the next one (#341).
         let axis = await state.findMatrixZoneAxis()
         XCTAssertEqual(axis, .published, state.statusText)

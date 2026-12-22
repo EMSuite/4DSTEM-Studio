@@ -36,6 +36,7 @@ struct PhaseMappingSections: View {
     @SceneStorage private var showsAdvanced: Bool
     /// The Phases section's own Advanced disclosure (typed zone axes, mac4DSTEM#184).
     @SceneStorage("aiAnalysis.phaseMapping.phasesAdvanced.isExpanded") private var showsPhasesAdvanced = false
+    @SceneStorage("aiAnalysis.phaseMapping.variantRanking.isExpanded") private var showsVariantRanking = false
 
     /// `advancedExpanded` is only the first-launch value of the remembered
     /// disclosure; a test hosts the view with it open to measure its rows.
@@ -437,6 +438,9 @@ struct PhaseMappingSections: View {
                         .accessibilityHint(RoomAccessibilityText.briefHint(from: PhaseMapPresentation.evidenceHelp))
                 }
                 .help(PhaseMapPresentation.evidenceHelp)
+            }
+            if run.orientationSource == .structures {
+                InspectorDisclosure("Match at This Position", isExpanded: $showsVariantRanking) { PhaseVariantRankingView() }
             }
 
             InspectorActionRow {

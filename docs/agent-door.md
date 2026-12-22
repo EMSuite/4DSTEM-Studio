@@ -142,6 +142,7 @@ structure can be in the list twice with typed zone axes.
 | `set_phase` | one phase: `is_matrix` (exactly one is; the matrix moves by marking another), its own `excitation_slab_inv_angstrom` or `clear_excitation_slab` back to the default, and with typed zone axes `zone_axis` and `orientation_relationship` |
 | `remove_phase` | the minus button (Edit > Undo puts it back); removing the matrix makes the first phase the matrix |
 | `map_phases_in_region` | Map Phases on the rectangle `x`, `y`, `width`, `height` of the scan (structures only), to try a setting before `run_task` maps the whole scan; the map on screen is replaced, no precipitate objects are made and a replay does not run it (#332) |
+| `match_pattern` | one scan position of the last structures run against every variant, best first, with the map's score, its lead over the next and the score turned away from its fit (#517); it ranks and does not decide |
 
 `phase_mapping` also says the `orientation_source`, the `default_excitation_slab_inv_angstrom` an empty field means, and
 `last_run`: the `region` it covered (null for the whole scan), positions per phase, matrix, indexed, not indexed
@@ -164,7 +165,7 @@ Behind "Let agents run analyses", like every tool that acts:
 | Tool | What it does |
 |---|---|
 | `set_calibration` | types the Q pixel size, the R pixel size (each with its unit) and the voltage, as Prepare's fields do; recorded as manual |
-| `run_calibration` | starts Calibrate Origin, Origin from Bragg Peaks, Fit Ellipse (in the fit annulus given) or Measure R–Q Rotation |
+| `run_calibration` | starts Calibrate Origin, Origin from Bragg Peaks, Fit Ellipse (in the fit annulus given), Measure R–Q Rotation, Calibrate from Selected Material or, with `zone_axis` and `hidden_radius_px`, Calibrate from Zone Axis (#517) |
 
 Each answers with the calibration as `get_window` shows it, or says the step started. Clear Calibration stays with the person.
 

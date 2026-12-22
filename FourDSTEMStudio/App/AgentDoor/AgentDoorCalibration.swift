@@ -93,7 +93,9 @@ extension Mac4DSTEMAgentDoor {
                       + "the probe radius), origin_from_bragg_peaks (the spot pattern's origin: runs Detect All Disks first when no current detection exists; the "
                       + "origin row's flag says when it is needed), ellipse (Fit Ellipse in the fit annulus) "
                       + "rotation (Measure R–Q Rotation; calibrates the origin first if needed), q_from_material (Calibrate from Selected "
-                      + "Material: ACOM's phase model against the detected disks), restore_fitted_origin, fit_distortion_from_spots "
+                      + "Material: ACOM's phase model against the detected disks), q_from_zone_axis (the spots of one crystal, "
+                      + "Phase mapping's matrix or else ACOM's phase model, on the zone axis given with hidden_radius_px; it refuses "
+                      + "when two scales fit), restore_fitted_origin, fit_distortion_from_spots "
                       + "(a single crystal's stretch, shown in get_window, nothing applied), apply_spot_distortion, flip_rotation_180 (Flip 180°: the rotation measurement cannot tell θ from θ + 180°), or manual_ellipse "
                       + "(py4DSTEM's a, b, θ). A long step answers at once; get_window says busy until it finishes, then its "
                       + "calibration rows and get_log say how it ended.",
@@ -102,6 +104,14 @@ extension Mac4DSTEMAgentDoor {
                       AgentParameter("step", .choice(CalibrationStep.allCases.map(\.rawValue)), summary: "The step.", required: true),
                       AgentParameter("origin_method", .choice(OriginMethod.allCases.map(\.rawValue)),
                                      summary: "For origin: centreOfMass (default, fast) or friedel (a beamstop hides the direct beam)."),
+                      AgentParameter("zone_axis", .text, summary: "For q_from_zone_axis: u v w, for example 0 0 1."),
+                      AgentParameter("hidden_radius_px", .number(0...100_000),
+                                     summary: "For q_from_zone_axis: the radius around the centre in which a beam stop, a mask or the "
+                                         + "central disk hides spots; 0 when nothing is hidden. Look at the pattern first: a hidden "
+                                         + "inner ring can make the scale wrong by a factor of 1.41."),
+                      AgentParameter("selected_position_only", .boolean,
+                                     summary: "For q_from_zone_axis: the selected scan position alone, when the scan holds more than one "
+                                         + "crystal or orientation."),
                       AgentParameter("fit_inner_px", .number(0...100_000), summary: "For ellipse: inner radius of the fit annulus, px."),
                       AgentParameter("fit_outer_px", .number(0...100_000), summary: "For ellipse: outer radius of the fit annulus, px."),
                       AgentParameter("ellipse_a", .number(0.001...100_000), summary: "For manual_ellipse: semi-axis a (the longer), px."),
@@ -141,6 +151,16 @@ extension Mac4DSTEMAgentDoor {
                         + "(set_acom phase_cif).")
                 }
                 runID = state.agentRun(step.rawValue) { await state.calibrateQFromCrystal() }
+            case .qFromZoneAxis:
+                if let axis = call.arguments["zone_axis"] { state.qCalibration.zoneAxisInput.zoneAxis = axis }
+                if let hidden = call.arguments["hidden_radius_px"].flatMap(Double.init) {
+                    state.qCalibration.zoneAxisInput.hiddenRadiusPixels = hidden
+                }
+                if let one = call.arguments["selected_position_only"] {
+                    state.qCalibration.zoneAxisInput.selectedPositionOnly = one == "true"
+                }
+                if let blocker = state.zoneAxisScaleBlocker { return .refusal(status: 409, message: blocker) }
+                runID = state.agentRun(step.rawValue) { await state.calibrateQFromZoneAxis() }
             case .restoreFittedOrigin:
                 state.restoreFittedOrigin()
             case .fitDistortionFromSpots:
@@ -197,6 +217,7 @@ extension Mac4DSTEMAgentDoor {
         case ellipse
         case rotation
         case qFromMaterial = "q_from_material"
+        case qFromZoneAxis = "q_from_zone_axis"
         case restoreFittedOrigin = "restore_fitted_origin"
         case fitDistortionFromSpots = "fit_distortion_from_spots"
         case applySpotDistortion = "apply_spot_distortion"
@@ -210,6 +231,7 @@ extension Mac4DSTEMAgentDoor {
             case .ellipse: "Fit Ellipse"
             case .rotation: "Measure R–Q Rotation"
             case .qFromMaterial: "Calibrate from Selected Material"
+            case .qFromZoneAxis: "Calibrate from Zone Axis"
             case .restoreFittedOrigin: "Restore Fitted Origin"
             case .fitDistortionFromSpots: "Fit Distortion from Spots"
             case .applySpotDistortion: "Apply Distortion"

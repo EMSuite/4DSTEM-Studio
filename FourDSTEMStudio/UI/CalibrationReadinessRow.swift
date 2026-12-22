@@ -117,7 +117,7 @@ enum CalibrationReadinessRow {
             ) {
                 action(
                     appState: appState, kind: item.kind, status: item.status,
-                    qScaleUnavailableReason: qScaleUnavailableReason
+                    qScaleUnavailableReason: qScaleUnavailableReason, inPrepare: inPrepare
                 )
             }
         }
@@ -179,7 +179,8 @@ enum CalibrationReadinessRow {
         appState: AppState,
         kind: CalibrationReadinessKind,
         status: CalibrationReadinessStatus,
-        qScaleUnavailableReason: String
+        qScaleUnavailableReason: String,
+        inPrepare: Bool = false
     ) -> some View {
         switch kind {
         case .originProbe:
@@ -265,6 +266,8 @@ enum CalibrationReadinessRow {
                     onUnitChange: appState.setManualQPixelUnits
                 )
             }
+            // Its crystal is Phase mapping's matrix or the Orientation task's, so it doesn't hang on the button above.
+            if inPrepare, appState.hasCurrentBraggVectors { zoneAxisScaleFields(appState: appState) }
         case .rScale:
             // R scale is the one calibration with no measurement path in the
             // app; the field is the only control offered, and the sentence
@@ -280,6 +283,50 @@ enum CalibrationReadinessRow {
                 onChange: appState.setManualRPixelSize,
                 onUnitChange: appState.setManualRPixelUnits
             )
+        }
+    }
+
+    /// The Q scale from one crystal's spots on a stated zone axis (#517).
+    @ViewBuilder
+    static func zoneAxisScaleFields(appState: AppState) -> some View {
+        let run = appState.qCalibration
+        let blocker = appState.zoneAxisScaleBlocker
+        DisclosureGroup("From a Zone Axis") {
+            InspectorRow("Zone axis") {
+                TextField("Zone axis", text: Binding(get: { run.zoneAxisInput.zoneAxis }, set: { run.zoneAxisInput.zoneAxis = $0 }),
+                          prompt: Text("u v w"))
+                    .textFieldStyle(.roundedBorder)
+                    .multilineTextAlignment(.trailing)
+                    .labelsHidden()
+                    .accessibilityIdentifier("calibration.zoneAxisScale.axis")
+            }
+            .help("The axis of the crystal the beam runs along.")
+            InspectorRow("Hidden radius") {
+                OptionalNumericField(title: "Hidden radius", value: run.zoneAxisInput.hiddenRadiusPixels,
+                                     format: .number.precision(.fractionLength(0...1)), unit: "px") { run.zoneAxisInput.hiddenRadiusPixels = max(0, $0) }
+                    .labelsHidden()
+                    .accessibilityIdentifier("calibration.zoneAxisScale.hiddenRadius")
+            }
+            .help("Around the centre, the radius in which a beam stop, a mask or the central disk hides spots; 0 when nothing is hidden. "
+                  + "A hidden inner ring can make the scale √2 wrong.")
+            InspectorRow("Positions") {
+                Picker("Positions", selection: Binding(get: { run.zoneAxisInput.selectedPositionOnly },
+                                                       set: { run.zoneAxisInput.selectedPositionOnly = $0 })) {
+                    Text("Whole scan").tag(false)
+                    Text("Selected position").tag(true)
+                }
+                .labelsHidden()
+                .accessibilityIdentifier("calibration.zoneAxisScale.positions")
+            }
+            .help("The disks must come from one crystal in one orientation. Take the selected position when the scan holds more.")
+            InspectorActionRow {
+                Button("Calibrate from Zone Axis") {
+                    PendingEdits.run { await appState.calibrateQFromZoneAxis() }
+                }
+                .disabled(appState.isBusy || blocker != nil)
+                .accessibilityIdentifier("calibration.zoneAxisScale.run")
+            }
+            if let blocker, !appState.isBusy { InspectorNote(blocker) }
         }
     }
 

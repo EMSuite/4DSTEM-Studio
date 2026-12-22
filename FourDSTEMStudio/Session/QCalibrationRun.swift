@@ -68,13 +68,41 @@ package final class QCalibrationRun {
         }
     }
 
+    /// What "Calibrate from Zone Axis" is told (#517). The hidden radius has no default: the answer can rest on it.
+    package nonisolated struct ZoneAxisInput: Equatable, Sendable {
+        package var zoneAxis = ""
+        package var hiddenRadiusPixels: Double?
+        /// The selected scan position alone, for a scan of more than one crystal or orientation.
+        package var selectedPositionOnly = false
+        package init() {}
+    }
+
+    package var zoneAxisInput = ZoneAxisInput()
+
+    /// The last scale measured on a stated zone axis, or nil; never beside `estimate`: the newer one is the scale in use.
+    package private(set) var zoneAxisEstimate: LatticeScaleEstimate?
+
+    /// What decided the zone-axis scale and how well it fits, for the status line and Prepare.
+    package nonisolated static func zoneAxisText(_ e: LatticeScaleEstimate) -> String {
+        "innermost spot \(e.innermost), \(e.matchedPeaks) of \(e.totalPeaks) peaks matched, RMS "
+            + String(format: "%.2f px", e.rmsResidualPixels)
+    }
+
+    package func record(onZoneAxis estimate: LatticeScaleEstimate) {
+        zoneAxisEstimate = estimate
+        self.estimate = nil
+        refusal = nil
+    }
+
     package func record(_ estimate: QCalibrationEstimate) {
+        zoneAxisEstimate = nil
         self.estimate = estimate
         self.refusal = nil
     }
 
     package func record(refusal: String) {
         self.estimate = nil
+        zoneAxisEstimate = nil
         self.refusal = refusal
     }
 
@@ -85,6 +113,8 @@ package final class QCalibrationRun {
     /// obvious one.
     package func clear() {
         estimate = nil
+        zoneAxisEstimate = nil
+        zoneAxisInput = ZoneAxisInput()
         refusal = nil
     }
 }

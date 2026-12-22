@@ -19,7 +19,7 @@ authors:
   - family-names: Lobpreis
     given-names: Paul
 # x-release-please-start-version
-version: 5.5.0
+version: 5.6.0
 # x-release-please-end
 license: GPL-3.0-only
 repository-code: https://github.com/EMSuite/4DSTEM-Studio

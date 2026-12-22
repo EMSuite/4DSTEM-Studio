@@ -649,6 +649,8 @@ struct PhaseMappingSections: View {
                 if !orientationDraft.isEmpty,
                    PhaseMappingSlot.parseOrientationRelationships(orientationDraft) == nil {
                     InspectorWarning(RoomAccessibilityText.relationshipMalformed)
+                } else if let warning = appState.phaseMapping.relationshipWarning(for: slot) {
+                    InspectorWarning(warning, systemImage: "exclamationmark.triangle")
                 }
             }
             } else if !slot.isMatrix, !grains {

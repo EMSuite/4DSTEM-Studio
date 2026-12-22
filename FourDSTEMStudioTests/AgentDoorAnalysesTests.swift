@@ -249,6 +249,39 @@ final class AgentDoorAnalysesTests: XCTestCase {
         await state.publishPrecipitateClassificationFromPhaseMap()
     }
 
+    /// #391: Show Orientation and Orientation of, through the door. The run is the kit's own on a scan without peaks: its positions
+    /// are empty, its phases and symmetries are real. Mutation: orientation_phase is ignored, or show draws another picture - red.
+    func testTheOrientationMapOfOnePhaseIsTheAgents() async throws {
+        let state = enrolledState()
+        await publishFixtureMap(state)
+        let typed = try await call("set_precipitates", ["show": "orientation", "labels": true])
+        XCTAssertTrue(typed.refused, "a typed run has no orientation per position")
+        XCTAssertFalse(state.precipitateOverlay.labels, "a refused call sets nothing")
+
+        let matrix = CrystalModelLibrary.models[0], other = CrystalModelLibrary.models[1]
+        let product = state.phaseMapping
+        product.phases = [PhaseMappingSlot(model: matrix, isMatrix: true, u: 0, v: 0, w: 1),
+                          PhaseMappingSlot(model: other, isMatrix: false, u: 0, v: 0, w: 1)]
+        let run = try XCTUnwrap(try PhaseVectorMatcher.mapFromStructures(
+            scan: [[SIMD2<Double>]](repeating: [], count: 4), scanWidth: 2, scanHeight: 2,
+            matrix: StructurePhase(name: "matrix", crystal: matrix.structure),
+            candidates: [StructurePhase(name: "other", crystal: other.structure)],
+            settings: StructurePhaseMappingSettings(reachInvAngstrom: 0.6), originX: 32, originY: 32, invAngstromPerPixel: 0.02))
+        product.publish(run.map, ranWith: PhaseMappingProduct.RunRecord(
+            phaseSignature: product.phaseSignature, reference: product.reference, matching: product.matching, libraryEntryCount: 0,
+            matrixEntryIndex: -1, matrixInPlaneDegrees: .nan, worstChanceMatchPercent: 0, invAngstromPerPixel: 0.02,
+            qScaleIsPhysical: true, peakCount: 0,
+            calibration: PhaseMappingProduct.CalibrationStamp(calibration: Calibration(), referenceOrigin: (0, 0)),
+            orientationSource: .structures), structureRun: run)
+        let shown = try await call("set_precipitates", ["show": "orientation", "orientation_phase": "matrix"])
+        XCTAssertFalse(shown.refused, shown.text)
+        XCTAssertEqual(state.displayedProduct?.kind, "phase_orientation_ipf_z")
+        XCTAssertEqual(state.displayedProduct?.provenance["orientation_phase"], "matrix")
+        let unknown = try await call("set_precipitates", ["orientation_phase": "gold"])
+        XCTAssertTrue(unknown.refused)
+        XCTAssertTrue(unknown.text.contains("matrix, other"), unknown.text)
+    }
+
     /// Mutation: set_precipitates runs without a map, writes the wrong field, or the CSV replaces a file - red.
     func testPrecipitatesFollowTheAgentAndTheCSVIsANewFile() async throws {
         let state = enrolledState()

@@ -1170,6 +1170,10 @@ struct RealSpacePane: View {
             let effZoom = zp.drawZoom
             // Read once per body; the legend (footer) takes the same value.
             let trim = mapsScanPositions ? originTrim(matching: dims) : nil
+            // The image's place in the pane: the shader's, and that of the overlays drawn at screen size.
+            let display = MetalDisplayTransform(
+                paneSize: box, imageBox: imageBox, zoom: effZoom, offset: zp.effectiveOffset,
+                rotationDegrees: orientation.degrees, mirrored: mirrored)
 
             ZStack {
                 // Image + overlays share ONE scaled container, so the marker,
@@ -1220,29 +1224,6 @@ struct RealSpacePane: View {
                             .frame(width: imageBox.width, height: imageBox.height)
                             .allowsHitTesting(false)
                     }
-
-                    // Precipitate objects as ellipse glyphs on every scan-grid pane (Precipitates section › Objects on panes).
-                    if let glyphs = appState.cachedPrecipitateGlyphSet(), glyphs.width == dims.width, glyphs.height == dims.height {
-                        let report = appState.precipitateObjectReport
-                        PrecipitateGlyphOverlay(
-                            set: glyphs, settings: appState.precipitateOverlay,
-                            selected: tableSelection.flatMap { $0.sourceID == glyphs.sourceID ? $0.objectIDs : nil } ?? [],
-                            hover: appState.precipitateHoverID,
-                            colour: { PrecipitateGlyphOverlay.phaseColour(report: report, label: $0) },
-                            zoom: effZoom)
-                            .frame(width: imageBox.width, height: imageBox.height)
-                    }
-
-                    // Objects selected in the object table (an overlay, not a
-                    // published product: never saved or compared).
-                    if let tableSelection {
-                        let edges = appState.cachedPrecipitateHighlightOutline(for: tableSelection)
-                        if !edges.isEmpty {
-                            objectHighlight(edges, box: imageBox, imgW: dims.width,
-                                            imgH: dims.height, zoom: effZoom)
-                                .allowsHitTesting(false)
-                        }
-                    }
                 }
                 .frame(width: imageBox.width, height: imageBox.height)
                 .coordinateSpace(.named(Self.imageSpace))
@@ -1285,13 +1266,11 @@ struct RealSpacePane: View {
                         displayHi: qualityField != nil ? 1 : appState.displayedResultRangeHi,
                         gamma: qualityField != nil ? 1 : appState.displayedResultGamma
                     )
-                    .displayTransform(MetalDisplayTransform(
-                        paneSize: box, imageBox: imageBox,
-                        zoom: effZoom, offset: zp.effectiveOffset,
-                        rotationDegrees: orientation.degrees, mirrored: mirrored))
+                    .displayTransform(display)
                     .frame(width: box.width, height: box.height)
                     .allowsHitTesting(false)
                 }
+                .overlay { objectOverlays(dims: dims, display: display) }
                 .clipped()
                 .contentShape(Rectangle())
                 .border(Color.primary.opacity(0.08))
@@ -1560,22 +1539,44 @@ struct RealSpacePane: View {
         .accessibilityIdentifier("result.scanMarkerHandle")
     }
 
+    /// The precipitate objects over the image (Precipitates section › Objects on panes) and the outline of the objects selected in the
+    /// table (an overlay, never saved or compared). Pane-sized and outside the scaled layer, so lines and labels stay sharp at any
+    /// zoom (#340).
+    @ViewBuilder
+    private func objectOverlays(dims: (width: Int, height: Int), display: MetalDisplayTransform) -> some View {
+        if let glyphs = appState.cachedPrecipitateGlyphSet(), glyphs.width == dims.width, glyphs.height == dims.height {
+            let report = appState.precipitateObjectReport
+            PrecipitateGlyphOverlay(
+                set: glyphs, settings: appState.precipitateOverlay,
+                selected: tableSelection.flatMap { $0.sourceID == glyphs.sourceID ? $0.objectIDs : nil } ?? [],
+                hover: appState.precipitateHoverID,
+                colour: { PrecipitateGlyphOverlay.phaseColour(report: report, label: $0) },
+                transform: display)
+        }
+        if let tableSelection {
+            let edges = appState.cachedPrecipitateHighlightOutline(for: tableSelection)
+            if !edges.isEmpty {
+                objectHighlight(edges, imgW: dims.width, imgH: dims.height, display: display)
+                    .allowsHitTesting(false)
+            }
+        }
+    }
+
     /// The outline of the table-selected objects: a dark halo under a white
-    /// line reads on the light and the dark colours of the objects picture, and
-    /// widths are divided by the zoom so it stays thin when zoomed in.
-    private func objectHighlight(_ edges: [PrecipitateHighlight.Edge], box: CGSize,
-                                 imgW: Int, imgH: Int, zoom: CGFloat) -> some View {
-        Canvas { context, size in
-            let sx = size.width / CGFloat(imgW), sy = size.height / CGFloat(imgH)
+    /// line reads on the light and the dark colours of the objects picture.
+    private func objectHighlight(_ edges: [PrecipitateHighlight.Edge], imgW: Int, imgH: Int,
+                                 display: MetalDisplayTransform) -> some View {
+        Canvas { context, _ in
+            let sx = display.imageBox.width / CGFloat(imgW), sy = display.imageBox.height / CGFloat(imgH)
             var path = Path()
             for e in edges {
                 path.move(to: CGPoint(x: CGFloat(e.x0) * sx, y: CGFloat(e.y0) * sy))
                 path.addLine(to: CGPoint(x: CGFloat(e.x1) * sx, y: CGFloat(e.y1) * sy))
             }
-            context.stroke(path, with: .color(.black.opacity(0.85)), lineWidth: 3 / zoom)
-            context.stroke(path, with: .color(.white), lineWidth: 1 / zoom)
+            path = path.applying(display.imageToPane)
+            context.stroke(path, with: .color(.black.opacity(0.85)), lineWidth: 3)
+            context.stroke(path, with: .color(.white), lineWidth: 1)
         }
-        .frame(width: box.width, height: box.height)
     }
 
     /// Rectangle / circle ROI centred on the selected scan position, with a

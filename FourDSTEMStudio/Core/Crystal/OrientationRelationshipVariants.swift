@@ -39,15 +39,39 @@ package nonisolated enum OrientationRelationshipVariants {
         return out
     }
 
-    /// "(002) ∥ (200)", "[2 1 0] ∥ [1 1 0]": a pair as the phase rows write it.
-    package static func text(_ pair: OrientationRelationship) -> String {
-        func v(_ x: LatticeVector) -> String {
-            switch x {
-            case .direction(let d): return "[\(d.x) \(d.y) \(d.z)]"
-            case .plane(let h): return "(\(h.x) \(h.y) \(h.z))"
-            }
+    /// Why typed pairs do not constrain a run at the typed zone axes (#357), or nil when all of them do. A pair is compared by the
+    /// azimuths of its two vectors in the pattern, so each must be perpendicular to its own phase's zone axis; the kit
+    /// (`PhaseVectorMatcher.orientationConsistent`) skips a pair where one is not, and with none left the phase takes any rotation.
+    /// The variants need no check of their own: `expanded` keeps the matrix zone axis on itself.
+    package static func unusedPairsWarning(_ relationships: [OrientationRelationship], candidate: CrystalStructure, candidateZone: SIMD3<Int>,
+                                           matrix: CrystalStructure, matrixZone: SIMD3<Int>) -> String? {
+        guard let candidateAxis = PhaseReferenceLibrary.cartesianZoneAxis(candidateZone, crystal: candidate),
+              let matrixAxis = PhaseReferenceLibrary.cartesianZoneAxis(matrixZone, crystal: matrix) else { return nil }
+        var reasons: [String] = []
+        for pair in relationships {
+            let own = PhaseVectorMatcher.projectedAzimuth(of: pair.candidate.cartesian(in: candidate), zoneAxis: candidateAxis,
+                                                          inPlaneRotationRad: 0) != nil
+            let matrixs = PhaseVectorMatcher.projectedAzimuth(of: pair.matrix.cartesian(in: matrix), zoneAxis: matrixAxis,
+                                                              inPlaneRotationRad: 0) != nil
+            if own, matrixs { continue }
+            var out: [String] = []
+            if !own { out.append("\(text(pair.candidate)) at this phase's zone axis \(text(.direction(candidateZone)))") }
+            if !matrixs { out.append("\(text(pair.matrix)) at the matrix's zone axis \(text(.direction(matrixZone)))") }
+            reasons.append("\(text(pair)) is not used: \(out.joined(separator: " and ")) does not lie in the pattern.")
         }
-        return "\(v(pair.candidate)) ∥ \(v(pair.matrix))"
+        guard !reasons.isEmpty else { return nil }
+        if reasons.count == relationships.count { reasons.append("The phase is matched at any rotation.") }
+        return reasons.joined(separator: " ")
+    }
+
+    /// "(002) ∥ (200)", "[2 1 0] ∥ [1 1 0]": a pair as the phase rows write it.
+    package static func text(_ pair: OrientationRelationship) -> String { "\(text(pair.candidate)) ∥ \(text(pair.matrix))" }
+
+    private static func text(_ vector: LatticeVector) -> String {
+        switch vector {
+        case .direction(let d): "[\(d.x) \(d.y) \(d.z)]"
+        case .plane(let h): "(\(h.x) \(h.y) \(h.z))"
+        }
     }
 
     private static func apply(_ r: IntegerMatrix, _ v: SIMD3<Int>) -> SIMD3<Int> {

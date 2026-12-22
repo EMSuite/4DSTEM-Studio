@@ -404,6 +404,14 @@ package final class PhaseMappingProduct {
         phases.first(where: \.isMatrix)?.matrixIdentity ?? ""
     }
 
+    /// What a typed run ignores of this phase's relationship to the matrix, or nil (#357).
+    package func relationshipWarning(for slot: PhaseMappingSlot) -> String? {
+        guard orientationSource == .typedZones, !slot.isMatrix, let matrix = phases.first(where: \.isMatrix) else { return nil }
+        return OrientationRelationshipVariants.unusedPairsWarning(
+            slot.orientationRelationships, candidate: slot.model.structure, candidateZone: slot.zoneAxis,
+            matrix: matrix.model.structure, matrixZone: matrix.zoneAxis)
+    }
+
     /// Why the shown zone-axis list must not be offered against the live
     /// calibration, or nil. The list is dropped, not recomputed: only a rerun
     /// answers for the new scale.

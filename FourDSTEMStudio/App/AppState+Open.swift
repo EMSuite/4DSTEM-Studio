@@ -199,6 +199,8 @@ extension AppState {
             openURL = nil
             await activate(descriptor: descriptor, reader: source,
                            specification: specification)
+            // Cancelled during the opening pass (inside `activate` here): back to the welcome screen, as every other open.
+            if await unwindLoadIfNeeded(owner: load) { return }
             // `activate` fails by presenting and returning, not by throwing —
             // without this guard a specification that does not fit the demo
             // cube still printed "Demo ready…" over the error status, with

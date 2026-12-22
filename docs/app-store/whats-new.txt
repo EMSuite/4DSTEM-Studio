@@ -1,9 +1,14 @@
 Version 5.6.0
 
-• EDS: quantification now fits the background as exSpy does, with a sixth-order polynomial. Default results change. The earlier background is still there as Al K edge, and saved quantifications keep the method they were made with.
-• Map Phases says why a position is not indexed, can map part of a scan, and can correct the disk positions for the detector's distortion.
-• Match at This Position ranks every precipitate variant at the selected scan position, with its lead over the next one.
-• New Q calibration from the spots of one crystal on a zone axis you state. It writes nothing when two scales fit equally well.
-• Precipitate outlines and labels stay sharp at any zoom, and exported phase maps carry their legend.
-• Settings go back to their defaults when you open another dataset.
-• Agents: give each one its own access that expires or can be revoked, and let it run a whole recipe as one job you approve once.
+Some results change:
+• EDS: quantification now fits the background with exSpy's sixth-order polynomial. Saved results stay as they are; quantifying again uses the new background unless you choose Al K edge.
+• A result is called Quantitative only when its calibration supports it. Orientation angle maps now read Exploratory.
+• Fit Distortion from Spots and Find Matrix Zone Axis use improved methods and can give slightly different results.
+
+New:
+• Map Phases says why a position is not indexed, and can correct the disk positions for the detector's distortion (off by default).
+• After Map Phases, Match at This Position ranks the precipitate variants at one scan position and shows the best five.
+• Q calibration from the spots of one crystal on a zone axis you state. When two scales fit equally well it says so, and writes one only if the scale already set decides.
+• Precipitate outlines and labels stay sharp at any zoom. An exported phase map image carries its legend.
+• Settings go back to their defaults when you open another dataset, and Cancel stops a long load at once.
+• Agents: give each one its own access that expires or can be revoked, let it map part of a scan to try a setting, and let it run a whole recipe as one job.

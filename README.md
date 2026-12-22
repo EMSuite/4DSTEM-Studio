@@ -38,8 +38,8 @@ you see what a choice does while you make it.
 - **Bragg Disks**: find the disks by cross-correlation with subpixel refinement, with diagnostics to judge the result.
   A learned disk detector runs on the Neural Engine.
 - **Crystal Maps**: strain from a local lattice fit, orientation by template matching (ACOM) against your own CIF or a
-  Materials Project structure, phase maps of the scan or a part of it, and precipitate objects with their sizes, variants
-  and number density. One position can be matched against every precipitate variant.
+  Materials Project structure, phase maps, and precipitate objects with their sizes, variants and number density.
+  After a phase map, one position can be matched against the variants of its phases.
 - **Reconstruction**: DPC, iDPC, parallax and single-slice ptychography.
 - **Spectroscopy**: EDS spectrum images, on their own or with the 4D scan. Auto ID suggests the elements, element maps
   and regions show where they are, and quantification gives wt% and at% with an uncertainty on every number.

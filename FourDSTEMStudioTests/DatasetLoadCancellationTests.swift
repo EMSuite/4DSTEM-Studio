@@ -70,6 +70,17 @@ final class DatasetLoadCancellationTests: XCTestCase {
         XCTAssertEqual(passes, 1)
     }
 
+    /// The demo's opening pass runs inside `activate`; a cancel during it left the demo loaded without an image and "Demo ready".
+    func testCancellingTheDemoDuringItsOpeningPassUnwindsIt() async {
+        let state = AppState()
+        defer { AppState.virtualDetectorBeforeLanding = nil }
+        AppState.virtualDetectorBeforeLanding = { [weak state] _, _ in state?.cancelDatasetLoad() }
+        await state.openDemoFixture()
+        XCTAssertFalse(state.hasDataset)
+        XCTAssertFalse(state.datasetSession.isLoading)
+        XCTAssertEqual(state.statusText, "Load cancelled")
+    }
+
     func testTheDemoFixtureIsNeverRemembered() async {
         // Named for what it actually checks. The demo source is synthetic and
         // touches no disk, so it has no file to remember; this pins that the

@@ -93,6 +93,20 @@ final class PhaseSetupRecordTests: XCTestCase {
         }
     }
 
+    /// The fitted distortion travels with the setup, and a session saved before it existed reads as off.
+    /// Mutation: the field not written, or not optional - red.
+    func testTheFittedDistortionIsSavedAndAnOlderSessionHasNone() throws {
+        let saved = try setup()
+        let on = PhaseSetupRecord(phases: saved.phases, reference: saved.reference, matching: saved.matching,
+                                  cifSources: [:], orientationSource: .structures, fitsMatrixDistortion: true)
+        let json = try XCTUnwrap(on.jsonString)
+        XCTAssertEqual(PhaseSetupRecord.decoded(from: json)?.fitsMatrixDistortion, true)
+        let older = json.replacingOccurrences(of: "\"fitsMatrixDistortion\":true,", with: "")
+        XCTAssertNotEqual(older, json)
+        let read = try XCTUnwrap(PhaseSetupRecord.decoded(from: older))
+        XCTAssertNil(read.fitsMatrixDistortion)
+    }
+
     func testAStructureThatCannotBeRebuiltRefusesTheWholeList() throws {
         let saved = try setup()
         let slim = saved.record.withoutCIFTexts

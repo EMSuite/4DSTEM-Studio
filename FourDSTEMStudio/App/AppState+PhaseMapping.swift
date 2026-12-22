@@ -459,7 +459,8 @@ extension AppState {
         // The setup itself, so a reopened session has its phases and settings back (#128).
         parameters[PhaseSetupRecord.lineageKey] = PhaseSetupRecord(
             phases: phaseMapping.phases, reference: phaseMapping.reference, matching: phaseMapping.matching,
-            cifSources: acomSession.importedCIFSources, orientationSource: phaseMapping.orientationSource).jsonString
+            cifSources: acomSession.importedCIFSources, orientationSource: phaseMapping.orientationSource,
+            fitsMatrixDistortion: phaseMapping.fitsMatrixDistortion).jsonString
         let imported = phaseMapping.phases
             .filter { $0.model.source == .imported }
             .map { SessionLineage.External(name: $0.model.id,
@@ -509,6 +510,7 @@ extension AppState {
             phaseMapping.reference = setup.reference
             phaseMapping.matching = setup.matching
             phaseMapping.orientationSource = record.restoredOrientationSource
+            phaseMapping.fitsMatrixDistortion = record.fitsMatrixDistortion ?? false
             activityLog.record("Phases restored from the session: "
                 + ListFormatter.localizedString(byJoining: setup.phases.map(\.model.displayName))
                 + ". Run Map Phases to work with the map.")
@@ -747,6 +749,8 @@ extension AppState {
             for key in ["library_entries", "in_plane_step_deg", "max_vectors_per_entry", "not_indexed_above_inv_angstrom",
                         "worst_chance_match_percent_at_k_max"] { out[key] = nil }
             out["residual_cutoff_inv_angstrom"] = String(format: "%.4g", run.matching.residualCutoffInvAngstrom)
+            // Only when it was on, so an older run's record does not change.
+            if run.fitsMatrixDistortion { out["matrix_distortion"] = run.matrixDistortion ?? "not fitted" }
             if !run.learnedRelationships.isEmpty {
                 out["learned_relationships"] = run.learnedRelationships.joined(separator: " | ")
             }

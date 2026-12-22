@@ -228,6 +228,7 @@ extension Mac4DSTEMAgentDoor {
                 + "height], every position outside it are transparent and in no count. export_result data writes every position's numbers.",
             "learned_relationships": run.learnedRelationships,
             "excitation_slabs": run.excitationSlabs,
+            "fitted_matrix_distortion": AgentJSON.orNull(run.matrixDistortion),
             "reach_inv_angstrom": AgentJSON.number(run.libraryKMaxInvAngstrom),
             "worst_chance_match_percent": AgentJSON.number(run.worstChanceMatchPercent),
             "settings_changed_since": product.isStale,

@@ -64,7 +64,8 @@ extension AppState {
             matrixToleranceInvAngstrom: matchSettings.matrixToleranceInvAngstrom,
             pairRadiusInvAngstrom: matchSettings.pairRadiusInvAngstrom,
             residualCutoffInvAngstrom: matchSettings.residualCutoffInvAngstrom,
-            directBeamRadiusInvAngstrom: matchSettings.directBeamRadiusInvAngstrom)
+            directBeamRadiusInvAngstrom: matchSettings.directBeamRadiusInvAngstrom,
+            usesFittedMatrixDistortion: phaseMapping.fitsMatrixDistortion)
         let matrix = StructurePhase(name: slots[matrixSlot].model.displayName, crystal: slots[matrixSlot].model.structure)
         // A phase's own excitation slab, or the one default (`structuresExcitationSlabDefault`).
         let slabs = candidateSlots.map { slots[$0].excitationSlabInvAngstrom ?? PhaseMappingProduct.structuresExcitationSlabDefault }
@@ -135,6 +136,7 @@ extension AppState {
         }
         let learned = Self.learnedRelationshipLines(names: candidates.map(\.name),
                                                     relationships: found.classification.relationships)
+        let distortion = found.matrixDistortion.map(PhaseMappingProduct.matrixDistortionText)
 
         phaseMapping.publish(map, ranWith: PhaseMappingProduct.RunRecord(
             phaseSignature: phaseSignature,
@@ -152,11 +154,16 @@ extension AppState {
             orientationSource: .structures,
             learnedRelationships: learned,
             excitationSlabs: zip(candidates, slabs).map { "\($0.name): " + String(format: "%.3g", $1) },
-            region: region
+            region: region,
+            fitsMatrixDistortion: settings.usesFittedMatrixDistortion,
+            matrixDistortion: distortion
         ), structureRun: found)
 
         // What the run found beyond its map goes to the Output pane (control placement, rule 9).
         for line in learned { activityLog.record("Map Phases: " + line) }
+        if settings.usesFittedMatrixDistortion {
+            activityLog.record("Map Phases: detector distortion from the matrix disks: " + (distortion ?? "could not be fitted, nothing corrected") + ".")
+        }
         if let region {
             activityLog.record("Map Phases: only \(region.text). No precipitate objects are made from part of a scan.")
         } else {

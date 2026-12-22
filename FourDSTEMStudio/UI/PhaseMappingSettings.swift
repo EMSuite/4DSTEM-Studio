@@ -255,6 +255,17 @@ struct PhaseMappingSections: View {
             parameterField("Matrix removal", value: $product.matching.matrixToleranceInvAngstrom,
                            units: "Å⁻¹", format: "%.3f")
             }
+            if !typed, !grains {
+                InspectorRow("Fit distortion") {
+                    Toggle("Fit distortion", isOn: $product.fitsMatrixDistortion)
+                        .toggleStyle(.switch)
+                        .labelsHidden()
+                        .accessibilityIdentifier("phaseMapping.fitMatrixDistortion")
+                }
+                .help("Fits the detector's stretch and scale error on the matrix disks and corrects the disk positions with it "
+                      + "before the matrix disks are removed, so outer matrix disks are not left behind. "
+                      + "The Output says what was fitted.")
+            }
 
             // `.knownVariants` (Thronsen et al.'s own rule) has no floors and
             // no "not indexed above" cliff — every survivor is scored and the

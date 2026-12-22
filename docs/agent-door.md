@@ -125,7 +125,7 @@ Behind "Let agents run analyses", like every tool that acts:
 | Tool | What it does |
 |---|---|
 | `select_task` | moves the window to a task (`Disks`, `Phase mapping`, ...) or a workspace (`prepare`, `braggDisks`, `map`, ...), as the sidebar does; nothing runs; `can_run` says whether the task has a Run |
-| `set_phase_mapping` | Phase mapping's reference-library and matching fields, only the ones given; a new classifier resets the intensity floor, as the picker does; `orientation_source` is `structures` (the default) or `typedZones`, as Advanced > Typed zone axes does (#192); `not_used_now` names a given setting the current source or classifier does not use, and what would make it count (#334) |
+| `set_phase_mapping` | Phase mapping's reference-library and matching fields, only the ones given; a new classifier resets the intensity floor, as the picker does; `orientation_source` is `structures` (the default) or `typedZones`, as Advanced > Typed zone axes does (#192); `not_used_now` names a given setting the current source or classifier does not use, and what would make it count (#334); `fit_matrix_distortion` corrects the disk positions for the detector's stretch and scale, fitted on the matrix disks, before the matrix removal of a structures run (off by default; `last_run.fitted_matrix_distortion` says what was fitted) |
 | `scale_phase_matching_to_detector` | Scale to This Detector: the tolerances to one detector pixel; needs a physical Q pixel size |
 
 `get_window`'s `view.task_settings` now carries Phase mapping's phases, settings, their size in detector pixels and why it

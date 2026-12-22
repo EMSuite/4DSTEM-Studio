@@ -103,6 +103,15 @@ final class AgentDoorEDSTests: XCTestCase {
         XCTAssertEqual(csv, state.edx.resultsCSV, "the table is the room's own CSV")
         XCTAssertTrue(csv.contains("Al"), csv)
 
+        // The fit's background is the agent's to set and to read back (SpectroKit#156): a recipe tuned on the old one names it.
+        XCTAssertEqual((table["method"] as? [String: Any])?["continuum"] as? String, "polynomial", "exSpy's is the default")
+        let edge = try await call("set_eds", ["continuum": "al_k_edge"])
+        XCTAssertFalse(edge.refused, edge.text)
+        try await waitUntilIdle(state)
+        let refitted = try object(try await call("get_eds").text)
+        XCTAssertEqual((refitted["method"] as? [String: Any])?["continuum"] as? String, "al_k_edge")
+        XCTAssertNotEqual(refitted["results_csv"] as? String, csv, "the fit follows the background")
+
         let run = try await call("run_task")
         XCTAssertFalse(run.refused, "run_task presses Quantify on a spectrum image alone: \(run.text)")
         XCTAssertEqual(try object(run.text)["started"] as? String, "Quantify")

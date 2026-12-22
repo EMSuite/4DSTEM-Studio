@@ -36,7 +36,7 @@ extension SpectroscopySession {
         let m = method
         p["method_json"] = p["method"]
         p["method"] = SpectroscopyExport.shortHash(m)
-        p["background"] = m.background == .empiricalWithAlEdge ? "Empirical" : "Polynomial"
+        p["background"] = m.background == .empiricalWithAlEdge ? "Al K edge" : "Polynomial"   // the picker's words
         p["k_factors"] = m.kFactorSource == .typed ? "Typed" : "Computed"
         p["absorption"] = m.absorptionCorrection ? "on" : "off"
         p["estimator"] = m.estimator == .leastSquares ? "Least squares" : "Poisson ML"

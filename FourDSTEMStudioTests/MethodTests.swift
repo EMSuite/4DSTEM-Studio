@@ -33,12 +33,13 @@ final class QuantificationMethodTests: XCTestCase {
         return m
     }
 
-    /// ADR 054's defaults, unchanged by the move into Core.
+    /// ADR 054's defaults, but for the background: exSpy's polynomial since SpectroKit 0.18.1, for a specimen of any material.
     /// Mutation: `estimator` default `.poissonMaximumLikelihood`, or `absorptionCorrection` default false — red.
     func testDefaultsAreADR054s() {
         let m = QuantificationMethod()
         XCTAssertEqual(m.estimator, .leastSquares)
-        XCTAssertEqual(m.background, .empiricalWithAlEdge)
+        XCTAssertEqual(m.background, .wholeRangePolynomial6)
+        XCTAssertEqual(SpectroscopySession().quantificationParameters()["background"], "Polynomial")
         XCTAssertEqual(m.kFactorSource, .computed)
         XCTAssertTrue(m.absorptionCorrection)
         XCTAssertNil(m.thickness)

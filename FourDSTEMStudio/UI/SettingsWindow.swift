@@ -260,7 +260,7 @@ private struct ModelCacheSection: View {
 
 // MARK: - Agents
 
-/// The agent door's switch, status, connection command and new-token button: MacEMUI's shared section on mac4DSTEM's door
+/// The agent door's switch, status, connection command, new-token button and the list of who has access: MacEMUI's shared section on mac4DSTEM's door
 /// (`App/AgentDoor/Mac4DSTEMAgentDoor.swift`), with this app's words for what an agent can read.
 private struct AgentSettingsSection: View {
     @Environment(AppPreferences.self) private var preferences
@@ -272,7 +272,8 @@ private struct AgentSettingsSection: View {
                                      + "the precipitate objects and the recipe",
                                  runs: $preferences.agentRunsEnabled,
                                  canRun: "move to a scan position, tune the disk detection, press Run and Stop, and open the files of "
-                                     + "the Agent folder")
+                                     + "the Agent folder",
+                                 accessList: true)   // named accesses that expire, look only or look and run (#518)
         // The one folder an agent may work in (`App/AgentDoor/AgentFolder.swift`, issue #191).
         Section("Agent folder") {
             LabeledContent("Folder") {

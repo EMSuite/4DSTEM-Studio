@@ -46,6 +46,30 @@ final class DatasetLoadCancellationTests: XCTestCase {
         XCTAssertTrue(state.hasDataset)
     }
 
+    /// The opening pass over the whole cube runs under its own token. Cancelling the load used to leave that pass reading the
+    /// file to its end: 3.5 minutes on a 512 x 512 scan (22 Dec 2026).
+    func testCancellingALoadStopsTheWholeCubePassItIsRunning() async {
+        let state = await loadedState()
+        _ = state.beginDatasetLoading("Opening")
+        let pass = state.beginCancellableOperation("Virtual detector", status: "Opening pass")
+        state.cancelDatasetLoad()
+        XCTAssertTrue(pass.isCancelled)
+        XCTAssertEqual(state.statusText, "Cancelling…")
+    }
+
+    func testALoadCancelledBeforeTheOpeningPassDoesNotStartIt() async {
+        let state = await loadedState()
+        defer { AppState.virtualDetectorBeforeLanding = nil }
+        var passes = 0
+        AppState.virtualDetectorBeforeLanding = { _, _ in passes += 1 }
+        await state.runOpeningAnalysis()
+        XCTAssertEqual(passes, 1, "precondition: the hook sees the opening pass")
+        _ = state.beginDatasetLoading("Opening")
+        state.cancelDatasetLoad()
+        await state.runOpeningAnalysis()
+        XCTAssertEqual(passes, 1)
+    }
+
     func testTheDemoFixtureIsNeverRemembered() async {
         // Named for what it actually checks. The demo source is synthetic and
         // touches no disk, so it has no file to remember; this pins that the

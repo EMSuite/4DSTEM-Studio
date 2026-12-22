@@ -1270,9 +1270,12 @@ final class AppState {
         get { operationCenter.progress }
         set { operationCenter.progress = newValue }
     }
-    /// Cooperative: it asks, and the load unwinds at its next checkpoint.
+    /// Cooperative: it asks, and the load unwinds at its next checkpoint. While a dataset opens, the operation in progress is the
+    /// load's own whole-cube pass (`runOpeningAnalysis`), which has a token of its own: without cancelling it too, the app read the
+    /// file to the end after Cancel, minutes on a large scan (#517).
     func cancelDatasetLoad() {
         guard datasetSession.requestCancellation() else { return }
+        _ = operationCenter.cancel()
         noteAgentRunStopped()
         statusText = "Cancelling…"
     }

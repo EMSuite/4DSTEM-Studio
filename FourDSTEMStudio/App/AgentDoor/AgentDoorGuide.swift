@@ -69,6 +69,9 @@ extension Mac4DSTEMAgentDoor {
             - Say what you saw, and mark a reading as yours (for example "fits a T1-type superlattice") unless the data \
             proves it.
             - When a tool refuses, its message says why and what would make it possible; do that or ask the person.
+            - For a whole recipe, show the person the list of steps, hand it over with `run_steps` and follow it with `get_job`: \
+            each step waits for the one before, and the job stops at the first that fails. A finished job says that the steps ran, \
+            not that the results are good: look at the signals and the pictures after it.
             - A tool that starts work answers at once. When `get_window` says busy false, read operation.error: a run that \
             failed says why there, not in the tool's answer.
             """

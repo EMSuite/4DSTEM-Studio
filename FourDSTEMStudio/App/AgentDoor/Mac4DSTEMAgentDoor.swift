@@ -32,6 +32,7 @@ enum Mac4DSTEMAgentDoor {
     static let shared: AgentDoor = {
         let door = AgentDoor(appName: AppName.display, appVersion: FeedbackLinks.appVersion, preferredPort: port)
         door.register(Mac4DSTEMAgentDoor.allTools)
+        door.jobHost = Mac4DSTEMAgentDoor.jobHost
         return door
     }()
 

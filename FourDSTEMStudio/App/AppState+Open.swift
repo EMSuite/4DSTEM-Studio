@@ -317,9 +317,13 @@ extension AppState {
         // The user's own Cancel at a folder prompt is not a failure: a status line, no alert.
         if let declined = error as? CompanionFolderAccess.Declined {
             statusText = declined.message
+            presentedErrorCount += 1   // no alert, but an agent's open did not happen
+            lastPresentedError = declined.message
             return
         }
         errorMessage = Self.errorDetail(error)
+        presentedErrorCount += 1
+        lastPresentedError = errorMessage
         statusText = "Error: \(Self.errorDetail(error))"
     }
 

@@ -52,6 +52,7 @@ extension AppState {
     func routesOpenToNewWindow(_ url: URL, configure: Bool) -> Bool {
         guard isSpectrumOnly, let route = openInNewWindow else { return false }
         route(url, configure)
+        if agentLastRun?.finished == false { agentLastRun?.openedNewWindow = true }   // a job must not go on in this window (#518)
         return true
     }
 
@@ -170,7 +171,11 @@ extension AppState {
         // One window rule (owner's reverse case, R2 round 2): a window that holds a 4D cube does not take a spectrum image
         // from a file open either; it goes to a NEW window, as a 4D file does from a spectrum-only one. (The joint GMS
         // attach does not come through here.)
-        if hasDataset, let route = openInNewWindow { route(url, false); return true }
+        if hasDataset, let route = openInNewWindow {
+            route(url, false)
+            if agentLastRun?.finished == false { agentLastRun?.openedNewWindow = true }
+            return true
+        }
         let load = beginDatasetLoading("Opening \(url.lastPathComponent)…")
         errorMessage = nil
         defer { finishDatasetLoading(owner: load) }

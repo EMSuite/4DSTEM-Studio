@@ -213,12 +213,12 @@ extension Mac4DSTEMAgentDoor {
                     return .refusal(status: 409, message: "There is no parallax aberration fit yet (fit_aberrations).")
                 }
                 state.usePtychographyProbeFromParallaxFit()
-            case .preparePreview: runID = state.agentRun(step.rawValue) { _ = await state.prepareParallaxPreview() }
-            case .alignNextLevel: runID = state.agentRun(step.rawValue) { _ = await state.alignParallaxNextLevel() }
-            case .correctPhase: runID = state.agentRun(step.rawValue) { _ = await state.correctParallaxPhase() }
-            case .upsampleBF: runID = state.agentRun(step.rawValue) { _ = await state.upsampleParallaxBF() }
-            case .depthStack: runID = state.agentRun(step.rawValue) { _ = await state.computeParallaxDepthSections() }
-            case .reconstructObject: runID = state.agentRun(step.rawValue) { _ = await state.runSingleslicePtychography() }
+            case .preparePreview: runID = state.agentRunWithOutcome(step.rawValue) { await state.prepareParallaxPreview() }
+            case .alignNextLevel: runID = state.agentRunWithOutcome(step.rawValue) { await state.alignParallaxNextLevel() }
+            case .correctPhase: runID = state.agentRunWithOutcome(step.rawValue) { await state.correctParallaxPhase() }
+            case .upsampleBF: runID = state.agentRunWithOutcome(step.rawValue) { await state.upsampleParallaxBF() }
+            case .depthStack: runID = state.agentRunWithOutcome(step.rawValue) { await state.computeParallaxDepthSections() }
+            case .reconstructObject: runID = state.agentRunWithOutcome(step.rawValue) { await state.runSingleslicePtychography() }
             }
             var answer: [String: Any] = ["pressed": step.rawValue, "settings": reconstructionSettings(of: state)]
             if let runID { answer["run_id"] = runID }

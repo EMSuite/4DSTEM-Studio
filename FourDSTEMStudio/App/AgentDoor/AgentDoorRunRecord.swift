@@ -21,6 +21,10 @@ struct AgentRunRecord {
     var finished = false
     var finishedAt: Date?
     var error: String?
+    /// The person or an agent stopped it: Stop, or Cancel while a file loads.
+    var stopped = false
+    /// The file it opened went to a new window (a 4D file and a spectrum image do not share one).
+    var openedNewWindow = false
     /// The status line when the run ended: what the person reads (a cancel or a refusal says so there).
     var statusLine: String?
     /// "name old → new" for each disk detection setting the run moved (issue #232's line, as data).
@@ -30,7 +34,7 @@ struct AgentRunRecord {
         [
             "run_id": id,
             "name": name,
-            "state": !finished ? "running" : (error == nil ? "finished" : "failed"),
+            "state": !finished ? "running" : error != nil ? "failed" : stopped ? "cancelled" : "finished",
             "error": AgentJSON.orNull(error),
             "status_line": AgentJSON.orNull(statusLine),
             "changed_disk_settings": diskChanges,
@@ -43,26 +47,49 @@ extension AppState {
     /// Starts `work` as a door run named `name` and answers its id at once; `operation.last_run` follows it to its end.
     @discardableResult
     func agentRun(_ name: String, _ work: @escaping @MainActor () async -> Void) -> Int {
+        agentRunWithOutcome(name) {
+            await work()
+            return nil
+        }
+    }
+
+    /// `agentRun` for work that says how it ended: a refusal or a failure the app wrote only in the status line is the run's error,
+    /// and a run that published its result was not stopped, however late Stop was pressed.
+    @discardableResult
+    func agentRunWithOutcome(_ name: String, _ work: @escaping @MainActor () async -> AnalysisRunOutcome?) -> Int {
         agentRunSerial += 1
         let id = agentRunSerial
         agentLastRun = AgentRunRecord(id: id, name: name, startedAt: Date())
         let before = diskDetection.diskParams
-        let errorBefore = errorMessage
+        let errorBefore = errorMessage, errorsBefore = presentedErrorCount
         lastComputeFailure = nil
         Task { @MainActor [weak self] in
-            await work()
+            let outcome = await work()
             guard let self else { return }
             self.agentFinishedRunID = max(self.agentFinishedRunID ?? 0, id)
             guard self.agentLastRun?.id == id else { return }   // a later run took last_run; finished_run_id still counts it
             var record = self.agentLastRun!
             record.finished = true
             record.finishedAt = Date()
-            let newError = self.errorMessage != errorBefore ? self.errorMessage : nil
+            // The count too: the same file failing twice gives the same words.
+            let newError = self.presentedErrorCount != errorsBefore ? self.lastPresentedError
+                : self.errorMessage != errorBefore ? self.errorMessage : nil
             record.error = self.lastComputeFailure ?? newError
+            switch outcome {
+            case .failed(let reason)?: record.error = record.error ?? reason
+            case .cancelled?: record.stopped = true
+            case .published?: record.stopped = false
+            case nil: break
+            }
             record.statusLine = self.statusText
             record.diskChanges = Mac4DSTEMAgentDoor.diskChanges(from: before, to: self.diskDetection.diskParams)
             self.agentLastRun = record
         }
         return id
+    }
+
+    /// Notes on the door's run in progress, if there is one, that it was stopped.
+    func noteAgentRunStopped() {
+        if agentLastRun?.finished == false { agentLastRun?.stopped = true }
     }
 }

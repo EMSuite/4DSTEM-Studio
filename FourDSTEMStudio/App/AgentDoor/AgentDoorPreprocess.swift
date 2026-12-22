@@ -190,9 +190,9 @@ extension Mac4DSTEMAgentDoor {
             state.writePreprocessed(pending: pending, to: destination) { outcome in
                 switch outcome {
                 case .wrote(let message):
-                    state.agentLastExport = AgentExportOutcome(file: destination.lastPathComponent, state: .written)
                     state.statusText = "An agent preprocessed: " + message
-                    if openAfter { Task { await state.openFileAsync(url: destination) } }
+                    let opening = openAfter ? state.agentRun("open_file") { await state.openFileAsync(url: destination) } : nil
+                    state.agentLastExport = AgentExportOutcome(file: destination.lastPathComponent, state: .written, openRunID: opening)
                 case .failed(let message):
                     state.agentExportFailed(destination.lastPathComponent, SimpleError(message), alert: false)   // the sheet shows it
                 case .cancelled:

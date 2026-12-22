@@ -181,6 +181,37 @@ extension Mac4DSTEMAgentDoor {
             let id = state.agentRunWithOutcome("map_phases_in_region") { await state.runPhaseMapping(region: region) }
             return .json(["started": "map_phases_in_region", "region": [x, y, width, height], "run_id": id])
         },
+        AgentTool(name: "match_pattern", title: "Match at one position",
+                  summary: "Ranks every variant of every candidate phase at one scan position of the last Map Phases run "
+                      + "(orientation_source structures), best first, with the map's own score: the mean distance in Å⁻¹, lower is "
+                      + "better. margin is the lead over the next row; rotated_away_score is the same spots turned away from their "
+                      + "fit. It ranks and does not decide: a wrong phase can be first, so read a small margin, or a score near "
+                      + "rotated_away_score, as undecided. Variants with the same spots are one row (same_spots). Without x and y it "
+                      + "reads the selected position.",
+                  input: .window,
+                  parameters: [
+                      AgentParameter("x", .integer(0...1_000_000), summary: "Scan column from 0."),
+                      AgentParameter("y", .integer(0...1_000_000), summary: "Scan row from 0."),
+                  ]) { call in
+            guard let state = call.window?.state as? AppState else { return notAWindow }
+            let x = call.arguments["x"].flatMap(Int.init) ?? state.selectedScan.x
+            let y = call.arguments["y"].flatMap(Int.init) ?? state.selectedScan.y
+            let (request, refusal) = state.phaseVariantRequest(x: x, y: y)
+            guard let request else { return .refusal(status: 409, message: refusal) }
+            switch request.answer() {
+            case .unavailable(let reason):
+                return .refusal(status: 409, message: reason)
+            case .ranking(let ranking):
+                let rows: [[String: Any]] = ranking.rows.prefix(20).map { row in
+                    ["phase": row.phase, "relationship": row.relationship, "variant": row.variant, "same_spots": row.sameSpots,
+                     "score_inv_angstrom": AgentJSON.number(row.score), "margin_inv_angstrom": AgentJSON.number(row.margin),
+                     "rotated_away_score_inv_angstrom": AgentJSON.number(row.rotatedAwayScore),
+                     "disks_beside_the_matrix_matched": row.matchedOwn] as [String: Any]
+                }
+                return .json(["position": [x, y], "disks": ranking.vectorCount, "disks_not_the_matrix": ranking.ownVectorCount,
+                              "candidates": rows, "candidates_total": ranking.rows.count])
+            }
+        },
     ]
 
     /// The matrix picker's rule: exactly one phase is the matrix.
@@ -228,6 +259,7 @@ extension Mac4DSTEMAgentDoor {
                 + "height], every position outside it are transparent and in no count. export_result data writes every position's numbers.",
             "learned_relationships": run.learnedRelationships,
             "excitation_slabs": run.excitationSlabs,
+            "fitted_matrix_distortion": AgentJSON.orNull(run.matrixDistortion),
             "reach_inv_angstrom": AgentJSON.number(run.libraryKMaxInvAngstrom),
             "worst_chance_match_percent": AgentJSON.number(run.worstChanceMatchPercent),
             "settings_changed_since": product.isStale,

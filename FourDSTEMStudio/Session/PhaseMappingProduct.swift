@@ -401,6 +401,9 @@ package final class PhaseMappingProduct {
     /// py4DSTEM's own value for orientation matching: `sigma_excitation_error` 0.02 Å⁻¹ counted out to
     /// `tol_excitation_error_mult` 3 (py4DSTEM 0.14.19, `crystal_ACOM.py`, `orientation_plan` and `match_orientations`).
     package nonisolated static let structuresExcitationSlabDefault = 0.06
+    /// A structures run: fit the detector's stretch and scale on the matrix disks and take them out of the disk positions before
+    /// the matrix disks are removed (DiffractoKit#282). Off, as in the kit, until it is measured on real scans.
+    package var fitsMatrixDistortion = false
 
     // MARK: Result
 
@@ -473,8 +476,11 @@ package final class PhaseMappingProduct {
                      qScaleIsPhysical: Bool, peakCount: Int,
                      calibration: CalibrationStamp, libraryKMaxInvAngstrom: Double? = nil,
                      orientationSource: PhaseOrientationSource = .typedZones, learnedRelationships: [String] = [],
-                     excitationSlabs: [String] = [], region: PhaseMapRegion? = nil) {
+                     excitationSlabs: [String] = [], region: PhaseMapRegion? = nil,
+                     fitsMatrixDistortion: Bool = false, matrixDistortion: String? = nil) {
             self.region = region
+            self.fitsMatrixDistortion = fitsMatrixDistortion
+            self.matrixDistortion = matrixDistortion
             self.orientationSource = orientationSource
             self.learnedRelationships = learnedRelationships
             self.excitationSlabs = excitationSlabs
@@ -501,6 +507,10 @@ package final class PhaseMappingProduct {
         package var excitationSlabs: [String]
         /// The rectangle of the scan the run covered; nil for the whole scan. Outside it the map says nothing.
         package var region: PhaseMapRegion?
+        /// A structures run: whether it took the fitted detector distortion out of the disk positions, and what it fitted
+        /// (`matrixDistortionText`; nil when nothing could be fitted or it was off).
+        package var fitsMatrixDistortion: Bool
+        package var matrixDistortion: String?
         /// The reference settings as the panel held them; `isStale` compares these with the live ones.
         package var reference: PhaseReferenceSettings
         /// The k range (Å⁻¹) the library was built to: the detector's reach from the reference origin, at most
@@ -664,6 +674,7 @@ package final class PhaseMappingProduct {
         return lastRun.phaseSignature != phaseSignature
             || lastRun.reference != reference
             || lastRun.matching != matching
+            || (orientationSource == .structures && lastRun.fitsMatrixDistortion != fitsMatrixDistortion)
     }
 
     /// Why the run button is not available, in one sentence, or nil.
@@ -873,6 +884,13 @@ package final class PhaseMappingProduct {
         "Phase map (\(candidatePhases) candidate\(candidatePhases == 1 ? "" : "s")\(partOfScan ? ", part of the scan" : ""))"
     }
 
+    /// The fitted distortion in words: the scale error (above 1 when the Å⁻¹ per pixel in use is too small), the stretch of the long
+    /// axis over the short one and its direction, and the fit's residual.
+    package nonisolated static func matrixDistortionText(_ d: MatrixSpotDistortion) -> String {
+        String(format: "scale ×%.4f, stretch ×%.4f along %.0f°, residual %.4f Å⁻¹ from %d disks",
+               d.meanScale, d.stretchRatio, d.stretchAxisRad * 180 / .pi, d.residualInvAngstrom, d.pairCount)
+    }
+
     package nonisolated static let distanceDisplayName = "Phase match distance"
     package nonisolated static let reliabilityDisplayName = "Phase reliability"
 
@@ -919,6 +937,7 @@ package final class PhaseMappingProduct {
         matching = fresh.matching
         orientationSource = fresh.orientationSource
         grainsReliableAbove = fresh.grainsReliableAbove
+        fitsMatrixDistortion = fresh.fitsMatrixDistortion
         orientationPhase = fresh.orientationPhase
     }
 }

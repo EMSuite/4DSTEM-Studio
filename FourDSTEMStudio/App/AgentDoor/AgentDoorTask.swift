@@ -66,6 +66,9 @@ extension Mac4DSTEMAgentDoor {
                   parameters: PhaseSetting.all.map(\.parameter) + [
                       AgentParameter("orientation_source", .choice(PhaseOrientationSource.offered.map(\.rawValue)),
                                      summary: "structures or typedZones, as Advanced > Typed zone axes does."),
+                      AgentParameter("fit_matrix_distortion", .boolean,
+                                     summary: "structures only: fit the detector's stretch and scale on the matrix disks and correct "
+                                         + "the disk positions with it before the matrix disks are removed. Off by default."),
                   ],
                   acts: true) { call in
             guard let state = call.window?.state as? AppState else { return notAWindow }
@@ -79,6 +82,7 @@ extension Mac4DSTEMAgentDoor {
             if let source = call.arguments["orientation_source"].flatMap(PhaseOrientationSource.init(rawValue:)) {
                 product.orientationSource = source
             }
+            if let fits = call.arguments["fit_matrix_distortion"] { product.fitsMatrixDistortion = fits == "true" }
             for setting in PhaseSetting.all where setting.parameter.name != "classifier" {
                 if let text = call.arguments[setting.parameter.name], let value = Double(text) { setting.apply(value, product) }
             }
@@ -86,7 +90,8 @@ extension Mac4DSTEMAgentDoor {
             state.statusText = agentChangeLine("Phase mapping", call.arguments)
             var answer = phaseMappingSettings(of: state)
             // Judged after every change of this call: the source and the classifier may have come with the setting (#334).
-            answer["not_used_now"] = PhaseSetting.all.map(\.parameter.name).filter { call.arguments[$0] != nil }.compactMap { name in
+            let names: [String] = PhaseSetting.all.map(\.parameter.name) + ["fit_matrix_distortion"]
+            answer["not_used_now"] = names.filter { call.arguments[$0] != nil }.compactMap { name in
                 PhaseSetting.appliesOnlyWith(name, source: product.orientationSource, rule: product.matching.classificationRule)
                     .map { ["setting": name, "applies_with": $0] }
             }
@@ -146,6 +151,7 @@ extension Mac4DSTEMAgentDoor {
         let product = state.phaseMapping
         var settings: [String: Any] = [:]
         for setting in PhaseSetting.all { settings[setting.parameter.name] = setting.read(product) }
+        settings["fit_matrix_distortion"] = product.fitsMatrixDistortion
         var onDetector: Any = NSNull()
         if let resolution = state.phaseVectorResolution {
             onDetector = [
@@ -202,7 +208,7 @@ extension Mac4DSTEMAgentDoor {
                          read: { $0[keyPath: path] }, apply: { $1[keyPath: path] = Int($0) })
         }
 
-        /// The settings that would make `name` count, or nil when a run uses it now. A structures run reads five of them
+        /// The settings that would make `name` count, or nil when a run uses it now. A structures run reads six of them
         /// (`runPhaseMappingFromStructures`); a typed run reads its classifier's own cutoffs only. The panel shows the same split.
         static func appliesOnlyWith(_ name: String, source: PhaseOrientationSource,
                                     rule: PhaseVectorSettings.ClassificationRule) -> String? {
@@ -214,10 +220,11 @@ extension Mac4DSTEMAgentDoor {
             switch source {
             case .structures:
                 let used: Set<String> = ["max_q_inv_angstrom", "ignore_peaks_beyond_inv_angstrom", "pair_radius_inv_angstrom",
-                                         "matrix_removal_inv_angstrom", "residual_cutoff_inv_angstrom"]
+                                         "matrix_removal_inv_angstrom", "residual_cutoff_inv_angstrom", "fit_matrix_distortion"]
                 if used.contains(name) { return nil }
                 return "orientation_source typedZones" + (ownRule.map { " and classifier \($0.rawValue)" } ?? "")
             case .typedZones:
+                if name == "fit_matrix_distortion" { return "orientation_source structures" }
                 guard let ownRule, ownRule != rule else { return nil }
                 return "classifier \(ownRule.rawValue)"
             case .grains:

@@ -398,6 +398,10 @@ struct PrepareSettings: View {
                         + "that assumption against the crystal; with one it cannot, and says so "
                         + "rather than passing silently.")
             }
+            if let estimate = appState.qCalibration.zoneAxisEstimate {
+                InspectorValueRow("Q from zone axis", QCalibrationRun.zoneAxisText(estimate))
+                    .help(estimate.explanation)
+            }
             if let rotation = calibration.rotationRad {
                 let transposed = (calibration.transposeQR ?? false) ? " ⊤" : ""
                 InspectorValueRow(

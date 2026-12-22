@@ -1662,7 +1662,7 @@
 			repositoryURL = "https://github.com/EMSuite/DiffractoKit";
 			requirement = {
 				kind = upToNextMajorVersion;
-				minimumVersion = 0.29.0;
+				minimumVersion = 0.30.0;
 			};
 		};
 		30000000000000000000000D /* XCRemoteSwiftPackageReference "CuboKit" */ = {

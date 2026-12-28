@@ -107,6 +107,7 @@ extension AppState {
 
     static let originCancelledStatus = "Origin calibration cancelled"
     static let statisticsCancelledStatus = "DP statistics cancelled"
+    static let vacuumCancelledStatus = "Vacuum probe kernel cancelled; the kernel before it stays"
 
     /// Says why no kernel was built and gives it as the outcome.
     private func kernelFailure(_ reason: String) -> AnalysisRunOutcome {
@@ -244,9 +245,15 @@ extension AppState {
     /// refuses if its detector differs from the loaded dataset's.
     func generateVacuumProbeKernel(fromScan url: URL, mode: ProbeKernelMode = .flat) async {
         guard let descriptor else { return }
-        // Lane E (c2): the vacuum read is long and shows no operation, so Open stays enabled during it;
-        // a kernel checked against THIS descriptor must never land on the next dataset.
+        // Lane E (c2): the vacuum read is long; a kernel checked against THIS descriptor must never land on the next dataset.
         let epoch = datasetSession.epoch
+        let cancellation = beginCancellableOperation("Vacuum probe kernel", status: "Reading \(url.lastPathComponent)…")
+        defer { finishCancellableOperation(cancellation) }
+        let progress: @Sendable (Double) -> Void = { [weak self] fraction in
+            Task { @MainActor [weak self] in
+                self?.updateCancellableOperation(cancellation, progress: fraction, status: "Reading the vacuum scan…")
+            }
+        }
         let accessed = url.startAccessingSecurityScopedResource()
         defer { if accessed { url.stopAccessingSecurityScopedResource() } }
         do {
@@ -255,10 +262,15 @@ extension AppState {
             let vacuumData = FourDArray(reader: reader, descriptor: vacuumDescriptor)
             let result = try await OriginCalibration.vacuumProbeKernel(
                 vacuum: vacuumData, vacuumDescriptor: vacuumDescriptor,
-                targetDescriptor: descriptor, mode: mode, probePath: url.lastPathComponent
+                targetDescriptor: descriptor, mode: mode, probePath: url.lastPathComponent,
+                cancellation: cancellation, progress: progress
             )
             await Self.probeKernelBeforeLanding?()
             guard epoch == datasetSession.epoch else { return }
+            guard !cancellation.isCancelled else {
+                statusText = Self.vacuumCancelledStatus
+                return
+            }
             probeKernel = result.kernel
             let pattern = DiffractionPattern(qy: vacuumDescriptor.qy, qx: vacuumDescriptor.qx,
                                              pixels: result.meanDP)
@@ -269,7 +281,8 @@ extension AppState {
                 + "from \(url.lastPathComponent), \(mode.rawValue.lowercased())"
             await detectCurrentPattern()
         } catch {
-            presentComputeFailure(error)
+            guard epoch == datasetSession.epoch else { return }
+            if cancellation.isCancelled { statusText = Self.vacuumCancelledStatus } else { presentComputeFailure(error) }
         }
     }
 

@@ -890,7 +890,7 @@ private struct StrainSection: View {
             // what they decide rather than only what they are set to.
             InspectorNote(appState.strain.referenceMode == .selectedRegion
                  ? "Defines zero strain: the visible \(appState.realSpaceShape.rawValue.lowercased()) ROI around the selected scan point is treated as unstrained."
-                 : "Defines zero strain: the whole scan is averaged, so strain is measured relative to the mean lattice.")
+                 : "Defines zero strain: the median lattice of the whole scan, after outliers are left out, is treated as unstrained.")
 
             InspectorRow("Basis") {
                 Picker("Basis", selection: $strain.basisMode) {

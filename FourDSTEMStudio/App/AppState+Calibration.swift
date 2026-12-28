@@ -186,7 +186,7 @@ extension AppState {
             guard detection == .published, resultPresentation.braggVectors != nil else { return detection }
         }
         await calibrateOriginFromBraggPeaks()   // presents its own refusal, which a door run reads
-        return nil
+        return statusText == Self.originCancelledStatus ? .cancelled : nil
     }
 
     /// The origin from the detected Bragg peaks (mac4DSTEM#138; `OriginCalibration.fromBraggPeaks`), opt-in: for a crystal
@@ -199,12 +199,23 @@ extension AppState {
             return
         }
         let fitFn = calibrationSession.originFitFunction
+        let cancellation = beginCancellableOperation("Origin from Bragg peaks", status: "Finding the direct beam in the detected disks…")
+        defer { finishCancellableOperation(cancellation) }
+        let epoch = datasetSession.epoch
         let maps: OriginMaps
         do {
-            // Milliseconds even on a large scan (one pass over the peaks, a detector-sized map, a two-parameter fit).
-            maps = try OriginCalibration.fromBraggPeaks(vectors, qy: d.qy, qx: d.qx, fitFunction: fitFn)
+            // Off the main thread: it reads every detected peak of the scan (#575).
+            maps = try await Task.detached(priority: .userInitiated) {
+                try OriginCalibration.fromBraggPeaks(vectors, qy: d.qy, qx: d.qx, fitFunction: fitFn)
+            }.value
         } catch {
+            guard epoch == datasetSession.epoch, !cancellation.isCancelled else { return }
             presentComputeFailure(error)
+            return
+        }
+        guard epoch == datasetSession.epoch else { return }
+        guard !cancellation.isCancelled else {
+            statusText = Self.originCancelledStatus
             return
         }
         guard maps.width == d.rx, maps.height == d.ry else {

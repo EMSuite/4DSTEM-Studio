@@ -1,4 +1,5 @@
 import ShellLayout
+import ShellMetal
 import AppKit
 import ImageIO
 import PDFKit
@@ -410,13 +411,47 @@ final class FigureExportTests: XCTestCase {
     func testTheFigureOfAWindow() throws {
         let state = windowWithPatternAndResult()
         let ids: Set<String> = [FigureChoice.resultID, FigureChoice.patternID]
-        let plan = FigureLayout.plan(state.figurePanels(chosen: ids).map { ($0.label, $0.image.width, $0.image.height) })
+        let plan = FigureRendering.plan(state.figurePanels(chosen: ids))
         for s in [1, 2, 3] {
             let made = try state.figureImage(chosen: ids, scale: s)
             XCTAssertEqual(made.panels.count, 2)
             XCTAssertEqual(made.image.width, Int(plan.size.width) * s); XCTAssertEqual(made.image.height, Int(plan.size.height) * s)
         }
         XCTAssertThrowsError(try state.figureImage(chosen: [], scale: 1)) { XCTAssertEqual($0.localizedDescription, "Pick at least one image for the figure.") }
+    }
+
+    /// #415: each panel carries its colour scale right of the image: the strip's top is the top of its colormap, its bottom the bottom,
+    /// at any scale and in the PDF, and it stays inside the figure and off the next panel. Red before: no key, black there.
+    func testEachPanelOfAWindowCarriesItsColourScale() throws {
+        let state = windowWithPatternAndResult()
+        let ids: Set<String> = [FigureChoice.resultID, FigureChoice.patternID]
+        let panels = state.figurePanels(chosen: ids)
+        let plan = FigureRendering.plan(panels)
+        guard case .colorbar(let bar)? = panels[0].key, case .colorbar(let intensity)? = panels[1].key else { return XCTFail("a panel has no colour scale") }
+        XCTAssertEqual(bar.low, 0); XCTAssertEqual(bar.high, 119); XCTAssertEqual(bar.units, "intensity")
+        XCTAssertEqual(intensity.units, state.patternIntensityLabel)
+        let first = plan.cells[0].imageRect, second = plan.cells[1].imageRect
+        XCTAssertGreaterThanOrEqual(second.minX, first.maxX + FigurePanelKey.gap + bar.textWidth, "the scale stands between the panels")
+        let lut = Colormaps.lutRGBA(state.resultPresentation.resultColormap, count: 256)
+        func check(_ r: Raster, _ s: CGFloat, _ what: String) {
+            let x = Int((first.maxX + FigurePanelKey.gap + 7) * s)
+            for (y, i) in [(first.minY + 1, 255), (first.maxY - 17 - 1.5, 0)] {
+                let seen = r.rgb(x, Int(y * s))
+                let want = (Int(lut[4 * i]), Int(lut[4 * i + 1]), Int(lut[4 * i + 2]))
+                XCTAssertTrue(abs(seen.r - want.0) < 14 && abs(seen.g - want.1) < 14 && abs(seen.b - want.2) < 14, "\(what) row \(i): \(seen), not \(want)")
+            }
+        }
+        for s in [1, 2] { check(raster(try state.figureImage(chosen: ids, scale: s).image), CGFloat(s), "\(s)x") }
+        check(try raster(pdf: state.figurePDF(chosen: ids).data, scale: 2), 2, "PDF")
+    }
+
+    /// A key wider than nothing widens its column only, and one taller than its image deepens the row. Mutation: `plan` ignores `keys`.
+    func testAKeyMakesRoomInItsColumnAndRow() {
+        let bare = FigureLayout.plan([("a", 100, 100), ("b", 100, 100)])
+        let keyed = FigureLayout.plan([("a", 100, 100), ("b", 100, 100)], keys: [CGSize(width: 90, height: 500), .zero])
+        XCTAssertEqual(keyed.cells[0], bare.cells[0], "the image and its label stay where they were")
+        XCTAssertEqual(keyed.cells[1].imageRect.minX, bare.cells[1].imageRect.minX + 90)
+        XCTAssertEqual(keyed.size, CGSize(width: bare.size.width + 90, height: bare.size.height + 100))
     }
 
     /// The figure's provenance names its panels and its scale. Mutation: the record drops the scale or the panel labels - red.
@@ -501,7 +536,7 @@ final class FigureExportTests: XCTestCase {
     func testTheWindowsFigureAsPDF() throws {
         let state = windowWithPatternAndResult()
         let ids: Set<String> = [FigureChoice.resultID, FigureChoice.patternID]
-        let plan = FigureLayout.plan(state.figurePanels(chosen: ids).map { ($0.label, $0.image.width, $0.image.height) })
+        let plan = FigureRendering.plan(state.figurePanels(chosen: ids))
         let made = try state.figurePDF(chosen: ids)
         XCTAssertEqual(made.width, Int(plan.size.width)); XCTAssertEqual(made.height, Int(plan.size.height))
         XCTAssertEqual(Array(made.data.prefix(5)), Array("%PDF-".utf8))

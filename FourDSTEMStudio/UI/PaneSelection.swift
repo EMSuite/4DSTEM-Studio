@@ -34,8 +34,7 @@ import DSTEMSession
 /// `simultaneousGesture` so it composes with the detector drag, the scan
 /// scrub and the ROI handles rather than swallowing them; `TapGesture` so a
 /// drag that merely passes over a pane does not steal the selection. Writing
-/// `activePane` directly is the same idiom the ROI handles already use, and
-/// keeps this out of `AppState`, whose line budget `inventory` measures.
+/// `activePane` directly is the same idiom the ROI handles already use.
 private struct SelectsPaneOnClick: ViewModifier {
     @Environment(AppState.self) private var appState
     let pane: ActivePane

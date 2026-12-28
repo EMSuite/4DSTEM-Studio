@@ -9,6 +9,7 @@ import ShellMetal
 import SwiftUI
 #if canImport(DSTEMCore)   // absent when a tools/ harness compiles this file into one module
 import DiffractoCore
+import DiffractoOrientation
 import DSTEMCore
 import DSTEMSession
 #endif
@@ -37,7 +38,7 @@ enum PatternSourceLabel {
 /// in ONE transformed container so SwiftUI maps hit-testing through the transform
 /// (the detector's handles stay pixel-accurate at any zoom), the marks that are only
 /// drawn in screen points over it (`PatternPlacement`), and a `PaneFooter`
-/// carrying the scale bar. The key of the marks and the colorbar chip stand under the
+/// carrying the scale bar. The colorbar chip and the key of the marks stand under the
 /// picture where the pane has the room (`PatternGround`), else on it.
 ///
 /// **Two migration fixes** (owner findings):
@@ -69,6 +70,8 @@ struct DiffractionPane: View {
     /// Whether Prepare's "Ellipse correction" section is open: the same remembered state that section stores
     /// (`EllipseFitAnnulus.sectionStorageKey`), so the pane draws the fit annulus exactly while the section is on screen.
     @SceneStorage(EllipseFitAnnulus.sectionStorageKey) private var ellipseSectionIsOpen = false
+    /// The height of everything the key of the marks can say in this task (`longestKey`); nil until the first layout has measured it.
+    @State private var keyHeight: CGFloat?
 
     /// The claimed-disks overlay exists once a phase map has run.
     private var claimedDisksAvailable: Bool {
@@ -261,7 +264,7 @@ struct DiffractionPane: View {
                     calibration: appState.calibrationSession.calibration, provenance: appState.calibrationSession.provenance))
             let placement = PatternPlacement(
                 patternWidth: qx, patternHeight: qy, box: box, zoom: zp.drawZoom, offset: zp.effectiveOffset)
-            let ground = PatternGround.under(box, in: size)
+            let ground = PatternGround.under(box, in: size, keyHeight: keyHeight ?? PatternKeyRows.oneRow)
 
             ZStack {
                 ZStack {
@@ -378,7 +381,7 @@ struct DiffractionPane: View {
                         }
                     }
                 } trailing: {
-                    if ground != .keyAndColorbar { intensityBar }
+                    if !ground.bar { intensityBar }
                 }
 
                 // The pane's zoom and, where there is no room under the picture, the key of the marks: at the top-leading corner and
@@ -390,7 +393,7 @@ struct DiffractionPane: View {
                         zoom: zp.effectiveZoom,
                         hint: "Drag to pan; double-click, or View \u{203A} Zoom to Fit, to see the whole pattern.")
                         .accessibilityIdentifier("pattern.zoomBadge")
-                    if ground == .none { key(fitMarks, placement: placement, onPicture: true) }
+                    if !ground.key { key(fitMarks, placement: placement, onPicture: true) }
                 }
                 .padding(8)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -402,19 +405,11 @@ struct DiffractionPane: View {
             // narrow pane left ~400 pt of dead space below it (measured in a
             // 1470 pt window).
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            // The free ground under it takes what would cover the data: the colour bar at the left, the key at the right.
             .overlay(alignment: .top) {
-                if ground != .none {
-                    HStack(spacing: 12) {
-                        if ground == .keyAndColorbar { intensityBar }
-                        // A frame and no spacer: a spacer would take half of the width the key could have.
-                        key(fitMarks, placement: placement, onPicture: false)
-                            .frame(maxWidth: .infinity, alignment: .trailing)
-                    }
-                    .frame(width: box.width, alignment: .leading)
+                underPicture(ground, fitMarks, placement: placement)
                     .padding(.top, (size.height + box.height) / 2 + PatternGround.gap)
-                }
             }
+            .background(alignment: .top) { measuredKey(fitMarks, placement: placement) }
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Diffraction pattern")
             .modifier(DiffractionCursorAccessibilityValue(
@@ -513,10 +508,43 @@ struct DiffractionPane: View {
         appState.diskCentreLabels.centres(ry: appState.selectedScan.y, rx: appState.selectedScan.x)
     }
 
+    /// The free ground under the picture takes what would cover the data: the colour bar, and below it the key.
+    private func underPicture(_ ground: PatternGround, _ fit: FitMarks, placement: PatternPlacement) -> some View {
+        VStack(alignment: .leading, spacing: PatternGround.between) {
+            if ground.bar { intensityBar }
+            if ground.key { key(fit, placement: placement, onPicture: false) }
+        }
+        .frame(width: placement.box.width, alignment: .leading)
+    }
+
+    /// The longest key of the task, unseen, for its height at the picture's width (`PatternGround.under`).
+    private func measuredKey(_ fit: FitMarks, placement: PatternPlacement) -> some View {
+        PatternKey(entries: longestKey(fit, ringed: isRinged(placement)), onPicture: false)
+            .hidden()
+            .frame(width: placement.box.width, alignment: .leading)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { keyHeight = $0 }
+    }
+
+    private func isRinged(_ placement: PatternPlacement) -> Bool {
+        PatternMarks.ring(placement.radius(appState.probeKernel?.probeRadius)) != nil
+    }
+
+    /// Everything the key can say in this task, whatever the scan position.
+    private func longestKey(_ fit: FitMarks, ringed: Bool) -> [PatternKeyEntry] {
+        var entries = PatternFitOverlay.key(
+            strain: fit.strain, template: fit.template, originPoint: fit.originPoint, ellipse: fit.ellipse,
+            originFlagged: fit.originFlagged, ringed: ringed, longest: true)
+        if appState.navigation.analysisMode == .disks { entries += PatternKeyEntry.disks(detected: true, ringed: ringed, labels: true) }
+        if claimedDisksAvailable, showClaimedDisks, let map = appState.phaseMapping.map {
+            entries += PhaseClaimKey.longest(phaseNames: map.phaseNames, matrixPhaseIndex: map.matrixPhaseIndex, ringed: ringed)
+        }
+        return entries
+    }
+
     /// What the marks on the pattern stand for; nothing while there are none.
     @ViewBuilder
     private func key(_ fit: FitMarks, placement: PatternPlacement, onPicture: Bool) -> some View {
-        let ringed = PatternMarks.ring(placement.radius(appState.probeKernel?.probeRadius)) != nil
+        let ringed = isRinged(placement)
         let entries = PatternFitOverlay.key(
             strain: fit.strain, template: fit.template, originPoint: fit.originPoint, ellipse: fit.ellipse,
             originFlagged: fit.originFlagged, ringed: ringed)

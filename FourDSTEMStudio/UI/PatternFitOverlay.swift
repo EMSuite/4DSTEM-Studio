@@ -97,7 +97,8 @@ struct PatternFitOverlay: View {
     // MARK: - Key
 
     /// The key to what the overlay draws; empty when it draws nothing. Static and pure so the key (`PatternKey`, placed by the pane) and this
-    /// overlay's accessibility value say the same.
+    /// overlay's accessibility value say the same. `longest` is what it says at a position with a fit, which is where it says the most: the
+    /// pane keeps the room for that.
     static func key(
         strain: FitOverlays.StrainOverlay?,
         template: FitOverlays.TemplateOverlay?,
@@ -105,29 +106,30 @@ struct PatternFitOverlay: View {
         ellipse: [FitOverlays.Marker],
         originFlagged: Bool = false,
         ringed: Bool = true,
+        longest: Bool = false,
         locale: Locale = .autoupdatingCurrent
     ) -> [PatternKeyEntry] {
-        let measured = PatternKeyEntry(sample: ringed ? .disk : .diskCentre, text: "measured disk", weight: 0)
+        let measured = PatternKeyEntry(sample: ringed ? .disk : .diskCentre, text: "measured disk")
         if let strain {
-            let reference = PatternKeyEntry(sample: .referenceVector, text: "reference lattice", weight: 2)
-            guard let residual = strain.localResidualPixels else {
-                return [measured, reference, PatternKeyEntry(sample: .none, text: "no local fit at this position", weight: 3)]
+            let reference = PatternKeyEntry(sample: .referenceVector, text: "reference lattice")
+            guard let residual = longest ? 0.0888 : strain.localResidualPixels else {
+                return [measured, reference, PatternKeyEntry(sample: .none, text: "no local fit at this position")]
             }
             return [measured,
-                    PatternKeyEntry(sample: .predicted, text: "predicted disk", weight: 1),
-                    PatternKeyEntry(sample: .fittedVector, text: "fitted lattice · residual \(Num.sig(Double(residual), 3, locale: locale)) px", weight: 3),
+                    PatternKeyEntry(sample: .predicted, text: "predicted disk"),
+                    PatternKeyEntry(sample: .fittedVector, text: "fitted lattice · residual \(Num.sig(Double(residual), 3, locale: locale)) px"),
                     reference]
         }
         if let template {
             return [measured,
-                    PatternKeyEntry(sample: .predicted, text: "template · reliability \(Num.fixed(Double(template.reliability), 2, locale: locale))", weight: 1)]
+                    PatternKeyEntry(sample: .predicted, text: "template · reliability \(Num.fixed(Double(template.reliability), 2, locale: locale))")]
         }
         var entries: [PatternKeyEntry] = []
         // A flagged centre of mass is not a fitted origin to trust: the key says so, as the Origin & probe row does (#511).
         if originPoint != nil {
-            entries.append(PatternKeyEntry(sample: .origin, text: originFlagged ? "origin flagged (centre of mass scattered)" : "fitted origin", weight: 1))
+            entries.append(PatternKeyEntry(sample: .origin, text: originFlagged ? "origin flagged (centre of mass scattered)" : "fitted origin"))
         }
-        if !ellipse.isEmpty { entries.append(PatternKeyEntry(sample: .ellipse, text: "fitted ellipse", weight: 0)) }
+        if !ellipse.isEmpty { entries.append(PatternKeyEntry(sample: .ellipse, text: "fitted ellipse")) }
         return entries
     }
 

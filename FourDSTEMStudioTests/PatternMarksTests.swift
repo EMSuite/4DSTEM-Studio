@@ -146,21 +146,68 @@ final class PatternMarksTests: XCTestCase {
 
     // MARK: the key
 
-    /// An entry goes whole, the least needed first, then the key itself. Mutation: the last entry always first, or a cut word - red.
-    func testANarrowKeyGivesUpWholeEntries() {
+    private let names = ["Al", "θ′", "S"]
+
+    /// Every class is named, whatever room there is. Mutation: an entry left out - red.
+    func testTheKeyNamesEveryClassOfDisk() {
         let entries = PhaseClaimKey.entries(
-            claims: [.matrix, .phase(1), .unexplained, .phase(1), .notMatched, .phase(2)], phaseNames: ["Al", "θ′", "S"], matrixPhaseIndex: 0)
+            claims: [.matrix, .phase(1), .unexplained, .phase(1), .notMatched, .phase(2)], phaseNames: names, matrixPhaseIndex: 0)
         XCTAssertEqual(entries.map(\.text), ["θ′ · 2", "S · 1", "Al (matrix) · 1", "Unexplained · 1", "Not matched (direct beam / range) · 1"])
-        XCTAssertEqual(PatternKeyEntry.levels(entries).map { $0.map(\.text) }, [
-            ["θ′ · 2", "S · 1", "Al (matrix) · 1", "Unexplained · 1", "Not matched (direct beam / range) · 1"],
-            ["θ′ · 2", "S · 1", "Al (matrix) · 1", "Unexplained · 1"],
-            ["θ′ · 2", "S · 1", "Unexplained · 1"],
-            ["θ′ · 2", "S · 1"],
-            ["θ′ · 2"],
-            [],
-        ])
         XCTAssertEqual(PatternKeyEntry.spoken(entries), "θ′ 2, S 1, Al (matrix) 1, Unexplained 1, Not matched (direct beam / range) 1")
-        XCTAssertEqual(PatternKeyEntry.levels([]), [[]])
+    }
+
+    /// The room kept for the key holds what it says at any position, and depends on none. Mutation: the reserve taken from what the key says
+    /// now, or without a class - red.
+    func testTheRoomForTheKeyHoldsWhatAnyPositionSays() {
+        let longest = PhaseClaimKey.longest(phaseNames: names, matrixPhaseIndex: 0, ringed: true)
+        XCTAssertEqual(longest.map(\.text), ["θ′ · 88", "S · 88", "Al (matrix) · 88", "Unexplained · 88", "Not matched (direct beam / range) · 88"])
+        let strain = { (residual: Float?) in FitOverlays.StrainOverlay(
+            originX: 1, originY: 1, predicted: [], localG1: nil, localG2: nil, referenceG1: .init(fromX: 0, fromY: 0, toX: 1, toY: 0),
+            referenceG2: .init(fromX: 0, fromY: 0, toX: 0, toY: 1), localResidualPixels: residual) }
+        let keys = [nil, 0.31].map { PatternFitOverlay.key(strain: strain($0), template: nil, originPoint: nil, ellipse: [], longest: true) }
+        XCTAssertEqual(keys[0], keys[1], "a position without a fit keeps the room of one with it")
+        XCTAssertEqual(keys[0].count, 4)
+    }
+
+    /// Entries stand side by side and begin a new row where the next has no room, whole. Mutation: one dropped, or one over the edge - red.
+    func testTheKeysRowsHoldEveryEntryInsideThePicture() {
+        // A phase map's key in points: θ′, S, the matrix, unexplained, not matched.
+        let sizes = [56, 52, 104, 118, 232].map { CGSize(width: $0, height: 16) }
+        let usual = PatternKeyRows.arrange(sizes, in: 350, stacked: false)
+        XCTAssertEqual(usual.places, [CGPoint(x: 0, y: 0), CGPoint(x: 70, y: 0), CGPoint(x: 136, y: 0), CGPoint(x: 0, y: 20), CGPoint(x: 0, y: 40)])
+        XCTAssertEqual(usual.size, CGSize(width: 240, height: 56))
+        for width in stride(from: CGFloat(232), through: 700, by: 13) {
+            let rows = PatternKeyRows.arrange(sizes, in: width, stacked: false)
+            let frames = zip(rows.places, sizes).map { CGRect(origin: $0, size: $1) }
+            XCTAssertEqual(frames.count, sizes.count)
+            XCTAssertLessThanOrEqual(frames.map(\.maxX).max() ?? 0, width + 0.5, "\(width)")
+            XCTAssertEqual(rows.size.height, frames.map(\.maxY).max())
+            for (i, one) in frames.enumerated() { for other in frames[(i + 1)...] { XCTAssertFalse(one.intersects(other), "\(width)") } }
+        }
+        XCTAssertEqual(PatternKeyRows.arrange(sizes, in: 350, stacked: true).places.map(\.y), [0, 20, 40, 60, 80], "on the picture: one a row")
+        // A long name took the whole width and broke into two lines: the next entry stands below both.
+        XCTAssertEqual(PatternKeyRows.arrange([CGSize(width: 350, height: 31), CGSize(width: 80, height: 16)], in: 350, stacked: false).places[1],
+                       CGPoint(x: 0, y: 35))
+        XCTAssertEqual(PatternKeyRows.arrange([], in: 350, stacked: false).size, .zero)
+    }
+
+    /// The same as drawn: a name longer than the picture is wide goes on in a second line, at every width, and is never cut. Mutation: a line
+    /// limit, or `fixedSize()` on the words - red.
+    func testALongPhaseNameBreaksIntoLines() throws {
+        let long = PhaseClaimKey.entries(claims: [.phase(1)], phaseNames: ["Al", "β″ Mg5Si6 monoclinic, needles along the three ⟨001⟩ of the aluminium matrix"],
+                                         matrixPhaseIndex: 0)
+        func drawn(_ width: CGFloat, onPicture: Bool) throws -> CGSize {
+            let renderer = ImageRenderer(content: PatternKey(entries: long, onPicture: onPicture))
+            renderer.proposedSize = ProposedViewSize(width: width, height: nil)
+            let image = try XCTUnwrap(renderer.cgImage)
+            return CGSize(width: image.width, height: image.height)
+        }
+        for onPicture in [false, true] {
+            let wide = try drawn(900, onPicture: onPicture), usual = try drawn(350, onPicture: onPicture), narrow = try drawn(180, onPicture: onPicture)
+            XCTAssertLessThanOrEqual(usual.width, 350); XCTAssertLessThanOrEqual(narrow.width, 180)
+            XCTAssertGreaterThan(usual.height, wide.height + 10, "a second line")
+            XCTAssertGreaterThan(narrow.height, usual.height + 10, "and a third")
+        }
     }
 
     func testTheKeyShowsTheMarkThatIsDrawn() {
@@ -169,16 +216,26 @@ final class PatternMarksTests: XCTestCase {
         XCTAssertEqual(PatternKeyEntry.disks(detected: false, ringed: true, labels: false), [])
         let origin = PatternFitOverlay.key(strain: nil, template: nil, originPoint: (x: 1, y: 2), ellipse: [])
         XCTAssertEqual(origin.map(\.sample), [.origin])
+        for ringed in [true, false] {
+            let claims = PhaseClaimKey.entries(claims: [.unexplained], phaseNames: [], matrixPhaseIndex: 0, ringed: ringed)
+            XCTAssertEqual(claims.map(\.sample), [.claim(.unexplained, ringed: ringed)], "crosses on the pattern, a cross in its key")
+        }
     }
 
-    /// The key and the colour bar leave the picture where the pane has free ground under it, the bar (the higher) only where it fits too.
+    /// The bar and the key leave the picture where the pane has the ground for both under it, in the usual windows with room to spare; where only
+    /// one fits it is the key. Mutation: the bar's height without its padding, or the gap between the two left out - red.
     func testWhatStandsUnderThePictureFollowsTheFreeGround() {
-        func ground(_ free: CGFloat) -> PatternGround { .under(box, in: CGSize(width: 400, height: box.height + 2 * (free + PatternGround.gap))) }
-        XCTAssertEqual(ground(PatternGround.colorbarHeight), .keyAndColorbar)
-        XCTAssertEqual(ground(PatternGround.colorbarHeight - 1), .key)
-        XCTAssertEqual(ground(PatternGround.keyHeight), .key)
-        XCTAssertEqual(ground(PatternGround.keyHeight - 1), PatternGround.none)
-        XCTAssertEqual(PatternGround.under(box, in: box), PatternGround.none, "a picture that fills the pane keeps them on it")
+        func ground(_ free: CGFloat, key: CGFloat) -> PatternGround {
+            .under(box, in: CGSize(width: 400, height: box.height + 2 * (free + PatternGround.gap)), keyHeight: key)
+        }
+        XCTAssertEqual(ground(144, key: 56), PatternGround(bar: true, key: true), "a window of 1280 or 1512 points, a key of three rows")
+        XCTAssertEqual(ground(116, key: 56), PatternGround(bar: true, key: true), "52 + 8 + 56")
+        XCTAssertEqual(ground(115, key: 56), PatternGround(bar: false, key: true))
+        XCTAssertEqual(ground(55, key: 56), PatternGround(bar: true, key: false))
+        XCTAssertEqual(ground(51, key: 56), PatternGround(bar: false, key: false))
+        XCTAssertEqual(ground(144, key: 170), PatternGround(bar: true, key: false), "large text and many phases: on the picture, whole")
+        XCTAssertEqual(ground(52, key: 0), PatternGround(bar: true, key: false), "no marks, no key")
+        XCTAssertEqual(PatternGround.under(box, in: box, keyHeight: 16), PatternGround(bar: false, key: false), "a picture that fills the pane")
     }
 }
 

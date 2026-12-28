@@ -72,8 +72,8 @@ nonisolated struct ClaimMark: Equatable, Sendable {
 
 extension GraphicsContext {
     /// The disks of one claim class: rings at `radius`, or crosses where there is none to draw.
-    func drawClaim(_ mark: ClaimMark, at points: [CGPoint], radius: CGFloat?) {
-        let path = PatternMarks.outline(at: points, radius: radius)
+    func drawClaim(_ mark: ClaimMark, at points: [CGPoint], radius: CGFloat?, reach: CGFloat = PatternMarks.centreReach) {
+        let path = PatternMarks.outline(at: points, radius: radius, reach: reach)
         if mark.edged {
             strokeOnPicture(path, with: mark.color, width: mark.width, dash: radius == nil && !mark.dash.isEmpty ? ClaimMark.crossDash : mark.dash)
         } else {
@@ -124,9 +124,8 @@ struct PhaseClaimRings: View {
 
 /// The words of the claims: which class each ring stands for, and how many there are.
 enum PhaseClaimKey {
-    /// Only the classes present, phases first, then matrix, unexplained. In a narrow key the disks the map never judged go first, the
-    /// phases stay longest.
-    static func entries(claims: [PhaseDiskClaim], phaseNames: [String], matrixPhaseIndex: Int) -> [PatternKeyEntry] {
+    /// Only the classes present, phases first, then matrix, unexplained.
+    static func entries(claims: [PhaseDiskClaim], phaseNames: [String], matrixPhaseIndex: Int, ringed: Bool = true) -> [PatternKeyEntry] {
         var phaseCounts: [Int: Int] = [:]
         var matrix = 0, unexplained = 0, notMatched = 0
         for claim in claims {
@@ -137,20 +136,27 @@ enum PhaseClaimKey {
             case .notMatched: notMatched += 1
             }
         }
-        func entry(_ mark: ClaimMark, _ name: String, _ count: Int, weight: Int) -> PatternKeyEntry {
-            PatternKeyEntry(sample: .claim(mark), text: "\(name) · \(count)", weight: weight)
+        func entry(_ mark: ClaimMark, _ name: String, _ count: Int) -> PatternKeyEntry {
+            PatternKeyEntry(sample: .claim(mark, ringed: ringed), text: "\(name) · \(count)")
         }
         var out = phaseCounts.keys.sorted().map { p in
-            entry(.phase(p, matrixPhaseIndex: matrixPhaseIndex), phaseNames.indices.contains(p) ? phaseNames[p] : "Phase \(p)",
-                  phaseCounts[p] ?? 0, weight: 3)
+            entry(.phase(p, matrixPhaseIndex: matrixPhaseIndex), phaseNames.indices.contains(p) ? phaseNames[p] : "Phase \(p)", phaseCounts[p] ?? 0)
         }
         if matrix > 0 {
             let name = phaseNames.indices.contains(matrixPhaseIndex) ? "\(phaseNames[matrixPhaseIndex]) (matrix)" : "Matrix"
-            out.append(entry(.matrix, name, matrix, weight: 1))
+            out.append(entry(.matrix, name, matrix))
         }
-        if unexplained > 0 { out.append(entry(.unexplained, "Unexplained", unexplained, weight: 2)) }
-        if notMatched > 0 { out.append(entry(.notMatched, "Not matched (direct beam / range)", notMatched, weight: 0)) }
+        if unexplained > 0 { out.append(entry(.unexplained, "Unexplained", unexplained)) }
+        if notMatched > 0 { out.append(entry(.notMatched, "Not matched (direct beam / range)", notMatched)) }
         return out
+    }
+
+    /// The most the key of a map can say: every class, with two-digit counts. The pane keeps the room for it, so that the next scan position,
+    /// where other phases claim disks, moves nothing.
+    static func longest(phaseNames: [String], matrixPhaseIndex: Int, ringed: Bool) -> [PatternKeyEntry] {
+        let phases = phaseNames.indices.filter { $0 != matrixPhaseIndex }.map(PhaseDiskClaim.phase)
+        return entries(claims: (phases + [.matrix, .unexplained, .notMatched]).flatMap { Array(repeating: $0, count: 88) },
+                       phaseNames: phaseNames, matrixPhaseIndex: matrixPhaseIndex, ringed: ringed)
     }
 }
 
@@ -204,7 +210,7 @@ struct PhaseClaimLayer: View {
     var body: some View {
         let fit = appState.fitOverlays
         let peaks = fit.storedPeaksAtSelection
-        ZStack {
+        ZStack(alignment: .topLeading) {
             // Always there, so the task below runs while there is nothing to draw yet.
             Color.clear.frame(width: 0, height: 0)
             if let map = appState.phaseMapping.map,
@@ -215,7 +221,8 @@ struct PhaseClaimLayer: View {
                                     probeRadius: appState.probeKernel?.probeRadius, placement: placement)
                 case .key(let onPicture):
                     let entries = PhaseClaimKey.entries(
-                        claims: claims, phaseNames: map.phaseNames, matrixPhaseIndex: map.matrixPhaseIndex)
+                        claims: claims, phaseNames: map.phaseNames, matrixPhaseIndex: map.matrixPhaseIndex,
+                        ringed: PatternMarks.ring(placement.radius(appState.probeKernel?.probeRadius)) != nil)
                     PatternKey(entries: entries, onPicture: onPicture)
                         .accessibilityElement(children: .ignore)
                         .accessibilityLabel("Claimed disks")
@@ -230,12 +237,14 @@ struct PhaseClaimLayer: View {
         .task(id: key) { await refresh() }
     }
 
+    /// Whole at any width: it says why there are no rings, and what to do.
     @ViewBuilder
     private func note(_ message: String, onPicture: Bool) -> some View {
+        let words = Text(message).fixedSize(horizontal: false, vertical: true)
         if onPicture {
-            Text(message).picturePlate().allowsHitTesting(false)
+            words.picturePlate().allowsHitTesting(false)
         } else {
-            Text(message).font(.callout).foregroundStyle(.secondary).lineLimit(1).help(message)
+            words.font(.callout).foregroundStyle(.secondary)
         }
     }
 

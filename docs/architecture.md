@@ -213,7 +213,7 @@ code is guarded with `#if !arch(arm64) #error(...)`, not a silent `#if
 arch(arm64)`, so a bare `#if` cannot ship a broken x86_64 slice
 (`Core/ML/LearnedDiskDetector.swift`). Ad hoc drawing geometry is expected only
 where something is drawn on or beside a scientific image: `UI/PaneOverlays.swift`,
-`UI/ApertureOverlay.swift`, `UI/PatternMarks.swift`, `UI/PatternFitOverlay.swift`,
+`UI/ApertureOverlay.swift`, `UI/PatternMarks.swift`, `UI/PatternKey.swift`, `UI/PatternFitOverlay.swift`,
 `UI/PhaseClaimOverlay.swift` and `UI/MapLegends.swift`. The marks on the pattern take their shape and ink from EMSuiteUI
 (`SpotMark`, `MarkInk`) and their place from `PatternPlacement`: they are laid out in screen points over the zoomed picture,
 not scaled with it; only what the pointer drags stays in the zoomed layer.

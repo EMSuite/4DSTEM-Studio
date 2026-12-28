@@ -1,6 +1,6 @@
 //
 //  PatternMarks.swift
-//  The marks on the diffraction pattern: where a detector point stands in the pane, which mark it gets, and the key that names the marks.
+//  The marks on the diffraction pattern: where a detector point stands in the pane, and which mark it gets. `PatternKey` names them.
 //
 
 import Foundation
@@ -70,7 +70,7 @@ nonisolated enum PatternMarks {
 
     /// The disks' outlines: a ring round each at `radius`, or a cross with a free middle where there is none to draw. One path for all of
     /// them: a pattern can hold hundreds (#304).
-    static func outline(at points: [CGPoint], radius: CGFloat?) -> Path {
+    static func outline(at points: [CGPoint], radius: CGFloat?, reach: CGFloat = centreReach) -> Path {
         Path { path in
             for p in points {
                 if let radius {
@@ -78,7 +78,7 @@ nonisolated enum PatternMarks {
                 } else {
                     for (x, y) in [(1, 0), (-1, 0), (0, 1), (0, -1)] as [(CGFloat, CGFloat)] {
                         path.move(to: CGPoint(x: p.x + x * centreFree, y: p.y + y * centreFree))
-                        path.addLine(to: CGPoint(x: p.x + x * centreReach, y: p.y + y * centreReach))
+                        path.addLine(to: CGPoint(x: p.x + x * reach, y: p.y + y * reach))
                     }
                 }
             }
@@ -157,128 +157,5 @@ struct DiskLabelOverlay: View {
         .allowsHitTesting(false)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(centres.count) hand-clicked disk-centre labels at this scan position")
-    }
-}
-
-// MARK: - The key
-
-/// One entry of the pattern's key: a mark as the pattern shows it, and its words.
-nonisolated struct PatternKeyEntry: Equatable, Sendable {
-    nonisolated enum Sample: Equatable, Sendable {
-        /// Words alone.
-        case none
-        case disk, diskCentre, predicted, label
-        case fittedVector, referenceVector, ellipse, origin
-        case claim(ClaimMark)
-    }
-
-    let sample: Sample
-    let text: String
-    /// How long the entry stays when the key gets narrow: the lowest goes first.
-    let weight: Int
-
-    /// The key at each length, the longest first: the entry of the lowest weight goes, the last of equals; then no key at all. An entry goes
-    /// whole, never a cut word.
-    static func levels(_ entries: [PatternKeyEntry]) -> [[PatternKeyEntry]] {
-        var out = [entries]
-        while let last = out.last, let least = last.map(\.weight).min(), let index = last.lastIndex(where: { $0.weight == least }) {
-            var shorter = last
-            shorter.remove(at: index)
-            out.append(shorter)
-        }
-        return out
-    }
-
-    /// The whole key in words, for the tooltip and VoiceOver.
-    static func spoken(_ entries: [PatternKeyEntry]) -> String {
-        entries.map { $0.text.replacingOccurrences(of: " · ", with: " ") }.joined(separator: ", ")
-    }
-
-    /// The Disks task's key: the detected disks, and the reader's own labels where there are some.
-    static func disks(detected: Bool, ringed: Bool, labels: Bool) -> [PatternKeyEntry] {
-        (detected ? [PatternKeyEntry(sample: ringed ? .disk : .diskCentre, text: "detected disk", weight: 0)] : [])
-            + (labels ? [PatternKeyEntry(sample: .label, text: "your label", weight: 1)] : [])
-    }
-}
-
-/// What stands on the free ground under the picture, by its height: the key, and with it the colour bar where that fits too. A pane without
-/// the room keeps both on the picture. The picture's own size and place never change for them.
-nonisolated enum PatternGround: Equatable {
-    case none, key, keyAndColorbar
-
-    /// The gap between the picture and what stands under it.
-    static let gap: CGFloat = 6
-    static let keyHeight: CGFloat = 22
-    static let colorbarHeight: CGFloat = 40
-
-    static func under(_ box: CGSize, in available: CGSize) -> PatternGround {
-        let free = (available.height - box.height) / 2 - gap
-        return free >= colorbarHeight ? .keyAndColorbar : free >= keyHeight ? .key : .none
-    }
-}
-
-/// The key of the marks: under the picture one row in the window's own colours, which gives up whole entries when it is narrow; on the picture
-/// a plate with one row an entry. The marks' own views speak the words, so the key is silent.
-struct PatternKey: View {
-    let entries: [PatternKeyEntry]
-    let onPicture: Bool
-
-    var body: some View {
-        if onPicture {
-            VStack(alignment: .leading, spacing: 3) { rows(entries) }
-                .fixedSize()
-                .picturePlate()
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-        } else {
-            ViewThatFits(in: .horizontal) {
-                ForEach(Array(PatternKeyEntry.levels(entries).enumerated()), id: \.offset) { _, level in
-                    HStack(spacing: 14) { rows(level) }.fixedSize()
-                }
-            }
-            .font(.callout)
-            .foregroundStyle(.secondary)
-            .help(PatternKeyEntry.spoken(entries))
-            .accessibilityHidden(true)
-        }
-    }
-
-    private func rows(_ entries: [PatternKeyEntry]) -> some View {
-        ForEach(Array(entries.enumerated()), id: \.offset) { _, entry in
-            HStack(spacing: 5) {
-                if entry.sample != .none { PatternKeySample(sample: entry.sample) }
-                Text(entry.text).lineLimit(1)
-            }
-        }
-    }
-}
-
-/// The mark of one entry, drawn as on the pattern.
-private struct PatternKeySample: View {
-    let sample: PatternKeyEntry.Sample
-    private static let side: CGFloat = 16
-
-    var body: some View {
-        Canvas { context, size in
-            let middle = CGPoint(x: size.width / 2, y: size.height / 2)
-            let low = CGPoint(x: 2.5, y: size.height - 4), high = CGPoint(x: size.width - 2.5, y: 4)
-            switch sample {
-            case .none: break
-            case .disk: context.drawSpots(.found, at: [middle], radius: 5.5)
-            case .diskCentre: context.drawPoint(at: middle, color: SpotMark.found.ink.color, reach: 7)
-            case .predicted: context.drawSpots(.predicted, at: [middle])
-            case .label: context.drawPoint(at: middle, reach: 7)
-            case .fittedVector: context.drawFittedVector(from: low, to: high, head: 6)
-            case .referenceVector: context.drawReferenceVector(from: low, to: high)
-            case .ellipse:
-                context.strokeOnPicture(Path(ellipseIn: CGRect(x: 2, y: 4, width: size.width - 4, height: size.height - 8)),
-                                        with: PatternMarks.calibrationInk)
-            case .origin: context.drawPoint(at: middle, color: PatternMarks.calibrationInk, reach: 7)
-            case .claim(let mark): context.drawClaim(mark, at: [middle], radius: 5.5)
-            }
-        }
-        .frame(width: Self.side, height: Self.side)
-        .pictureMarks()
-        .accessibilityHidden(true)
     }
 }

@@ -229,7 +229,7 @@ struct DatasetInfoSections: View {
     var body: some View {
         datasetSection
         dimensionsSection
-        previewSection
+        DatasetPreviewSection()
         loadedViewSection
         // Its own view: it alone reads the scan position, so a scrub
         // invalidates this child and not the parent body (see the struct).
@@ -269,37 +269,6 @@ struct DatasetInfoSections: View {
         }
     }
 
-    @ViewBuilder
-    private var previewSection: some View {
-        if let preview = appState.datasetSession.preview {
-            InspectorSection("Preview") {
-                // INVARIANT I4: a sampled preview is not a result. The
-                // summary states the stride and is drawn FIRST, above the
-                // images, so nothing here can be read as a virtual image.
-                InspectorNote(preview.summary)
-                    .accessibilityIdentifier("preview.summary")
-                previewImage(
-                    "Real space", pixels: preview.realSpace.normalized(),
-                    width: preview.realSpace.width,
-                    height: preview.realSpace.height, colormap: .gray
-                )
-                previewImage(
-                    "Mean pattern", pixels: preview.meanDP.normalized(useLog: true),
-                    width: preview.meanDP.qx, height: preview.meanDP.qy,
-                    colormap: .viridis
-                )
-                previewImage(
-                    "Max pattern", pixels: preview.maxDP.normalized(useLog: true),
-                    width: preview.maxDP.qx, height: preview.maxDP.qy,
-                    colormap: .viridis
-                )
-                if preview.isSampled {
-                    InspectorNote("Not a result — cannot be exported or saved.")
-                }
-            }
-        }
-    }
-
     /// WHAT IS ACTUALLY LOADED, and what that cost the calibration: a cropped
     /// or binned cube is a DIFFERENT MEASUREMENT. Absent at full extent,
     /// deliberately — the section's presence is itself the signal that
@@ -335,6 +304,42 @@ struct DatasetInfoSections: View {
             InspectorValueRow("Outer r", String(format: "%.1f", locale: .autoupdatingCurrent, appState.aperture.outer))
         }
     }
+}
+
+/// The sampled preview an open leaves. A view of its own because its three images are normalised when its body runs: here that is once
+/// per preview, not on every tick of an aperture drag (#304).
+private struct DatasetPreviewSection: View {
+    @Environment(AppState.self) private var appState
+
+    var body: some View {
+        if let preview = appState.datasetSession.preview {
+            InspectorSection("Preview") {
+                // INVARIANT I4: a sampled preview is not a result. The
+                // summary states the stride and is drawn FIRST, above the
+                // images, so nothing here can be read as a virtual image.
+                InspectorNote(preview.summary)
+                    .accessibilityIdentifier("preview.summary")
+                previewImage(
+                    "Real space", pixels: preview.realSpace.normalized(),
+                    width: preview.realSpace.width,
+                    height: preview.realSpace.height, colormap: .gray
+                )
+                previewImage(
+                    "Mean pattern", pixels: preview.meanDP.normalized(useLog: true),
+                    width: preview.meanDP.qx, height: preview.meanDP.qy,
+                    colormap: .viridis
+                )
+                previewImage(
+                    "Max pattern", pixels: preview.maxDP.normalized(useLog: true),
+                    width: preview.maxDP.qx, height: preview.maxDP.qy,
+                    colormap: .viridis
+                )
+                if preview.isSampled {
+                    InspectorNote("Not a result — cannot be exported or saved.")
+                }
+            }
+        }
+    }
 
     /// One preview thumbnail. LETTERBOXED: `MetalImageView` maps the image to
     /// normalized view UVs, so a height-only frame stretches it to the
@@ -351,8 +356,7 @@ struct DatasetInfoSections: View {
             pixels: pixels, width: width, height: height,
             // `datasetSession.preview` is written exactly once per open, so the
             // dataset epoch IS this image's version — it changes precisely
-            // when the preview does, including a same-shape swap, and it is
-            // O(1) in a body that re-evaluates on every AppState change.
+            // when the preview does, including a same-shape swap.
             contentVersion: appState.datasetSession.epoch,
             colormap: colormap
         )
@@ -649,7 +653,6 @@ private struct SessionProductsSections: View {
         return InspectorStatusRow(title: name, systemImage: glyph.0, tint: glyph.1, status: detail ?? "")
             .help(state.staleReason ?? "")
     }
-
 }
 
 // MARK: Info — diagnostics

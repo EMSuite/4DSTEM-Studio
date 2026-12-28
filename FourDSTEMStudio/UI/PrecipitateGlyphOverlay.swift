@@ -34,6 +34,8 @@ struct PrecipitateGlyphOverlay: View {
         let imageToPane = transform.imageToPane
         let zoom = max(transform.zoom, 0.001)
         Canvas { context, _ in
+            typealias Label = (words: Text, corner: CGPoint, anchor: UnitPoint)
+            var labels: [Label] = [], reading: [Label] = []
             for g in set.shown(settings) {
                 let p = PrecipitateGlyphGeometry.place(g, gridWidth: set.width, gridHeight: set.height, paneSize: transform.imageBox)
                 // Never smaller than a visible dot: a one-pixel object is a speck at fit zoom.
@@ -52,10 +54,16 @@ struct PrecipitateGlyphOverlay: View {
                 }
                 if g.id == hover {
                     let text = Text(g.readout).font(PictureLook.labelFont.weight(.semibold)).foregroundStyle(.white)
-                    context.labelsOnPicture { $0.draw($0.resolve(text), at: CGPoint(x: bounds.maxX, y: bounds.maxY), anchor: .topLeading) }
+                    reading = [(text, CGPoint(x: bounds.maxX, y: bounds.maxY), .topLeading)]
                 } else if settings.labels {
                     let text = Text("#\(g.id)").font(.system(size: 10)).foregroundStyle(.white)
-                    context.labelsOnPicture { $0.draw($0.resolve(text), at: CGPoint(x: bounds.maxX, y: bounds.minY), anchor: .bottomLeading) }
+                    labels.append((text, CGPoint(x: bounds.maxX, y: bounds.minY), .bottomLeading))
+                }
+            }
+            // One layer for all of them (each runs its shadows over the whole pane), over every outline, the one under the pointer on top.
+            if !(labels + reading).isEmpty {
+                context.labelsOnPicture { layer in
+                    for label in labels + reading { layer.draw(layer.resolve(label.words), at: label.corner, anchor: label.anchor) }
                 }
             }
         }

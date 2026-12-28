@@ -246,7 +246,7 @@ extension AppState {
         return resultDisplayedValueRange.map {
             .colorbar(FigureColorbar(low: $0.low, high: $0.high, units: ResultWords.unit(displayedResultValueUnits),
                                      colormap: displayedResultColormap, gamma: displayedResultGamma,
-                                     masksNoData: raster.masksNoData))
+                                     masksNoData: raster.masksNoData, beyond: resultValuesBeyond))
         }
     }
 

@@ -51,6 +51,20 @@ final class ColormapAndCaptionTests: XCTestCase {
         XCTAssertTrue(state.publicationCaption.contains("0.5 Å/px"), state.publicationCaption)
     }
 
+    /// A picture says itself that its colours leave values out, in the caption and at the ends of the bar; one that shows every value says
+    /// nothing. Mutation: the window left out of the caption - red.
+    func testAnExportedMapSaysThatValuesLieBeyondItsBar() {
+        let state = AppState()
+        let strain: [Float] = (0..<1_000).map { $0 == 7 ? 0.4 : Float($0 % 21 - 10) * 0.001 }
+        state.publishProduct(kind: "strain_exx", displayName: "Strain", valueUnits: "strain", payload: .scalar(FloatImage(width: 40, height: 25, pixels: strain)))
+        XCTAssertTrue(state.publicationCaption.contains("of the points lie beyond the colour bar"), state.publicationCaption)
+        XCTAssertFalse(state.resultValuesBeyond.low)
+        XCTAssertTrue(state.resultValuesBeyond.high, "the one bad fit is above the bar's top")
+        state.publishProduct(kind: "acom_full_score", displayName: "Score", valueUnits: "dimensionless", payload: .scalar(FloatImage(width: 2, height: 2, pixels: [0, 1, 2, 3])))
+        XCTAssertFalse(state.publicationCaption.contains("beyond"), state.publicationCaption)
+        XCTAssertFalse(state.resultValuesBeyond.high)
+    }
+
     /// Mutation: always print both steps -> "5 × 5"; or always one -> "5" for 5 × 6.
     func testSquareSamplingCollapsesAndUnequalKeepsBoth() {
         XCTAssertEqual(SessionResultPresentation.sampling(row: 5, column: 5, units: "A"), "sampling 5 Å/px")

@@ -211,6 +211,10 @@ extension AppState {
                     ] {
             if let value = product.provenance[key] { parts.append("\(key)=\(value)") }
         }
+        // The colours at the bar's two ends also stand for every value beyond them.
+        if !showsACOMRegionReference, let beyond = ResultLook.beyondText(resultPresentation.shareBeyondWindow) {
+            parts.append(beyond + " the colour bar")
+        }
         // Only when it is not the default: a figure that HAS been reoriented
         // must say so on its face, and one that has not should not carry noise.
         if !realSpaceDisplayIsDefault {

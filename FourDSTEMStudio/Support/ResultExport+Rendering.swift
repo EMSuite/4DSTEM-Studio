@@ -142,6 +142,11 @@ struct FigureColorbar {
     var colormap: ColormapKind
     var gamma: Float = 1
     var masksNoData = false
+    /// The ends that values lie beyond: "≥ 0.006" at the top, "≤ -0.006" at the bottom.
+    var beyond = (low: false, high: false)
+
+    private var lowText: String { (beyond.low ? "≤ " : "") + String(format: "%.4g", low) }
+    private var highText: String { (beyond.high ? "≥ " : "") + String(format: "%.4g", high) }
 
     private static var attributes: [NSAttributedString.Key: Any] {
         [.font: NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .regular), .foregroundColor: NSColor.white]
@@ -150,7 +155,7 @@ struct FigureColorbar {
     /// The width of the strip with its texts, never less than the 62 pt the single-image export keeps for it.
     var textWidth: CGFloat {
         func width(_ text: String) -> CGFloat { ceil((text as NSString).size(withAttributes: Self.attributes).width) + 1 }
-        return max(62, width(units), 19 + max(width(String(format: "%.4g", high)), width(String(format: "%.4g", low))))
+        return max(62, width(units), 19 + max(width(highText), width(lowText)))
     }
 
     /// Draws into the current graphics context (y up): the strip in `bar`, the texts around it, the unit in the 17 pt under it.
@@ -165,9 +170,9 @@ struct FigureColorbar {
             NSRect(x: bar.minX, y: bar.minY + CGFloat(index) / 256 * bar.height,
                    width: bar.width, height: max(1, bar.height / 256 + 0.5)).fill()
         }
-        (String(format: "%.4g", high) as NSString).draw(
+        (highText as NSString).draw(
             at: NSPoint(x: bar.minX + 19, y: bar.minY + bar.height - 12), withAttributes: Self.attributes)
-        (String(format: "%.4g", low) as NSString).draw(
+        (lowText as NSString).draw(
             at: NSPoint(x: bar.minX + 19, y: bar.minY), withAttributes: Self.attributes)
         (units as NSString).draw(
             in: NSRect(x: bar.minX, y: bar.minY - 17, width: unitsWidth, height: 14), withAttributes: Self.attributes)

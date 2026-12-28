@@ -333,6 +333,14 @@ extension AppState {
         return ResultLook.beyondText(resultPresentation.shareBeyondWindow)
     }
 
+    /// Which ends of the window have values beyond them. An exported bar says it itself, for images too: it travels without the app.
+    var resultValuesBeyond: (low: Bool, high: Bool) {
+        guard !showsACOMRegionReference, resultPresentation.shareBeyondWindow > 0,
+              let image = displayedResultImage, let range = resultDisplayedValueRange else { return (false, false) }
+        let (low, high) = image.minMax, slack = (range.high - range.low) * 1e-5
+        return (Double(low) < range.low - slack, Double(high) > range.high + slack)
+    }
+
     /// Raw-value endpoints of the quality field currently being inspected, for
     /// its colorbar. `nil` when no quality field is being inspected.
     var displayedQualityValueRange: (low: Double, high: Double)? {

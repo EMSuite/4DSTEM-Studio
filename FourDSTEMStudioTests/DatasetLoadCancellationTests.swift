@@ -187,8 +187,7 @@ final class DatasetLoadCancellationTests: XCTestCase {
 
 // MARK: - Concurrent opens (2026-09-11)
 
-/// Why `AppState.openFile` refuses a second load, recorded here because
-/// `AppState.swift` is under the C5 line budget and this file is not.
+/// Why `AppState.openFile` refuses a second load.
 ///
 /// The bundled HDF5 is built `Threadsafety: OFF`: `nm -m libhdf5.dylib` shows
 /// `_H5E_stack_g` as `(__DATA,__common) external` — a plain process global with

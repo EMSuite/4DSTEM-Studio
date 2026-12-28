@@ -243,9 +243,7 @@ package final class ACOMSession {
         invalidateResult()
     }
 
-    /// Dataset activation's ACOM reset (moved out of `AppState.activate`,
-    /// C7 session 2, to hold the line budget in `AppState.swift`/
-    /// `ResultExport.swift`): every plan/result/run fact plus the region
+    /// Dataset activation's ACOM reset (moved out of `AppState.activate`): every plan/result/run fact plus the region
     /// controls, back to their just-opened defaults. `scope` and
     /// `regionRadius` fire their AppState-owned hooks like any other write,
     /// unchanged from when these assignments lived in `AppState`. Order

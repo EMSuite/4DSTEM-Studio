@@ -62,6 +62,8 @@ final class DatasetSessionTests: XCTestCase {
         XCTAssertTrue(session.loadCancellation === newer)
         XCTAssertEqual(session.loadingStatus, "Opening B…")
         XCTAssertTrue(session.canCancelLoad, "Cancel must stay armed for the running load")
+        XCTAssertFalse(session.owns(older), "a late progress report of the older load is dropped")
+        XCTAssertTrue(session.owns(newer))
 
         XCTAssertTrue(session.finishLoading(owner: newer))
         XCTAssertFalse(session.isLoading)

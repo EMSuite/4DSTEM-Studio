@@ -144,7 +144,7 @@ extension Mac4DSTEMAgentDoor {
             do { made = try state.resultExportImage(scale: scale) } catch {
                 return .refusal(status: 404, message: error.localizedDescription)
             }
-            let properties = AppState.pngProperties(title: state.currentResultDisplayName,
+            let properties = AppState.pngProperties(title: state.displayedResultName,
                                                     record: state.exportedImageProvenanceRecord(), pixelScale: scale)
             // Encoded in memory, then written only as a new file (O_EXCL): a file or link that appeared after the check above is
             // never replaced or followed.

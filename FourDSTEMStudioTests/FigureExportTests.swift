@@ -445,6 +445,32 @@ final class FigureExportTests: XCTestCase {
         check(try raster(pdf: state.figurePDF(chosen: ids).data, scale: 2), 2, "PDF")
     }
 
+    /// While the ACOM region reference is shown, the export's colours, key, name and unit are the reference's, not those of the result
+    /// kept behind it. Red before: the pixels took the kept result's diverging map and clipped window.
+    func testTheRegionReferenceIsExportedInItsOwnColours() throws {
+        let state = AppState()
+        state.navigation.workspaceArea = .map
+        state.navigation.analysisMode = .acom
+        state.scanNavigationImage = FloatImage(width: 4, height: 2, pixels: (0..<8).map(Float.init))
+        state.acomSession.scope = .selectedRegion
+        state.acomSession.regionSelectionActive = true
+        state.publishProduct(kind: "strain_xx", displayName: "Kept result", valueUnits: "strain",
+                             payload: .scalar(FloatImage(width: 4, height: 2, pixels: (0..<8).map { Float($0) - 4 })))
+        state.resultPresentation.resultColormap = .rdbu
+        state.resultPresentation.displayRangeLo = 0.4; state.resultPresentation.displayRangeHi = 0.6
+        XCTAssertTrue(state.showsACOMRegionReference)
+        let panel = try XCTUnwrap(state.figurePanels(chosen: [FigureChoice.resultID]).first)
+        XCTAssertEqual(panel.label, state.displayedResultName)
+        guard case .colorbar(let bar)? = panel.key else { return XCTFail("no colour scale") }
+        XCTAssertEqual(bar.low, 0); XCTAssertEqual(bar.high, 7); XCTAssertEqual(bar.units, "intensity"); XCTAssertEqual(bar.colormap, .viridis)
+        let lut = Colormaps.lutRGBA(.viridis, count: 256), pixels = raster(panel.image)
+        for (x, y, i) in [(0, 0, 0), (3, 1, 255)] {
+            let seen = pixels.rgb(x, y)
+            XCTAssertTrue(abs(seen.r - Int(lut[4 * i])) < 14 && abs(seen.g - Int(lut[4 * i + 1])) < 14 && abs(seen.b - Int(lut[4 * i + 2])) < 14, "(\(x), \(y)): \(seen)")
+        }
+        XCTAssertEqual(state.exportedImageProvenanceRecord()["value_units"] as? String, "intensity")
+    }
+
     /// A key wider than nothing widens its column only, and one taller than its image deepens the row. Mutation: `plan` ignores `keys`.
     func testAKeyMakesRoomInItsColumnAndRow() {
         let bare = FigureLayout.plan([("a", 100, 100), ("b", 100, 100)])
@@ -553,7 +579,7 @@ final class FigureExportTests: XCTestCase {
         let state = windowWithPatternAndResult()
         let ids: Set<String> = [FigureChoice.resultID, FigureChoice.patternID]
         let panels = state.figurePanels(chosen: ids)
-        let plan = FigureLayout.plan(panels.map { ($0.label, $0.image.width, $0.image.height) })
+        let plan = FigureRendering.plan(panels)
 
         state.preferences.figureFormat = .png; state.preferences.exportScale = .two
         let png = try state.figureFile(chosen: ids)

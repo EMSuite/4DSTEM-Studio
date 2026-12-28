@@ -199,18 +199,6 @@ extension AppState {
         librarySettings.kMaxInvAngstrom = phaseLibraryKMax(setting: referenceSettings.kMaxInvAngstrom,
                                                            origin: origin, descriptor: descriptor)
 
-        let library: PhaseReferenceLibrary
-        do {
-            library = try PhaseReferenceLibrary.build(phases: definitions,
-                                                      settings: librarySettings)
-        } catch is CancellationError {
-            return .cancelled
-        } catch let failure as PhaseReferenceLibrary.Failure {
-            return .failed(Self.phaseLibraryFailureMessage(failure))
-        } catch {
-            return .failed(Self.errorDetail(error))
-        }
-
         // Taken with the vectors above, before the awaits: a calibration
         // edited while the matcher runs must not be recorded as the run's.
         let calibrationStamp = PhaseMappingProduct.CalibrationStamp(
@@ -225,13 +213,34 @@ extension AppState {
         let invAngstromPerPixel = scale.invAngstromPerPixel
 
         let cancellation = beginCancellableOperation(
-            "Phase mapping",
-            status: "Matching \(calibrated.vectors.peaks.count) patterns against "
-                  + "\(library.entries.count) reference orientations…",
-            totalUnits: calibrated.vectors.peaks.count
-        )
+            "Phase mapping", status: "Building the reference orientations…", totalUnits: calibrated.vectors.peaks.count)
         defer { finishCancellableOperation(cancellation) }
         let epoch = datasetSession.epoch
+
+        // Off the main thread: every phase at every in-plane step is simulated here (#575).
+        let builtSettings = librarySettings
+        let library: PhaseReferenceLibrary
+        do {
+            library = try await Task.detached(priority: .userInitiated) {
+                try PhaseReferenceLibrary.build(phases: definitions, settings: builtSettings, isCancelled: { cancellation.isCancelled })
+            }.value
+        } catch is CancellationError {
+            return .cancelled
+        } catch {
+            guard epoch == datasetSession.epoch else {
+                return .failed("The dataset changed while phase mapping was running.")
+            }
+            let reason = (error as? PhaseReferenceLibrary.Failure).map(Self.phaseLibraryFailureMessage) ?? Self.errorDetail(error)
+            statusText = reason   // the status line says "Building…" by now, so the reason is not shown for us
+            return .failed(reason)
+        }
+        guard epoch == datasetSession.epoch else {
+            return .failed("The dataset changed while phase mapping was running.")
+        }
+        guard !cancellation.isCancelled else { return .cancelled }
+        updateCancellableOperation(
+            cancellation, progress: 0,
+            status: "Matching \(calibrated.vectors.peaks.count) patterns against \(library.entries.count) reference orientations…")
 
         let progress: @Sendable (Double) -> Void = { [weak self] fraction in
             Task { @MainActor [weak self] in

@@ -19,7 +19,7 @@ import DSTEMCore
 import Observation
 
 package enum StrainReferenceMode: String, CaseIterable, Identifiable {
-    case wholeScan = "Whole-scan mean"
+    case wholeScan = "Whole-scan median"
     case selectedRegion = "Current real-space ROI"
     package var id: String { rawValue }
 }

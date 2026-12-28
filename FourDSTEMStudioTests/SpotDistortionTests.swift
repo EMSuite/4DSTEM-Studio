@@ -156,6 +156,15 @@ final class SpotDistortionTests: XCTestCase {
         // With no phase list the Orientation task's crystal is the one used.
         state.phaseMapping.phases = []
         XCTAssertEqual(state.spotDistortionModel?.id, beta.id)
+
+        // #575: applying it writes the scale as every other Q route does, so the record holds it. Red before: no Q node.
+        state.applySpotDistortion()
+        XCTAssertEqual(state.calibrationSession.calibration.qPixelSize, fit.invAngstromPerPixel)
+        XCTAssertEqual(state.calibrationSession.provenance.qScale, .measuredInApp)
+        let node = try XCTUnwrap(state.replay.lineage.activeNodes().last { $0.kind == "calibration_q" })
+        XCTAssertEqual(node.parameters["q_pixel_size"], String(fit.invAngstromPerPixel))
+        XCTAssertEqual(node.parameters["method"], "spot_distortion")
+        XCTAssertTrue(state.replay.lineage.activeNodes().contains { $0.kind == "calibration_ellipse" })
     }
 
     /// mac4DSTEM#312: a CIF added as a phase joins the imported list and leaves the Orientation task's crystal as it was;

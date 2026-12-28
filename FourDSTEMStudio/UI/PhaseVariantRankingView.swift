@@ -45,6 +45,7 @@ struct PhaseVariantRankingView: View {
                 }
                 InspectorNote("Mean distance in Å⁻¹, lower is better, with its lead over the next. "
                               + "\(ranking.ownVectorCount) of \(ranking.vectorCount) disks are not the matrix's.")
+                if let left = ranking.unrankedNote { InspectorNote(left) }
             } else if let note {
                 InspectorNote(note)
             }
@@ -54,7 +55,12 @@ struct PhaseVariantRankingView: View {
         .task(id: key) {
             let selected = appState.selectedScan
             let (request, refusal) = appState.phaseVariantRequest(x: selected.x, y: selected.y)
-            guard let request else { ranking = nil; note = refusal; return }
+            // The ranking of the position before must not stand beside this one while it is worked out (#568).
+            ranking = nil
+            guard let request else { note = refusal; return }
+            note = "Matching…"
+            // A drag over the scan passes many positions: rank the one it rests on.
+            do { try await Task.sleep(for: .milliseconds(120)) } catch { return }
             let result = await Task.detached(priority: .userInitiated) { request.answer() }.value
             guard !Task.isCancelled else { return }
             switch result {

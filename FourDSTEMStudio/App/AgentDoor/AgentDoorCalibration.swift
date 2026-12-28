@@ -133,7 +133,7 @@ extension Mac4DSTEMAgentDoor {
                 runID = state.agentRun(step.rawValue) { await state.calibrateOrigin() }
             case .originFromBraggPeaks:
                 // One call, as the row's button (#511): Detect All Disks when no current detection exists, then the origin.
-                runID = state.agentRun(step.rawValue) { await state.originFromBraggPeaksInOneStep() }
+                runID = state.agentRunWithOutcome(step.rawValue) { await state.originFromBraggPeaksInOneStep() }
             case .ellipse:
                 let inner = call.arguments["fit_inner_px"].flatMap(Double.init) ?? session.ellipseFitInnerRadius
                 let outer = call.arguments["fit_outer_px"].flatMap(Double.init) ?? session.ellipseFitOuterRadius
@@ -206,6 +206,12 @@ extension Mac4DSTEMAgentDoor {
             state.statusText = "An agent started \(step.title)."
             var answer: [String: Any] = ["started": step.rawValue]
             if let runID { answer["run_id"] = runID }
+            if step == .qFromZoneAxis {
+                let input = state.qCalibration.zoneAxisInput
+                answer["zone_axis"] = input.zoneAxis
+                answer["hidden_radius_px"] = AgentJSON.number(input.hiddenRadiusPixels)
+                answer["position"] = input.selectedPositionOnly ? [state.selectedScan.x, state.selectedScan.y] as Any : "all" as Any
+            }
             return .json(answer)
         },
     ]

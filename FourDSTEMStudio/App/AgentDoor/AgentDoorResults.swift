@@ -181,7 +181,8 @@ extension Mac4DSTEMAgentDoor {
                 return .refusal(status: 500, message: "\(target.lastPathComponent) was not written: \(error.localizedDescription)")
             }
             state.recordExportRun(format: what == "bundle" ? "emd_scientific_bundle" : "emd_realslice",
-                                  fileName: target.lastPathComponent, productKind: maps.first?.kind)
+                                  fileName: target.lastPathComponent, productKind: maps.first?.kind,
+                                  productIsPartOfScan: maps.first?.provenance["scan_region"] != nil)
             state.agentLastExport = AgentExportOutcome(file: target.lastPathComponent, state: .written)
             state.statusText = "An agent exported \(maps.count) field(s) → \(target.lastPathComponent) in the Agent folder."
             return .json(["saved": folder.relativePath(of: target), "fields": maps.map(\.kind),

@@ -92,6 +92,19 @@ package nonisolated struct CalibrationProvenance: Equatable, Sendable {
     /// The last Calibrate Origin ran on a spot pattern (several disks as bright as the beam), where the centre of mass follows
     /// the spots and not the beam. The Origin & probe row then points to "Origin from Bragg Peaks"; that run clears it.
     package var suggestsOriginFromBraggPeaks = false
+    /// What the session's record says against the origin it restored (#568): the row and the badge would otherwise forget it at a
+    /// reopen. Read through `restoredOriginConcern(for:)`, so a new origin retires it.
+    package var recordedOriginConcern: RestoredOriginConcern?
+
+    package nonisolated enum RestoredOriginConcern: Equatable, Sendable { case setByHand, scattered }
+
+    /// The recorded concern while the restored origin is still the one in force.
+    package func restoredOriginConcern(for calibration: Calibration) -> RestoredOriginConcern? {
+        switch calibration.originProvenance {
+        case .sessionMaps, .sessionMean: recordedOriginConcern
+        default: nil
+        }
+    }
     /// What the known-crystal Q calibration could NOT check about the scale it
     /// produced (lane Q, 2026-09-30): "Shell ratio unchecked — …". Shown on the
     /// Q row only while that row still describes the value it was written for —
@@ -400,6 +413,7 @@ package struct CalibrationReadinessReport: Equatable, Sendable {
     /// py4DSTEM's `get_origin` scatters the same way there (it takes the centre of mass about the brightest disk, which on a spot
     /// pattern is often not the beam). Such an origin reads "Flagged", never "Measured", on the row, the overlay key and the door.
     package static func originIsFlagged(calibration: Calibration, provenance: CalibrationProvenance) -> Bool {
+        if calibration.originBeamStopIsAcceptable, provenance.restoredOriginConcern(for: calibration) == .scattered { return true }
         guard calibration.originProvenance == .fitted, provenance.suggestsOriginFromBraggPeaks,
               calibration.originBeamStopIsAcceptable, let residual = calibration.judgedOriginResidual else { return false }
         return residual > Calibration.centreOfMassScatterHintPixels
@@ -460,13 +474,12 @@ package struct CalibrationReadinessReport: Equatable, Sendable {
             // The excluded fraction reaches the reader who sees the NUMBER,
             // which is the reader who would otherwise over-trust it — the
             // owner's §6a decision, 2026-08-28. Shown whether the fit passed or
-            // failed: "2.19 px over 73% of positions" is a different claim from
-            // "2.19 px over all of them", and only one of them is being made.
+            // failed. The RMS is over ALL positions (`judgedOriginResidual`), the excluded ones too, and the row says so (#575).
             if let excluded = calibration.origin?.excludedFraction,
                excluded > Calibration.excludedFractionDisclosureFloor {
                 originDetail += String(
-                    format: " over %.0f%% of positions (%.0f%% excluded as outliers)",
-                    Double(1 - excluded) * 100, Double(excluded) * 100
+                    format: " over all positions (%.0f%% of them left out of the fit as outliers)",
+                    Double(excluded) * 100
                 )
             }
             if !calibration.originResidualIsAcceptable {
@@ -722,13 +735,13 @@ package nonisolated struct OriginMaps: Sendable {
               !measuredX.isEmpty else { return nil }
         let count = measuredX.count
 
-        var accumulator: Float = 0
+        var accumulator = 0.0   // Double, as in `Calibration.meanOrigin`
         for index in 0..<count {
-            let dx = measuredX[index] - fittedX[index]
-            let dy = measuredY[index] - fittedY[index]
+            let dx = Double(measuredX[index]) - Double(fittedX[index])
+            let dy = Double(measuredY[index]) - Double(fittedY[index])
             accumulator += dx * dx + dy * dy
         }
-        return (accumulator / Float(count)).squareRoot()
+        return Float((accumulator / Double(count)).squareRoot())
     }
 
     /// Fitted origins interleaved as [x0, y0, x1, y1, ...].
@@ -1115,8 +1128,8 @@ package nonisolated struct Calibration: Sendable {
         guard !originResidualIsAcceptable, let residual = judgedOriginResidual else { return nil }
         let excluded = origin?.excludedFraction
         let scope = (excluded ?? 0) > Self.excludedFractionDisclosureFloor
-            ? String(format: " over the %.0f%% of scan positions the robust fit kept",
-                     Double(1 - (excluded ?? 0)) * 100)
+            ? String(format: " over all scan positions, %.0f%% of them left out of the fit as outliers,",
+                     Double(excluded ?? 0) * 100)
             : ""
         return String(
             format: "Origin fit RMS %.4g px%@ exceeds the %.4g px probe radius — Bragg vectors are "
@@ -1254,9 +1267,10 @@ package nonisolated struct Calibration: Sendable {
     package nonisolated var meanOrigin: (x: Float, y: Float)? {
         guard let origin, !origin.fittedX.isEmpty,
               origin.fittedY.count == origin.fittedX.count else { return nil }
-        let count = Float(origin.fittedX.count)
-        let x = origin.fittedX.reduce(0, +) / count
-        let y = origin.fittedY.reduce(0, +) / count
+        // Summed in Double: a running Float32 sum over 512 × 512 positions is off by 0.07 px (#575).
+        let count = Double(origin.fittedX.count)
+        let x = Float(origin.fittedX.reduce(0.0) { $0 + Double($1) } / count)
+        let y = Float(origin.fittedY.reduce(0.0) { $0 + Double($1) } / count)
         guard x.isFinite, y.isFinite else { return nil }
         return (x, y)
     }

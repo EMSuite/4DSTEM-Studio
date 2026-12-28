@@ -41,6 +41,10 @@ final class PtychographySettings {
     var c12aAngstrom: Double = 0
     var c12bAngstrom: Double = 0
 
+    /// The probe radius typed in this task, detector pixels; nil uses the calibrated one (`AppState.ptychographyProbeRadius`).
+    /// Not a calibration: the disks and the other tasks keep the measured radius (#574).
+    var typedProbeRadiusPixels: Float?
+
     /// Take a recorded probe back (saved-control rehydration): defocus and the two astigmatism numbers. The probe has no
     /// higher-order terms (the "Take higher-order terms" control was removed 2026-10-01: on the default alignment the fit's
     /// C21/C23 are unobservable), so a stored C21/C23 is NOT applied; `applySelectedSavedControls` says so.
@@ -79,6 +83,7 @@ final class PtychographySettings {
     /// Another dataset opened (#538): every control back to its default. A carried defocus is a wrong probe.
     func resetSettingsForNewDataset() {
         apply(PtychographySettings().replaySettings)
+        typedProbeRadiusPixels = nil
     }
 
     /// The aberrations the next run builds its probe with.

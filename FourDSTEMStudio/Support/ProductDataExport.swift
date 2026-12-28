@@ -88,7 +88,8 @@ extension AppState {
                 }.value
                 guard self.isCurrentOperation(token) else { return }
                 self.recordExportRun(format: "emd_realslice", fileName: url.lastPathComponent,
-                                     productKind: map.kind)   // lineage sink (ADR 047)
+                                     productKind: map.kind,
+                                     productIsPartOfScan: map.provenance["scan_region"] != nil)   // lineage sink (ADR 047)
                 self.statusText = "Exported \(map.displayName) → \(url.lastPathComponent)"
             } catch BraggVectorEMDWriter.WriterError.cancelled {
                 self.statusText = "Data export cancelled"

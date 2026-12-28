@@ -95,7 +95,7 @@ final class AgentDoorAnalysesTests: XCTestCase {
     /// Waits, as an agent does after a busy refusal, until the window has no run in flight (#369). Fails after 60 s.
     private func waitUntilIdle(_ state: AppState) async throws {
         let deadline = Date().addingTimeInterval(60)
-        while state.isBusy || state.resultPresentation.vdInFlight {
+        while state.isBusy || state.resultPresentation.vdInFlight || state.agentLastRun?.finished == false {
             guard Date() < deadline else { return XCTFail("the window stayed busy for 60 s") }
             try await Task.sleep(for: .milliseconds(20))
         }
@@ -173,6 +173,7 @@ final class AgentDoorAnalysesTests: XCTestCase {
     func testTheVirtualDetectorAndTheImagingViewFollowTheAgent() async throws {
         let state = enrolledState()
         await state.openDemoFixture()
+        state.navigation.analysisMode = .strain
         let set = try await call("set_virtual_detector", ["shape": "annulus", "center_x": 30, "center_y": 31, "inner": 4, "outer": 9])
         XCTAssertFalse(set.refused, set.text)
         XCTAssertEqual(state.resultPresentation.virtualShape, .annulus)
@@ -180,6 +181,16 @@ final class AgentDoorAnalysesTests: XCTestCase {
         XCTAssertEqual(Double(state.aperture.outer), 9, accuracy: 0.51)
         let detector = try XCTUnwrap(try object(set.text)["detector"] as? [String: Any])
         XCTAssertEqual(detector["shape"] as? String, "annulus")
+        // #573: under another task nothing is computed; under the virtual detector the call is one run a job can wait for. Red before: no run_id.
+        XCTAssertNil(try object(set.text)["run_id"])
+        state.navigation.analysisMode = .virtualDetector
+        try await waitUntilIdle(state)
+        let again = try await call("set_virtual_detector", ["inner": 5, "outer": 10])
+        XCTAssertEqual(try object(again.text)["run_id"] as? Int, state.agentLastRun?.id, again.text)
+        XCTAssertEqual(state.agentLastRun?.name, "set_virtual_detector")
+        for _ in 0..<1000 where state.agentLastRun?.finished != true { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(state.agentLastRun?.finished, true)
+        XCTAssertNil(state.agentLastRun?.error)
 
         // Each typed field commits a full virtual-detector run (`ApertureEntry.apply` -> `commitApertureChange`), and a busy window
         // refuses the next tool. An agent waits for the window, so the test does too: on a loaded 3-core CI runner the runs were
@@ -237,8 +248,8 @@ final class AgentDoorAnalysesTests: XCTestCase {
         withExtendedLifetime(state) {}
     }
 
-    private func publishFixtureMap(_ state: AppState) async {
-        var map = PhaseMap(width: 6, height: 6, matrixEntryIndex: 0, phaseNames: ["Al", "T1"], matrixPhaseIndex: 0)
+    private func publishFixtureMap(_ state: AppState, phaseNames: [String] = ["Al", "T1"]) async {
+        var map = PhaseMap(width: 6, height: 6, matrixEntryIndex: 0, phaseNames: phaseNames, matrixPhaseIndex: 0)
         for i in map.results.indices { map.results[i].verdict = .matrix; map.results[i].phaseIndex = 0 }
         for (r, c) in [(1, 1), (1, 2), (2, 1), (2, 2)] { map.results[r * 6 + c].verdict = .indexed; map.results[r * 6 + c].phaseIndex = 1 }
         state.phaseMapping.publish(map, ranWith: PhaseMappingProduct.RunRecord(
@@ -287,6 +298,11 @@ final class AgentDoorAnalysesTests: XCTestCase {
         let state = enrolledState()
         let early = try await call("set_precipitates", ["labels": true])
         XCTAssertTrue(early.refused, "no phase map yet")
+        // #573: a name two phases share is refused, not taken as the first one. Red before: the call was taken.
+        await publishFixtureMap(state, phaseNames: ["Al", "T1", "T1"])
+        let twins = try await call("set_precipitates", ["count_variants": true, "variant_phase": "T1"])
+        XCTAssertTrue(twins.refused && twins.text.contains("Two phases"), twins.text)
+        XCTAssertNil(state.precipitateVariantSettings)
         await publishFixtureMap(state)
         let set = try await call("set_precipitates", ["labels": true, "on_panes": true, "minimum_size_px": 3,
                                                       "thickness_nm": 80, "thickness_source": "CBED fringes", "show": "objects"])
@@ -296,6 +312,11 @@ final class AgentDoorAnalysesTests: XCTestCase {
         XCTAssertEqual(state.precipitateClassification.minimumObjectAreaPx, 3)
         XCTAssertEqual(try XCTUnwrap(state.precipitateThickness?.nanometres), 80, accuracy: 1e-12)
         XCTAssertEqual(state.precipitateThickness?.source, "CBED fringes")
+        // #573: a refused call changes nothing. Red before: the size and the thickness were set, then the call was refused.
+        let refused = try await call("set_precipitates", ["minimum_size_px": 9, "thickness_nm": 50, "agreement_min": 0.5])
+        XCTAssertTrue(refused.refused, "variant counting is off: \(refused.text)")
+        XCTAssertEqual(state.precipitateClassification.minimumObjectAreaPx, 3)
+        XCTAssertEqual(try XCTUnwrap(state.precipitateThickness?.nanometres), 80, accuracy: 1e-12)
         let cleared = try await call("set_precipitates", ["clear_thickness": true])
         XCTAssertFalse(cleared.refused, cleared.text)
         XCTAssertNil(state.precipitateThickness)

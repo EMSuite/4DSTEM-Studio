@@ -82,7 +82,7 @@ extension AppState {
     #endif
 
     func scheduleLiveVirtualDetector() {
-        guard navigation.analysisMode == .virtualDetector else { return }
+        guard navigation.analysisMode == .virtualDetector, !agentSetsVirtualDetector else { return }
         if resultPresentation.vdInFlight { resultPresentation.vdPending = true; return }
         resultPresentation.vdInFlight = true
         Task {
@@ -92,8 +92,15 @@ extension AppState {
         }
     }
 
+    /// The window saw the detector's shape change. A door call that changed it runs the image itself (`agentSetsVirtualDetector`).
+    func commitShapeChange() {
+        let ranByAgent = agentRanShape == resultPresentation.virtualShape
+        agentRanShape = nil
+        if !ranByAgent { commitApertureChange() }
+    }
+
     func commitApertureChange() {
-        guard navigation.analysisMode == .virtualDetector else { return }
+        guard navigation.analysisMode == .virtualDetector, !agentSetsVirtualDetector else { return }
         // A replayed virtual-detector step sets the shape and aperture itself and
         // computes the image; the view's change handler must not run a second one.
         guard !promoteRunRefusesUserRuns else { return }
@@ -288,6 +295,7 @@ extension AppState {
             resultPresentation.virtualShape = preset == .brightField ? .circle : .annulus
         }
         if navigation.analysisMode != .virtualDetector { navigation.analysisMode = .virtualDetector }
+        guard !agentSetsVirtualDetector else { return }
         Task { await runVirtualDetector() }
     }
 

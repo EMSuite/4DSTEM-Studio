@@ -807,13 +807,14 @@ package nonisolated enum OriginCalibration {
         targetDescriptor t: DatasetDescriptor,
         mode: ProbeKernelMode = .flat,
         probePath: String? = nil,
-        cancellation: AnalysisCancellationToken? = nil
+        cancellation: AnalysisCancellationToken? = nil,
+        progress: (@Sendable (Double) -> Void)? = nil
     ) async throws -> (kernel: ProbeKernel, meanDP: [Float], radius: Float, centreX: Float, centreY: Float) {
         guard v.qy == t.qy, v.qx == t.qx else {
             throw OriginCalibrationError.detectorMismatch(vacuum: (v.qx, v.qy), target: (t.qx, t.qy))
         }
         let statistics = try await VirtualDetector.tiledDPStatistics(
-            data: vacuum, descriptor: v, cancellation: cancellation)
+            data: vacuum, descriptor: v, cancellation: cancellation, progress: progress)
         guard let size = probeSize(dp: statistics.meanDP, qy: v.qy, qx: v.qx) else {
             throw OriginCalibrationError.probeNotMeasurable
         }

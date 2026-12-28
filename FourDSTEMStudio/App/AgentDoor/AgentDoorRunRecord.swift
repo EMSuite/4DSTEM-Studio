@@ -88,6 +88,14 @@ extension AppState {
         return id
     }
 
+    /// The detection on the pattern shown, begun by a tool that changed its settings: `agentDisksReady` is false from now until
+    /// the disks of the new settings are in, so a job's next step does not read the old ones (#573).
+    func agentDetectsShownPattern() {
+        guard navigation.analysisMode == .disks, probeKernel != nil else { return }
+        detectedPatternScan = nil
+        Task { await detectCurrentPattern() }
+    }
+
     /// Notes on the door's run in progress, if there is one, that it was stopped.
     func noteAgentRunStopped() {
         if agentLastRun?.finished == false { agentLastRun?.stopped = true }

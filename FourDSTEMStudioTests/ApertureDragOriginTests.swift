@@ -172,16 +172,18 @@ final class ApertureRadiusDragKeepsFittedOriginTests: XCTestCase {
         XCTAssertEqual(uses.filter(\.changed).map(\.kind), ["calibration_origin"])
     }
 
-    /// A centre dragged with no fit to displace records nothing: there is no
-    /// fitted origin to have replaced. Mutation it catches: the record moved
-    /// out of the `if let displaced` branch into the whole centre-change branch.
-    func testACentreDragWithNoFitSetAsideRecordsNoNode() {
+    /// A centre by hand is recorded with no fit to displace too (#568): the session's record is what tells a reopen that the
+    /// origin is no measurement. Mutation it catches: the record back inside the `if let displaced` branch.
+    func testACentreByHandIsRecordedWithoutAFitToo() throws {
         let state = AppState()
         state.aperture = Aperture(centerX: 69.3133, centerY: 54.5009, inner: 0, outer: 20)
         dragCentre(state)
         XCTAssertEqual(state.calibrationSession.calibration.originProvenance, .manual, "precondition")
         XCTAssertFalse(state.canRestoreFittedOrigin)
-        XCTAssertTrue(state.replay.lineage.nodes.isEmpty)
+        let node = try XCTUnwrap(activeOrigin(state))
+        XCTAssertEqual(node.parameters["method"], "manual")
+        XCTAssertEqual(node.parameters["origin_x_px"], state.calibrationSession.calibration.recordedOriginX.map { String($0) })
+        XCTAssertEqual(state.replay.lineage.nodes.count, 1)
     }
 
     /// A second drag tick adds nothing (the run would collapse in place anyway,

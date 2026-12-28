@@ -95,7 +95,7 @@ extension AppState {
                         + "Check g₁ and g₂, or switch the basis back to Automatic."
                     : "The peak population is healthy, but no single lattice explains "
                         + "enough of it — which is what happens when the reference "
-                        + "averages over regions with different lattices. "
+                        + "covers regions with different lattices. "
                         + (strain.referenceMode == .wholeScan
                            ? "Pick an unstrained region as the reference instead."
                            : "Try a different reference region, or set g₁ and g₂ manually.")

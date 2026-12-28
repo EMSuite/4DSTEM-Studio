@@ -884,7 +884,7 @@ package final class PhaseMappingProduct {
         "Phase map (\(candidatePhases) candidate\(candidatePhases == 1 ? "" : "s")\(partOfScan ? ", part of the scan" : ""))"
     }
 
-    /// The fitted distortion in words: the scale error (above 1 when the Å⁻¹ per pixel in use is too small), the stretch of the long
+    /// The fitted distortion in words: the scale error (above 1 when the Å⁻¹ per pixel in use is too large), the stretch of the long
     /// axis over the short one and its direction, and the fit's residual.
     package nonisolated static func matrixDistortionText(_ d: MatrixSpotDistortion) -> String {
         String(format: "scale ×%.4f, stretch ×%.4f along %.0f°, residual %.4f Å⁻¹ from %d disks",

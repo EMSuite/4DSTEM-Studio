@@ -365,7 +365,8 @@ extension AppState {
             state.statusText = "Exported \(url.lastPathComponent)"
             state.recordExportRun(format: format, fileName: url.lastPathComponent,
                                   productKind: producing?.kind,
-                                  productStep: producing?.provenance["lineage_step"])   // lineage sink (ADR 047)
+                                  productStep: producing?.provenance["lineage_step"],
+                                  productIsPartOfScan: producing?.provenance["scan_region"] != nil)   // lineage sink (ADR 047)
         } else {
             state.present(SimpleError("Writing the \(format.uppercased()) failed."))
         }

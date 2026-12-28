@@ -15,6 +15,11 @@ import DSTEMSession
 #endif
 
 extension Mac4DSTEMAgentDoor {
+    /// A name cannot say which of two phases is meant (#573).
+    private static func sameNameText(_ name: String) -> String {
+        "Two phases of the map are named \(name), so the name does not say which one is meant."
+    }
+
     static let precipitateTools: [AgentTool] = [
         AgentTool(name: "set_precipitates", title: "Precipitate objects settings",
                   summary: "Sets the Precipitates section, only what is given: the overlays on the panes, the minimum counted size "
@@ -71,18 +76,14 @@ extension Mac4DSTEMAgentDoor {
                 guard let index = names.firstIndex(of: name) else {
                     return .refusal(status: 404, message: "No phase \(name) in the map; it has \(names.joined(separator: ", ")).")
                 }
+                guard names.filter({ $0 == name }).count == 1 else {
+                    return .refusal(status: 409, message: sameNameText(name))
+                }
                 orientationPhase = index
             }
-            if let v = a["on_panes"] { state.precipitateOverlay.onPanes = v == "true" }
-            if let v = a["counted_only"] { state.precipitateOverlay.countedOnly = v == "true" }
-            if let v = a["labels"] { state.precipitateOverlay.labels = v == "true" }
-            if let v = named(a["colour_by"], PrecipitateColourBy.self) { state.precipitateOverlay.colourBy = v }
-            if let v = a["minimum_size_px"].flatMap(Int.init) {
-                state.precipitateClassification.minimumObjectAreaPx = v
-                state.refreshPrecipitateObjectsProductIfShown()
-            }
+            var thickness = state.precipitateThickness
             if a["clear_thickness"] == "true" {
-                state.setPrecipitateThickness(nil)
+                thickness = nil
             } else if a["thickness_nm"] != nil || a["thickness_sigma_nm"] != nil || a["thickness_source"] != nil
                         || a["thickness_source_json"] != nil {
                 let current = state.precipitateThickness
@@ -106,16 +107,17 @@ extension Mac4DSTEMAgentDoor {
                 let entry = ThicknessEntry(nanometres: nm, sigmaNanometres: a["thickness_sigma_nm"].flatMap(Double.init)
                                                ?? current?.sigmaNanometres ?? 0, source: source, origin: origin)
                 guard entry.isUsable else { return .refusal(status: 400, message: "That thickness is not usable: a positive nm and σ ≥ 0.") }
-                state.setPrecipitateThickness(entry)
+                thickness = entry
             }
+            var variants = state.precipitateVariantSettings
             if let v = a["count_variants"] {
                 let on = v == "true"
-                if on != (state.precipitateVariantSettings != nil) { state.setPrecipitateVariantSettings(on ? VariantSettings() : nil) }
+                if on != (variants != nil) { variants = on ? VariantSettings() : nil }
             }
             let variantKeys = ["variant_phase", "orientation_relationship", "variant_habit", "variant_habit_axis",
                                "angle_tolerance_deg", "agreement_min"]
             if variantKeys.contains(where: { a[$0] != nil }) {
-                guard var next = state.precipitateVariantSettings else {
+                guard var next = variants else {
                     return .refusal(status: 409, message: "Variant counting is off; give count_variants true with these.")
                 }
                 if let phase = a["variant_phase"] {
@@ -123,6 +125,7 @@ extension Mac4DSTEMAgentDoor {
                     guard names.contains(phase) else {
                         return .refusal(status: 404, message: "No phase \(phase) in the map; it has \(names.joined(separator: ", ")).")
                     }
+                    guard names.filter({ $0 == phase }).count == 1 else { return .refusal(status: 409, message: sameNameText(phase)) }
                     next.phaseName = phase
                 }
                 switch Self.variantRelationship(a, current: next.relationship) {
@@ -131,8 +134,19 @@ extension Mac4DSTEMAgentDoor {
                 }
                 if let v = a["angle_tolerance_deg"].flatMap(Double.init) { next.toleranceDegrees = v }
                 if let v = a["agreement_min"].flatMap(Double.init) { next.agreementMinimum = v }
-                state.setPrecipitateVariantSettings(next)
+                variants = next
             }
+            // Everything was checked above, so a refused call has changed nothing (#573).
+            // The minimum size goes first: the thickness and the variants record it with the objects.
+            let minimumSize = a["minimum_size_px"].flatMap(Int.init)
+            if let minimumSize { state.precipitateClassification.minimumObjectAreaPx = minimumSize }
+            state.setPrecipitateThickness(thickness)
+            state.setPrecipitateVariantSettings(variants)
+            if let v = a["on_panes"] { state.precipitateOverlay.onPanes = v == "true" }
+            if let v = a["counted_only"] { state.precipitateOverlay.countedOnly = v == "true" }
+            if let v = a["labels"] { state.precipitateOverlay.labels = v == "true" }
+            if let v = named(a["colour_by"], PrecipitateColourBy.self) { state.precipitateOverlay.colourBy = v }
+            if minimumSize != nil { state.refreshPrecipitateObjectsProductIfShown() }
             if let orientationPhase { state.selectOrientationPhase(orientationPhase) }
             if let show = a["show"] {
                 let pictures: [String: PhaseResultPicture] = ["phaseMap": .phaseMap, "objects": .objects, "distance": .distance,

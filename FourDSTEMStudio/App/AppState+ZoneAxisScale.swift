@@ -50,8 +50,9 @@ extension AppState {
         let point = calibrated.origin.point
         let origin = SIMD2<Double>(Double(point.x), Double(point.y))
         var peaks = calibrated.vectors.phaseScan
+        let selected = selectedScan   // the selection can move while the fit runs
         if input.selectedPositionOnly {
-            let position = selectedScan.y * calibrated.vectors.scanWidth + selectedScan.x
+            let position = selected.y * calibrated.vectors.scanWidth + selected.x
             guard peaks.indices.contains(position) else {
                 presentComputeFailure(SimpleError("The selected scan position has no detected disks."))
                 return
@@ -62,7 +63,8 @@ extension AppState {
         let prior = calibrationSession.provenance.qScale == .measuredInApp ? nil : calibrationSession.calibration.qPixelSize.flatMap {
             CalibrationUnitConversion.reciprocalInvAngstromPerPixel(value: $0, units: calibrationSession.calibration.qPixelUnits)
         }
-        let scan = peaks
+        let scan = Self.withoutDirectBeam(peaks, origin: origin,
+                                          radius: max(1, Double(calibrationSession.calibration.probeRadius ?? 0) / 2))
         let structure = model.structure
         let zoneAxis = ZoneAxis(axis.x, axis.y, axis.z)
         let epoch = datasetSession.epoch
@@ -86,9 +88,37 @@ extension AppState {
             acceptMeasuredQ(estimate.invAngstromPerPixel, caveat: estimate.decidedBy == LatticeScaleEvidence.measuredSpots ? nil : estimate.explanation)
             statusText = "Q calibration ✓  \(Num.fixed(estimate.invAngstromPerPixel, 6)) Å⁻¹/px from \(model.displayName) on \(zoneAxis)"
                 + " · \(QCalibrationRun.zoneAxisText(estimate))"
-            recordQCalibrationRun()
+            recordQCalibrationRun(details: [
+                "method": "zone_axis",
+                "crystal": model.displayName,
+                "zone_axis": "\(zoneAxis)",
+                "hidden_radius_px": String(hidden),
+                "positions": input.selectedPositionOnly ? "x \(selected.x), y \(selected.y)" : "all",
+                "decided_by": String(describing: estimate.decidedBy),
+            ])
             rederiveDisplayedDPCForScaleChange()
         }
+    }
+
+    /// Each position's peaks without its direct beam: the peak nearest the origin, when it lies within `radius` (half the
+    /// probe's, at least 1 px: two disks closer than that are not told apart). The estimator needs the crystal's spots alone; a beam peak a fraction of a pixel off the origin would count as
+    /// the innermost of them (#568, DiffractoKit#294). A pattern without a beam peak there stays whole.
+    nonisolated static func withoutDirectBeam(_ peaks: [[SIMD2<Double>]], origin: SIMD2<Double>, radius: Double) -> [[SIMD2<Double>]] {
+        func distance(_ p: SIMD2<Double>) -> Double { hypot(p.x - origin.x, p.y - origin.y) }
+        return peaks.map { pattern in
+            guard let nearest = pattern.indices.min(by: { distance(pattern[$0]) < distance(pattern[$1]) }),
+                  distance(pattern[nearest]) <= radius else { return pattern }
+            var rest = pattern
+            rest.remove(at: nearest)
+            return rest
+        }
+    }
+
+    /// The zone-axis fit while the scale in force is the one it measured, else nil (Prepare's row).
+    var zoneAxisEstimateInForce: LatticeScaleEstimate? {
+        guard let estimate = qCalibration.zoneAxisEstimate, calibrationSession.provenance.qScale == .measuredInApp,
+              calibrationSession.calibration.qPixelSize == estimate.invAngstromPerPixel else { return nil }
+        return estimate
     }
 
     /// The one place a scale measured in the app is written. `caveat`: what the Q row says beside it, or nil. An orientation map

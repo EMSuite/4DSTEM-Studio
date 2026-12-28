@@ -510,9 +510,10 @@ package nonisolated struct SessionLineage: Codable, Equatable, Sendable {
             for dependency in Self.inputPolicy[member.kind] ?? [] {
                 for otherID in inNodeOrder {
                     // A cleared calibration applies nothing, so it cannot be
-                    // what the next Run would silently use.
+                    // what the next Run would silently use. A "restored" origin
+                    // is the one that stood before a centre by hand.
                     guard let other = node(id: otherID), other.kind == dependency.kind,
-                          !Self.isClearedCalibration(other),
+                          !Self.isClearedCalibration(other), other.parameters["method"] != "restored",
                           (index[otherID] ?? 0) > (index[memberID] ?? 0),
                           !memberInputs.contains(where: { $0.step == otherID }) else { continue }
                     return .failure(.appliedSince(step: memberID, held: otherID, kind: other.kind))

@@ -343,6 +343,8 @@ struct ProductWorkflowReadiness: Equatable, Sendable {
     /// An origin is set (any source, a sane fit) whether or not a probe radius is: DPC subtracts the origin and never reads the
     /// probe, so its guidance asks for the origin only when this is false (#365).
     var hasOrigin = false
+    /// Single-slice ptychography has its own probe radius typed, so an origin without a measured probe is enough for it (#574).
+    var hasTypedPtychographyProbeRadius = false
     var hasRotation = false
     var hasQScale = false
     var hasRScale = false
@@ -515,6 +517,7 @@ enum ProductWorkflow {
         acomSignature: [String: String]?,
         diskPeaksProvenance: [String: String]? = nil,
         ptychographySettings: ReplayStepPlan.PtychographyReplayPlan.Settings? = nil,
+        ptychographyProbeRadius: Float? = nil,
         parallaxSignature: [String: String]? = nil
     ) -> [String: String]? {
         let signature = settingsSignature(
@@ -522,7 +525,8 @@ enum ProductWorkflow {
             dpcOriginReference: dpcOriginReference, diskKernel: diskKernel, diskParams: diskParams,
             learnedDetectorParameters: learnedDetectorParameters, strainSignature: strainSignature,
             acomSignature: acomSignature, diskPeaksProvenance: diskPeaksProvenance,
-            ptychographySettings: ptychographySettings, parallaxSignature: parallaxSignature)
+            ptychographySettings: ptychographySettings, ptychographyProbeRadius: ptychographyProbeRadius,
+            parallaxSignature: parallaxSignature)
         // The replay contract names which recorded keys the staleness check
         // compares; a key outside it never takes part (`ReplayContractTests`
         // holds each builder below to exactly that set).
@@ -544,6 +548,7 @@ enum ProductWorkflow {
         acomSignature: [String: String]?,
         diskPeaksProvenance: [String: String]?,
         ptychographySettings: ReplayStepPlan.PtychographyReplayPlan.Settings? = nil,
+        ptychographyProbeRadius: Float? = nil,
         parallaxSignature: [String: String]? = nil
     ) -> [String: String]? {
         switch mode {
@@ -576,11 +581,12 @@ enum ProductWorkflow {
         case .acom:
             return acomSignature
         case .singleslicePtychography:
-            // The controls and the probe radius (the aperture's outer radius);
+            // The controls and the probe radius (none now reads as changed);
             // the calibration keys the run also records are checked by the
             // replay, not compared here (`ReplayContract`).
             return ptychographySettings.map {
-                ReplayStepPlan.PtychographyReplayPlan.currentSignature(settings: $0, probeRadiusPixels: aperture.outer)
+                ReplayStepPlan.PtychographyReplayPlan.currentSignature(
+                    settings: $0, probeRadiusPixels: ptychographyProbeRadius ?? .nan)
             }
         case .ptychography:
             // Parallax: the controls of each later stage whose product is held
@@ -639,7 +645,9 @@ enum ProductWorkflow {
             return [
                 TaskPrerequisite(
                     id: "originProbe", title: "Calibrate the diffraction origin",
-                    isSatisfied: readiness.hasOriginProbe, resolution: .prepare
+                    isSatisfied: readiness.hasOriginProbe
+                        || mode == .singleslicePtychography && readiness.hasOrigin && readiness.hasTypedPtychographyProbeRadius,
+                    resolution: .prepare
                 ),
                 TaskPrerequisite(
                     id: "rotation", title: "Calibrate the R–Q rotation",

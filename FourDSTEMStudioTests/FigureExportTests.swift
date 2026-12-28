@@ -6,6 +6,7 @@ import SwiftUI
 import XCTest
 import DSTEMCore
 import DSTEMSession
+import ShellSpectroscopy
 import SpectroCore
 import SpectroEDX
 @testable import FourDSTEMStudio
@@ -375,6 +376,27 @@ final class FigureExportTests: XCTestCase {
         XCTAssertEqual(both[1].overlays.count, 1)
         XCTAssertEqual(state.figurePanels(chosen: [FigureChoice.patternID]).map(\.label), ["Diffraction pattern"])
         XCTAssertEqual(state.figurePanels(chosen: []).count, 0)
+    }
+
+    /// The EDS panel is the room's own picture: the contrast the person set for a map changes it. Red before: the panel was made from the
+    /// per-pixel numbers in the default colours, which for wt% and at% could also show the main element reversed (EMSuiteUI#357).
+    func testTheEDSPanelIsTheRoomsPicture() async throws {
+        let state = AppState()
+        state.openSpectrumImage(try SpectroQuantFixtures.image())
+        let end = Date().addingTimeInterval(60)
+        while state.edx.isBusy || state.edx.autoID == .idle {
+            guard Date() < end else { return XCTFail("the open's Auto ID never ended") }
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        for s in ["Al", "Cu"] where !state.edx.picks.contains(where: { $0.symbol == s }) { state.edx.toggle(s) }
+        await state.edx.settled()
+        XCTAssertTrue(state.edx.shownTiles.contains { $0.symbol == "Al" }, "precondition: a map of Al")
+        func panel() throws -> [UInt8] { raster(try XCTUnwrap(state.figurePanels(chosen: [FigureChoice.edsMapsID]).first).image).bytes }
+
+        let plain = try panel()
+        XCTAssertEqual(try panel(), plain, "the same picture twice")
+        state.edxRoom.appearance.adjustments["Al"] = MapAdjustment(low: 0.4, high: 0.6, gamma: 0.3)
+        XCTAssertNotEqual(try panel(), plain, "the figure does not follow the room's contrast")
     }
 
     /// The figure of a window: panels at data resolution, one image, the size the layout says at the chosen scale; refusals say why.

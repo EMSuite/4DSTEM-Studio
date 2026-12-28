@@ -2,6 +2,8 @@ Version 5.6.0
 
 Some results change:
 • EDS: quantification now fits the background with exSpy's sixth-order polynomial. Saved results stay as they are; quantifying again uses the new background unless you choose Al K edge.
+• EDS maps in wt% and at% no longer show the main element reversed when a pixel has few counts. The numbers and tables never did.
+• Calibrate Origin starts its search as py4DSTEM does and no longer lands on a strong Bragg disk. Calibrating again can move the origin, and with it strain, orientation and virtual images. Saved sessions keep theirs.
 • A result is called Quantitative only when its calibration supports it. Orientation angle maps now read Exploratory.
 • Ptychography starts from the calibrated probe radius, no longer from the virtual detector's outer radius. When the convergence angle, voltage and Q scale give a clearly different radius, it says so and offers that one.
 • Measure R–Q Rotation keeps an origin that you set by hand, so its angle can differ.

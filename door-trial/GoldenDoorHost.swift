@@ -3,14 +3,15 @@
 //  Role: Opens an agent door inside the app's own test program and keeps it open while golden.py plays its cases (README.md, "Run it").
 //        golden.py copies this file into the unit test folder of a checkout; it is in no app repo and in no release.
 //
-//        The door, its key and the window are this test's own, as in the apps' own door tests: the key is made here, for one run, and
-//        goes to golden.py in a file only this account can read. The settings, the key and the Agent folder of an installed app are
-//        neither read nor changed. Nothing is shown in the app's window; the analyses run on the state a window would show.
+//        The windows are the app's real ones: the one its launch opens and every tab a file or a result gets, found through the
+//        app's own door, which stays closed. Work that a view starts when a file opens therefore runs, as it does for a person.
+//        The door that golden.py talks to and its key are this test's own: the key is made here, for one run, and goes to golden.py
+//        in a file only this account can read.
 //
 
 import Foundation
-import ShellAgentDoor
 import XCTest
+@testable import ShellAgentDoor
 #if canImport(EMStudio)
 import TEMCore
 import TEMSession
@@ -37,26 +38,37 @@ nonisolated final class GoldenDoorHost: XCTestCase {
         #if canImport(EMStudio)
         let door = AgentDoor(appName: "Electron Microscopy Studio", appVersion: version, preferredPort: 0, defaults: defaults)
         door.register(MacTEMAgentDoor.allTools)
-        MacTEMAgentDoor.folder.use(folder: root)
-        let state = AppState(launch: LaunchOptions(arguments: []))
-        door.enroll(state) { [weak state] in state.map { MacTEMAgentDoor.summary(of: $0) } ?? [:] }
+        let app = MacTEMAgentDoor.shared, folder = MacTEMAgentDoor.folder
+        let summary = { @MainActor (state: AppState) in MacTEMAgentDoor.summary(of: state) }
         #else
         let door = AgentDoor(appName: "4DSTEM Studio", appVersion: version, preferredPort: 0, defaults: defaults)
         door.register(Mac4DSTEMAgentDoor.allTools)
-        Mac4DSTEMAgentDoor.folder.use(folder: root)
-        let state = AppState()
-        door.enroll(state) { [weak state] in state?.agentSummary() ?? [:] }
+        let app = Mac4DSTEMAgentDoor.shared, folder = Mac4DSTEMAgentDoor.folder
+        let summary = { @MainActor (state: AppState) in state.agentSummary() }
         #endif
+
+        /// The door knows the windows the app has now; a window that appears also sets the Agent folder back to the app's own.
+        func follow() {
+            let here = app.liveWindows.compactMap { $0.window.state as? AppState }
+            for window in door.liveWindows where !here.contains(where: { $0 === window.window.state }) { door.withdraw(window.window.state) }
+            for state in here { door.enroll(state) { [weak state] in state.map { summary($0) } ?? [:] } }
+            if folder.url?.path != root.path { folder.use(folder: root) }
+        }
+
+        // A Mac nobody looks at slows an app down that is not in front.
+        let activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .idleSystemSleepDisabled], reason: "golden.py plays its cases")
+        defer { ProcessInfo.processInfo.endActivity(activity) }
         door.runsAllowed = true
         door.setEnabled(true)
         defer { door.setEnabled(false) }
 
         var port: UInt16?
-        for _ in 0..<500 {
-            if case .listening(let open) = door.status { port = open; break }
-            try await Task.sleep(for: .milliseconds(20))
+        for _ in 0..<600 {
+            follow()
+            if case .listening(let open) = door.status, !door.liveWindows.isEmpty { port = open; break }
+            try await Task.sleep(for: .milliseconds(100))
         }
-        let open = try XCTUnwrap(port, "the door did not open: \(door.status)")
+        let open = try XCTUnwrap(port, "no door after a minute: \(door.status), \(door.liveWindows.count) windows")
 
         // Written under another name first, so golden.py never reads half a file.
         let half = meeting.appendingPathComponent("door.part")
@@ -69,8 +81,8 @@ nonisolated final class GoldenDoorHost: XCTestCase {
         // Until golden.py is done, or gone.
         let stop = meeting.appendingPathComponent("stop").path
         while !FileManager.default.fileExists(atPath: stop), kill(owner, 0) == 0 {
-            try await Task.sleep(for: .milliseconds(200))
+            follow()
+            try await Task.sleep(for: .milliseconds(100))
         }
-        withExtendedLifetime(state) {}
     }
 }

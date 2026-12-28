@@ -30,11 +30,14 @@ print(send("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "
 print(len(json.loads(send("tools/list", {})[1])["result"]["tools"]), "tools")
 call("list_windows")
 
+def windows():
+    return [w["id"] for w in json.loads(json.loads(send("tools/call", {"name": "list_windows", "arguments": {}})[1])["result"]["content"][0]["text"])["windows"]]
+
 def settle(limit=300):
     end, last, quiet = time.time() + limit, "", 0
     while time.time() < end and quiet < 3:
         time.sleep(1)
-        last = json.loads(json.loads(send("tools/call", {"name": "get_window", "arguments": {}})[1])["result"]["content"][0]["text"])
+        last = json.loads(json.loads(send("tools/call", {"name": "get_window", "arguments": {"window": windows()[-1]}})[1])["result"]["content"][0]["text"])
         busy = last.get("opening") or last.get("busy_rooms") or (last.get("operation") or {}).get("busy")
         quiet = 0 if busy else quiet + 1
     return last
@@ -47,11 +50,11 @@ if not os.path.exists(path):
     assert hashlib.md5(data).hexdigest() == manifest["md5"]
     open(path, "wb").write(data)
 if project == "EMStudio":
-    call("open_demo", demo="lattice"); settle(); call("list_windows"); call("get_window")
+    call("open_demo", demo="lattice"); settle(); call("list_windows"); call("get_window", window=windows()[-1])
 else:
-    call("open_demo", confirm=True); settle(); call("list_windows"); call("get_window")
-call("open_file", path=os.path.realpath(path).lstrip("/")); window = settle()
+    call("open_demo", confirm=True); settle(); call("list_windows"); call("get_window", window=windows()[-1])
+call("open_file", window=windows()[-1], path=os.path.realpath(path).lstrip("/")); settle(); time.sleep(3); window = settle()
 print("shows", window.get("shown_file") or window.get("file_name"))
-call("list_windows"); call("get_window")
+call("list_windows"); call("get_window", window=windows()[-1])
 if manifest["name"] not in json.dumps(window):
     sys.exit("the file is not shown")

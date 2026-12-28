@@ -90,10 +90,6 @@ struct OriginTrimLegend: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: 176, alignment: .leading)
-        .font(.caption2)
-        .foregroundStyle(.white.opacity(0.85))
-        .padding(.horizontal, 7)
-        .padding(.vertical, 5)
         .picturePlate()
         .allowsHitTesting(false)
         .accessibilityElement(children: .ignore)
@@ -295,8 +291,8 @@ struct PeakOverlay: View {
     /// screen-space cross, so it cannot be read as a disk radius.
     static let markerHalfSize: CGFloat = 4
     /// The stroke of a disk's circle or cross: the pane and the drawn copy (`FigureRendering.drawPeaks`) take the same two.
-    static let color = Color.green
-    static let lineWidth: CGFloat = 1.2
+    static let color = MarkInk.spot.color
+    static let lineWidth = PictureLook.markWidth
 
     var body: some View {
         let r = PeakOverlayGeometry.radius(
@@ -323,16 +319,15 @@ struct PeakOverlay: View {
                 }
             }
         }
-        .stroke(Self.color, lineWidth: Self.lineWidth)
+        .strokedOnPicture(Self.color, width: Self.lineWidth)
         .accessibilityLabel(r == nil
             ? "\(peaks.count) detected peaks, marked at their centres; no probe kernel, so no disk radius is drawn"
             : "\(peaks.count) detected disks at the probe radius")
     }
 }
 
-/// Hand-clicked disk-centre labels — one cyan cross per centre, in a colour
-/// distinct from `PeakOverlay`'s green rings so a labelled and a detected
-/// centre are never mistaken for each other. Uses the same
+/// Hand-clicked disk-centre labels: one yellow cross per centre, the mark of a place a person points at, beside the blue rings of
+/// `PeakOverlay` for what was found, so the two are never mistaken for each other. Uses the same
 /// `PeakOverlayGeometry` box map as `PeakOverlay`; centres are stored as
 /// (row, col) = (y, x) in detector pixels.
 struct CentreLabelOverlay: View {
@@ -357,7 +352,7 @@ struct CentreLabelOverlay: View {
                 path.addLine(to: CGPoint(x: center.x, y: center.y + h))
             }
         }
-        .stroke(Color.cyan, lineWidth: 1.5)
+        .strokedOnPicture(MarkInk.measure.color)
         .accessibilityLabel("\(centres.count) hand-clicked disk-centre labels at this scan position")
     }
 }

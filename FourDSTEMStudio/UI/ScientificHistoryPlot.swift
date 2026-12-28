@@ -65,7 +65,7 @@ struct ScientificHistoryPlot: View {
                                 offset == 0 ? path.move(to: mapped) : path.addLine(to: mapped)
                             }
                         }
-                        context.stroke(path, with: .color(.accentColor), lineWidth: 1.5)
+                        context.stroke(path, with: .style(PlotInk.measured), lineWidth: 1.5)
                     }
                     if let point = geometry.point(at: effectiveSelection) {
                         let center = CGPoint(x: inset.minX + inset.width * point.x,
@@ -73,7 +73,7 @@ struct ScientificHistoryPlot: View {
                         context.fill(
                             Path(ellipseIn: CGRect(x: center.x - 3, y: center.y - 3,
                                                    width: 6, height: 6)),
-                            with: .color(.accentColor)
+                            with: .style(PlotInk.measured)
                         )
                     }
                 }

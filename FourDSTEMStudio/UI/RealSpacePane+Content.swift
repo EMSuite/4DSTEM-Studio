@@ -45,6 +45,8 @@ extension RealSpacePane {
                 paneSize: box, imageBox: imageBox, zoom: effZoom, offset: zp.effectiveOffset,
                 rotationDegrees: orientation.degrees, mirrored: mirrored)
 
+            let keysAt = MapKeysPlacement(pane: size, picture: box, keys: keysSize)
+
             ZStack {
                 // Image + overlays share ONE scaled container, so the marker,
                 // ROI and click mapping stay aligned at any zoom (SwiftUI maps
@@ -76,13 +78,14 @@ extension RealSpacePane {
 
                     // Marker at the current scan position.
                     if mapsScanPositions {
-                        crosshair(box: imageBox, imgW: dims.width, imgH: dims.height)
+                        crosshair(box: imageBox, imgW: dims.width, imgH: dims.height, zoom: effZoom,
+                                  ink: inGray(qualityField) ? MarkInk.measure.color : .white)
                     }
 
                     // Region of interest for virtual diffraction (sum patterns).
                     if mapsScanPositions, appState.realSpaceShape != .point,
                        appState.realSpaceROIIsRelevant {
-                        regionOverlay(box: imageBox, imgW: dims.width, imgH: dims.height)
+                        regionOverlay(box: imageBox, imgW: dims.width, imgH: dims.height, zoom: effZoom)
                             .frame(width: imageBox.width, height: imageBox.height)
                     }
 
@@ -146,10 +149,16 @@ extension RealSpacePane {
                 .border(Color.primary.opacity(0.08))
                 .zoomPan(zoomModel, box: box)
 
-                footer(dims: dims, box: box, orientation: orientation,
-                       qualityField: qualityField, effZoom: effZoom, trim: trim)
+                footer(dims: dims, box: box, orientation: orientation, effZoom: effZoom) {
+                    if keysAt.place == .over { measuredKeys(qualityField: qualityField, trim: trim) }
+                }
             }
             .frame(width: box.width, height: box.height)
+            // The bar and the keys stand in the pane's free strip where it holds them, so they do not cover the map.
+            .overlay(alignment: .bottomTrailing) {
+                if keysAt.place != .over { measuredKeys(qualityField: qualityField, trim: trim).fixedSize().offset(keysAt.keys) }
+            }
+            .offset(keysAt.picture)
             // Centred, as Preview centres a photo. Top-pinning was tried
             // first (a review note about the header sitting far from the
             // image) and looked broken on screen: a square pattern in a tall,
@@ -197,9 +206,8 @@ extension RealSpacePane {
         dims: (width: Int, height: Int),
         box: CGSize,
         orientation: RealSpaceDisplayOrientation,
-        qualityField: ProductQualityField?,
         effZoom: CGFloat,
-        trim: FitOverlays.OriginTrimOverlay?
+        @ViewBuilder keys: () -> some View
     ) -> some View {
         let pixel = appState.displayedResultPixelMetadata
         let sampling = ScaleBar.footerSampling(
@@ -215,6 +223,18 @@ extension RealSpacePane {
                     unitLabel: sampling.label)
             }
         } trailing: {
+            keys()
+        }
+    }
+
+    /// The keys with their size read back: `MapKeysPlacement` needs it to find them a place.
+    private func measuredKeys(qualityField: ProductQualityField?, trim: FitOverlays.OriginTrimOverlay?) -> some View {
+        keys(qualityField: qualityField, trim: trim)
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { keysSize = $0 }
+    }
+
+    /// What the map's colours mean: a legend, or the colour bar, which is the button that opens the colour choice.
+    private func keys(qualityField: ProductQualityField?, trim: FitOverlays.OriginTrimOverlay?) -> some View {
             // Order preserved from the separate overlays this replaced. **At
             // most one of these three ever renders**, and the stack claims no
             // benefit from that: `displayedResultKind` is one String, so it
@@ -264,9 +284,7 @@ extension RealSpacePane {
                         case .other(let laue): FundamentalZoneIPFLegend(laueClass: laue)
                         }
                     }
-                    .padding(7)
-                    .background(Color.black.opacity(0.48),
-                                in: RoundedRectangle(cornerRadius: 4))
+                    .picturePlate()
                 }
 
                 // Categorical maps are keyed by swatches, not a colorbar: their
@@ -294,7 +312,7 @@ extension RealSpacePane {
                         colormap: .viridis,
                         low: range.low,
                         high: range.high,
-                        unitLabel: field.units,
+                        unitLabel: ResultWords.unit(field.units),
                         gamma: 1,
                         marksZero: false,
                         showsMasked: false
@@ -302,6 +320,12 @@ extension RealSpacePane {
                     .allowsHitTesting(false)   // plain chip: no control behind it
                 } else if groupRows == nil, appState.displayedResultImage != nil,
                           let range = appState.resultDisplayedValueRange {
+                    if let beyond = appState.resultBeyondWindowText {
+                        Text(beyond)
+                            .pictureLabelPlate()
+                            .help("The bar's ends stand for every value beyond them. Click the bar for the whole range.")
+                            .accessibilityIdentifier("result.beyondWindow")
+                    }
                     // The chip IS the colormap control — click it. (The
                     // quality-field chip above stays plain: its map is fixed
                     // by design.)
@@ -310,7 +334,7 @@ extension RealSpacePane {
                             colormap: appState.displayedResultColormap,
                             low: range.low,
                             high: range.high,
-                            unitLabel: appState.displayedResultValueUnits,
+                            unitLabel: ResultWords.unit(appState.displayedResultValueUnits),
                             gamma: appState.displayedResultGamma,
                             marksZero: appState.displayedResultColormap.isDiverging,
                             showsMasked: appState.displayedResultHasMaskedPixels()
@@ -318,7 +342,6 @@ extension RealSpacePane {
                     }
                 }
             }
-        }
     }
 
     // MARK: Overlays
@@ -365,24 +388,18 @@ extension RealSpacePane {
     }
 
     @ViewBuilder
-    private func crosshair(box: CGSize, imgW: Int, imgH: Int) -> some View {
+    private func crosshair(box: CGSize, imgW: Int, imgH: Int, zoom: CGFloat, ink: Color) -> some View {
         let center = RealSpacePointerPolicy.markerCenter(
             scan: appState.selectedScan, imageWidth: imgW, imageHeight: imgH, box: box
         )
-        // Double-stroke marker so it reads on any colormap / brightness. Zoomed
-        // in it is also the *only* way to move the scan position, so it gains a
-        // filled centre and a larger target — the same white centre handle
-        // vocabulary the aperture overlay uses in the diffraction pane.
-        ZStack {
-            if isZoomed {
-                Circle().fill(Color.white)
-                    .overlay(Circle().stroke(Color.black.opacity(0.6), lineWidth: 1))
-                    .frame(width: 12, height: 12)
-            }
-            Circle().stroke(Color.black.opacity(0.75), lineWidth: 3.5)
-            Circle().stroke(Color.white, lineWidth: 1.5)
-        }
-        .frame(width: isZoomed ? 20 : 11, height: isZoomed ? 20 : 11)
+        // The suite's cross for a place that is read, with a free middle, so the position under it stays in sight: yellow on a gray image,
+        // white on a map of many colours. Zoomed in it is also the *only* way to move the scan position, so it gains a ring to take hold
+        // of. Sizes are screen points at every zoom: this layer is scaled, so they are divided by it.
+        let handle = isZoomed
+        let side: CGFloat = 32 / max(zoom, 1)
+        PointCross(reach: handle ? 14 : 9, ring: handle ? 7 : nil, zoom: zoom)
+            .strokedOnPicture(ink, zoom: zoom)
+            .frame(width: side, height: side)
         .contentShape(Circle())
         .position(x: center.x, y: center.y)
         // Reading the drag in the image container's own named space rather than
@@ -432,6 +449,11 @@ extension RealSpacePane {
         }
     }
 
+    /// Whether the image on screen is drawn in gray, where a yellow mark stands out; on a map of many colours yellow is one of them.
+    private func inGray(_ qualityField: ProductQualityField?) -> Bool {
+        qualityField == nil && appState.displayedResultRGBA == nil && appState.displayedResultColormap == .gray
+    }
+
     /// The outline of the table-selected objects: a dark halo under a white
     /// line reads on the light and the dark colours of the objects picture.
     private func objectHighlight(_ edges: [PrecipitateHighlight.Edge], imgW: Int, imgH: Int,
@@ -444,14 +466,13 @@ extension RealSpacePane {
                 path.addLine(to: CGPoint(x: CGFloat(e.x1) * sx, y: CGFloat(e.y1) * sy))
             }
             path = path.applying(display.imageToPane)
-            context.stroke(path, with: .color(.black.opacity(0.85)), lineWidth: 3)
-            context.stroke(path, with: .color(.white), lineWidth: 1)
+            context.strokeOnPicture(path, with: .white, width: 1)
         }
     }
 
     /// Rectangle / circle ROI centred on the selected scan position, with a
     /// resize handle. Summed patterns from inside it feed the diffraction pane.
-    private func regionOverlay(box: CGSize, imgW: Int, imgH: Int) -> some View {
+    private func regionOverlay(box: CGSize, imgW: Int, imgH: Int, zoom: CGFloat) -> some View {
         let scaleX = box.width / CGFloat(imgW)
         let scaleY = box.height / CGFloat(imgH)
         let radiusScale = (scaleX + scaleY) / 2
@@ -461,17 +482,20 @@ extension RealSpacePane {
         return ZStack {
             Group {
                 if appState.realSpaceShape == .circle {
-                    Circle().stroke(Color.orange, lineWidth: 1.5)
+                    Circle().strokedOnPicture(MarkInk.region.color, zoom: zoom)
                 } else {
-                    Rectangle().stroke(Color.orange, lineWidth: 1.5)
+                    Rectangle().strokedOnPicture(MarkInk.region.color, zoom: zoom)
                 }
             }
             .frame(width: r * 2, height: r * 2)
             .position(center)
 
             Circle()
-                .fill(Color.orange)
-                .frame(width: 11, height: 11)
+                .fill(MarkInk.region.color)
+                .overlay(Circle().stroke(Color.black.opacity(PictureLook.edgeOpacity), lineWidth: PictureLook.onScreen(PictureLook.edge, zoom: zoom)))
+                .frame(width: 11 / max(zoom, 1), height: 11 / max(zoom, 1))
+                // Twice its size to the pointer, at every zoom.
+                .contentShape(Circle().inset(by: -5.5 / max(zoom, 1)))
                 .position(x: center.x + r,
                           y: appState.realSpaceShape == .circle ? center.y : center.y + r)
                 .gesture(
@@ -515,5 +539,24 @@ extension RealSpacePane {
         case .phaseMapping:
             "Add phases and run Map Phases after detecting Bragg disks"
         }
+    }
+}
+
+/// `drawPoint`'s cross as a shape, its middle free: the layer it stands in is scaled with the image, where a canvas would blur. `ring` is
+/// what a pointer takes hold of. Lengths are screen points at every zoom.
+private nonisolated struct PointCross: Shape {
+    let reach: CGFloat
+    let ring: CGFloat?
+    let zoom: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        let scale = 1 / max(zoom, 1), near = (ring ?? 3.2) * scale, far = reach * scale
+        var path = Path()
+        for (x, y) in [(1, 0), (-1, 0), (0, 1), (0, -1)] as [(CGFloat, CGFloat)] {
+            path.move(to: CGPoint(x: rect.midX + x * near, y: rect.midY + y * near))
+            path.addLine(to: CGPoint(x: rect.midX + x * far, y: rect.midY + y * far))
+        }
+        if ring != nil { path.addEllipse(in: CGRect(x: rect.midX - near, y: rect.midY - near, width: 2 * near, height: 2 * near)) }
+        return path
     }
 }

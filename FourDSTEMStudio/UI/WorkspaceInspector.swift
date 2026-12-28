@@ -327,12 +327,12 @@ private struct DatasetPreviewSection: View {
                 previewImage(
                     "Mean pattern", pixels: preview.meanDP.normalized(useLog: true),
                     width: preview.meanDP.qx, height: preview.meanDP.qy,
-                    colormap: .viridis
+                    colormap: .gray
                 )
                 previewImage(
                     "Max pattern", pixels: preview.maxDP.normalized(useLog: true),
                     width: preview.maxDP.qx, height: preview.maxDP.qy,
-                    colormap: .viridis
+                    colormap: .gray
                 )
                 if preview.isSampled {
                     InspectorNote("Not a result — cannot be exported or saved.")
@@ -919,7 +919,7 @@ private struct RotationCurveView: View {
             }
 
             context.stroke(path(result.objectiveCurve),
-                           with: .color(.accentColor), lineWidth: 1.2)
+                           with: .style(PlotInk.measured), lineWidth: 1.5)
             context.stroke(path(result.objectiveCurveTransposed),
                            with: .color(.secondary),
                            style: StrokeStyle(lineWidth: 1, dash: [3, 2]))

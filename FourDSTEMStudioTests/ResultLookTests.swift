@@ -10,7 +10,7 @@ import XCTest
 
 final class ResultLookTests: XCTestCase {
     private func image(_ pixels: [Float], width: Int? = nil) -> FloatImage {
-        FloatImage(width: width ?? pixels.count, height: pixels.count / (width ?? pixels.count), pixels: pixels)
+        FloatImage(width: width ?? pixels.count, height: pixels.count / max(width ?? pixels.count, 1), pixels: pixels)
     }
 
     // MARK: Colours by kind
@@ -92,6 +92,17 @@ final class ResultLookTests: XCTestCase {
         XCTAssertGreaterThan(Set(sample).count, 1_000, "the step repeats a few columns")
         XCTAssertEqual(ResultLook.quantile(0.5, of: sample) ?? 0, 511.5, accuracy: 6)
         XCTAssertEqual(ResultLook.quantile(0.25, of: [0, 1, 2, 3, 4, 5]), 1.25, "between neighbours, as numpy's quantile")
+    }
+
+    // MARK: Words
+
+    /// On screen a stored unit has no underscore and a strain component its plain letters; the stored words do not change.
+    func testStoredWordsReadAsAPersonWritesThem() {
+        XCTAssertEqual(ResultWords.unit("log_intensity"), "log intensity")
+        XCTAssertEqual(ResultWords.unit("rad"), "rad")
+        XCTAssertEqual(ResultWords.name("Strain · ε_xx"), "Strain · εxx")
+        XCTAssertEqual(ResultWords.name("Strain · ε_xy"), "Strain · εxy")
+        XCTAssertEqual(ResultWords.name("Virtual detector · Annulus"), "Virtual detector · Annulus")
     }
 
     // MARK: A turn

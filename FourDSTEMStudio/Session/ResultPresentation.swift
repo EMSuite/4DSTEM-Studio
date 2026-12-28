@@ -163,7 +163,7 @@ package final class ResultPresentation {
     /// map read from a session opens as the run that made it did. No display change of its own: the publication's bump covers it.
     private func takeLook() {
         guard let product else { return }
-        look = ResultLook.of(kind: product.kind, units: product.valueUnits)
+        look = product.look
         let opens = chosenColormaps[look.family] ?? look.family.colormap
         // Twilight picked for an angle is not offered where the values do not repeat.
         withoutVersionChange { resultColormap = opens.isCyclic && look.turn == nil ? look.family.colormap : opens }

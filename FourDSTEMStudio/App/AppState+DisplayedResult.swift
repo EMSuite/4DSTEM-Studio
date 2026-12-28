@@ -103,7 +103,7 @@ extension AppState {
     }
 
     nonisolated static func resultPaneTitle(name: String, hasResult: Bool, inPrepare: Bool) -> String {
-        inPrepare && !hasResult ? "" : name
+        inPrepare && !hasResult ? "" : ResultWords.name(name)
     }
 
     var displayedResultName: String {
@@ -324,6 +324,13 @@ extension AppState {
             rangeLo: displayedResultRangeLo,
             rangeHi: displayedResultRangeHi
         )
+    }
+
+    /// Beside the bar of a quantity: how many points lie outside its window. Nil for an image, whose few hot pixels nobody reads off, and
+    /// while every value has its colour.
+    var resultBeyondWindowText: String? {
+        guard !showsACOMRegionReference, resultPresentation.look.family != .intensity else { return nil }
+        return ResultLook.beyondText(resultPresentation.shareBeyondWindow)
     }
 
     /// Raw-value endpoints of the quality field currently being inspected, for

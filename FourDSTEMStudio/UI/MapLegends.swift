@@ -70,7 +70,7 @@ private struct IPFTriangleLegend: View {
                 Spacer()
                 Text(rightLabel)
             }
-            .font(.caption2.monospacedDigit())
+            .monospacedDigit()
             // Drawing geometry, not a text layout: the corner labels are part
             // of the key and must sit under the triangle's corners.
             .frame(width: labelRowWidth)
@@ -190,7 +190,7 @@ struct FundamentalZoneIPFLegend: View {
             }
             .frame(width: 96, height: 72)
             Text(laueClass.symbol)
-                .font(.caption2.monospacedDigit())
+                .monospacedDigit()
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Inverse pole figure color key of Laue class \(laueClass.symbol): its fundamental zone, "
@@ -237,7 +237,7 @@ struct MonoclinicIPFLegend: View {
                 Spacer()
                 Text("a")
             }
-            .font(.caption2.monospacedDigit())
+            .monospacedDigit()
             .frame(width: 132)
         }
         .accessibilityElement(children: .ignore)
@@ -290,8 +290,7 @@ enum CategoricalLegendRows {
     }
 }
 
-/// The swatch legend itself, on the same dark plate the IPF key and the scale
-/// bar use (it sits on scientific image data).
+/// The swatch legend itself, on the plate of the pictures, as the IPF key and the scale bar.
 struct CategoricalLegend: View {
     let title: String?
     let rows: [CategoricalLegendRow]
@@ -331,10 +330,7 @@ struct CategoricalLegend: View {
                 }
             }
         }
-        .font(.caption2)
-        .foregroundStyle(.white)
-        .padding(7)
-        .background(Color.black.opacity(0.48), in: RoundedRectangle(cornerRadius: 4))
+        .picturePlate()
         .accessibilityElement(children: .ignore)
         .accessibilityLabel((title.map { $0 + ": " } ?? "")
                             + rows.map(\.label).joined(separator: ", "))

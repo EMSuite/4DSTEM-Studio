@@ -202,6 +202,22 @@ package nonisolated struct ResultLook: Equatable, Sendable {
     }
 }
 
+extension DisplayedProduct {
+    /// How this product is drawn, by its kind.
+    package nonisolated var look: ResultLook { ResultLook.of(kind: kind, units: valueUnits) }
+}
+
+/// A result's stored words as a reader writes them. The stored ones stay: files, sessions and scripts compare them.
+package nonisolated enum ResultWords {
+    /// "log_intensity" is "log intensity", "detector_px" is "detector px".
+    package static func unit(_ stored: String) -> String { stored.replacing("_", with: " ") }
+
+    /// "Strain · ε_xx" is "Strain · εxx": there is no lowered y in the font's letters, so all three components are written alike.
+    package static func name(_ stored: String) -> String {
+        ["xx", "yy", "xy"].reduce(stored) { $0.replacing("ε_" + $1, with: "ε" + $1) }
+    }
+}
+
 /// Where the contrast window of the shown result comes from.
 package nonisolated enum ResultContrast: String, Hashable, Sendable {
     case automatic

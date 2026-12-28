@@ -47,6 +47,21 @@ final class ResultLookTests: XCTestCase {
         XCTAssertEqual(-500 + span * Double(window.high), 199, accuracy: 0.5)
     }
 
+    /// A pixel ten million or a billion times the rest leaves the image visible: before, a window under a ten-thousandth of the range was
+    /// thrown away for the full one, and the picture was black but for that pixel. Mutation: the full range for a narrow window - red.
+    func testOneVeryHotPixelDoesNotBlackenTheImage() throws {
+        for (hot, leastSpread) in [(Float(1e7), 0.9), (1e9, 0.09)] {
+            var pixels = (0..<10_000).map { 100 + Float($0 % 100) }
+            pixels[17] = hot
+            let picture = image(pixels, width: 100)
+            let window = ResultLook.of(kind: "virtual_annulus").window(of: picture, colormap: .gray)
+            XCTAssertGreaterThanOrEqual(window.high - window.low, ResultLook.leastWindow * 0.99, "the renderers draw none narrower")
+            XCTAssertTrue(window.low >= 0 && window.high <= 1)
+            let parts = ResultLook.normalized(picture, scale: .extremes).map { min(max(Double($0 - window.low) / Double(window.high - window.low), 0), 1) }
+            XCTAssertGreaterThan(parts[99] - parts[0], leastSpread, "199 and 100 are \(hot) apart in gray")
+        }
+    }
+
     /// The share is counted in a sorted sample, so a dragged handle does not read the whole map at every step; the one point a sample
     /// misses still counts. Mutation: the sample's own ends only - red.
     func testTheShareBeyondIsTheWholeMapsAndMissesNoPoint() throws {

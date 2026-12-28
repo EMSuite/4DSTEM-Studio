@@ -128,6 +128,9 @@ package nonisolated struct ResultLook: Equatable, Sendable {
 
     // MARK: The window a result opens with
 
+    /// The narrowest window the renderers draw, as a part of the scale (`Colormaps.metal`, `AppState.applyColormap`).
+    package static let leastWindow: Float = 1e-6
+
     /// The window, as parts of the scale (0 to 1).
     package func window(of image: FloatImage, colormap: ColormapKind) -> (low: Float, high: Float) {
         let scale = scale(for: colormap), full: (Float, Float) = (0, 1)
@@ -143,10 +146,15 @@ package nonisolated struct ResultLook: Equatable, Sendable {
         case .quantiles(let quantiles): edges = Self.limits(of: image, quantile: quantiles.upperBound)
         case .limit(let quantile): edges = Self.limits(of: image, quantile: quantile)
         }
-        func part(_ value: Double) -> Float { Float(min(max((value - ends.low) / (ends.high - ends.low), 0), 1)) }
-        let window = (low: part(edges.low), high: part(edges.high))
         // Nearly every point has the same value: a window of no width would leave two colours.
-        return window.high - window.low > 1e-4 ? window : full
+        guard edges.high > edges.low else { return full }
+        func part(_ value: Double) -> Double { min(max((value - ends.low) / (ends.high - ends.low), 0), 1) }
+        let low = part(edges.low), high = part(edges.high), least = Double(Self.leastWindow)
+        if high - low >= least { return (Float(low), Float(high)) }
+        // One value a million times the rest. Over the full range the picture would be black but for that point, so it is drawn on the
+        // narrowest window about its values; the bar says which values that window spans.
+        let start = min(max((low + high - least) / 2, 0), 1 - least)
+        return (Float(start), Float(start + least))
     }
 
     private static func limits(of image: FloatImage, quantile: Double) -> (low: Double, high: Double) {

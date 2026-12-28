@@ -1653,48 +1653,48 @@
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/EMSuite/SpectroKit";
 			requirement = {
-				kind = upToNextMajorVersion;
-				minimumVersion = 0.18.1;
+				branch = integration;
+				kind = branch;
 			};
 		};
 		30000000000000000000000C /* XCRemoteSwiftPackageReference "DiffractoKit" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/EMSuite/DiffractoKit";
 			requirement = {
-				kind = upToNextMajorVersion;
-				minimumVersion = 0.30.0;
+				branch = integration;
+				kind = branch;
 			};
 		};
 		30000000000000000000000D /* XCRemoteSwiftPackageReference "CuboKit" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/EMSuite/CuboKit";
 			requirement = {
-				kind = upToNextMajorVersion;
-				minimumVersion = 0.11.0;
+				branch = integration;
+				kind = branch;
 			};
 		};
 		30000000000000000000002E /* XCRemoteSwiftPackageReference "FormatoKit" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/EMSuite/FormatoKit";
 			requirement = {
-				kind = upToNextMajorVersion;
-				minimumVersion = 0.20.0;
+				branch = integration;
+				kind = branch;
 			};
 		};
 		30000000000000000000002F /* XCRemoteSwiftPackageReference "ImagoKit" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/EMSuite/ImagoKit";
 			requirement = {
-				kind = upToNextMajorVersion;
-				minimumVersion = 0.9.1;
+				branch = integration;
+				kind = branch;
 			};
 		};
 		300000000000000000000040 /* XCRemoteSwiftPackageReference "EMSuiteUI" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/EMSuite/EMSuiteUI";
 			requirement = {
-				kind = upToNextMajorVersion;
-				minimumVersion = 0.26.0;
+				branch = integration;
+				kind = branch;
 			};
 		};
 /* End XCRemoteSwiftPackageReference section */

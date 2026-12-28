@@ -94,7 +94,7 @@ struct LineagePane: View {
             }
             .frame(maxHeight: LineageGraphMetrics.provenanceMaxHeight)
         } label: {
-            Text("Provenance — \(product.displayName)")
+            Text("Provenance — \(ResultWords.name(product.displayName))")
                 .font(.callout.weight(.semibold))
                 .foregroundStyle(.secondary)
         }

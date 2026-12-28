@@ -229,7 +229,7 @@ extension AppState {
                                       key: patternDisplayedValueRange.map {
                                           .colorbar(FigureColorbar(low: $0.low, high: $0.high, units: patternIntensityLabel,
                                                                    colormap: patternColormap, gamma: patternGamma,
-                                                                   beyond: (low: patternDisplayRangeLo > 0, high: patternDisplayRangeHi < 1)))
+                                                                   beyond: patternValuesBeyond))
                                       }))
         }
         if hasSpectrumImage, ids.contains(FigureChoice.edsMapsID),

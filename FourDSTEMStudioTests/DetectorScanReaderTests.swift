@@ -3,7 +3,8 @@
 //  DECTRIS ARINA scans and NanoMEGAS blockfiles through the app's reader: shape, scan step, voltage, the crops and the stored counts,
 //  the masked pixels that hold no count, and the refusals. The ARINA files are FormatoKit's planted ones (its tools/arina/make_fixtures.py):
 //  wide is 3 x 4 patterns of 24 x 40 in two data files, with the detector's mask on pixel (3, 5), which holds "no count" in every
-//  pattern, and on (23, 39), which holds counts; square is 9 patterns of 16 x 16 and no scan shape, with a 0.125 nm step in square.h5; partial states 4 x 6 over the same patterns;
+//  pattern, and on (23, 39), which holds counts; square is 9 patterns of 16 x 16 and no scan shape, with a 0.125 nm step in square.h5; partial states 4 x 6 over the same patterns,
+//  halted names it with four triggers of six images only;
 //  strong is 2 x 2 patterns of 16 x 16 as uint32, masked in pixel (5, 6), which holds "no count".
 //  The blockfiles are written here. The real scans the kit was checked on are named in FormatoKit's docs/parity.md.
 //  Red before: no reader; a master file was refused as an HDF5 file without a datacube, a .blo as an unknown format.
@@ -60,7 +61,8 @@ final class DetectorScanReaderTests: XCTestCase {
     }
 
     /// A scan of 4 x 6 positions that was stopped after nine patterns keeps its shape and says so.
-    /// Mutation: say nothing about the missing patterns - red.
+    /// So does one whose lines only the detector's triggers name, and says where they come from.
+    /// Mutation: say nothing about the missing patterns, or about the triggers - red.
     func testAStoppedScanSaysHowFarItGot() async throws {
         let reader = try DetectorScanReader(arinaMaster: fixture("partial_master.h5"))
         let source = try await reader.discoverPrimaryDataset()
@@ -70,6 +72,11 @@ final class DetectorScanReaderTests: XCTestCase {
         XCTAssertEqual(last, [Float](repeating: 0, count: 256))
         let stored = try await reader.readPattern(LoadView(fullExtentOf: source), ry: 1, rx: 2)
         XCTAssertGreaterThan(stored.max() ?? 0, 100)
+
+        let halted = try await DetectorScanReader(arinaMaster: fixture("halted_master.h5")).discoverPrimaryDataset()
+        XCTAssertEqual(halted.shape, [4, 6, 16, 16])
+        XCTAssertEqual(halted.openingNote, "The file does not state the scan's shape: it was read as 4 lines of 6, one line for each trigger of the detector. "
+            + "The scan was stopped after 9 of its 24 patterns: the missing ones read as 0.")
     }
 
     /// The counts planted in wide, but for 0 in pixel (3, 5), which holds "no count" in the file.

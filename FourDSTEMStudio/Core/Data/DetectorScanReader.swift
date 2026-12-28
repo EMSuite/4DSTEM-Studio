@@ -38,8 +38,12 @@ package actor DetectorScanReader: FourDDataSource {
         do { scan = try ArinaReader(path: path) } catch { throw Self.refusal(error, path: path) }
         let shape = scan.signal.array.shape, positions = shape[0] * shape[1]
         var notes: [String] = []
-        if scan.scanSource == .assumedSquare {
+        switch scan.scanSource {
+        case .assumedSquare:
             notes.append("The file does not state the scan's shape: its \(positions) patterns were read as a square of \(shape[0]) x \(shape[1]).")
+        case .triggers:
+            notes.append("The file does not state the scan's shape: it was read as \(shape[0]) lines of \(shape[1]), one line for each trigger of the detector.")
+        case .detector, .given: break
         }
         if scan.storedPatterns < positions {
             notes.append("The scan was stopped after \(scan.storedPatterns) of its \(positions) patterns: the missing ones read as 0.")

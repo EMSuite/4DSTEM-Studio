@@ -228,7 +228,8 @@ extension AppState {
                                       bar: .ladder(unitsPerDataPixel: raster.sampling, unit: raster.unit),
                                       key: patternDisplayedValueRange.map {
                                           .colorbar(FigureColorbar(low: $0.low, high: $0.high, units: patternIntensityLabel,
-                                                                   colormap: patternColormap, gamma: patternGamma))
+                                                                   colormap: patternColormap, gamma: patternGamma,
+                                                                   beyond: (low: patternDisplayRangeLo > 0, high: patternDisplayRangeHi < 1)))
                                       }))
         }
         if hasSpectrumImage, ids.contains(FigureChoice.edsMapsID),

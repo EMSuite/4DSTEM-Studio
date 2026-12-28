@@ -98,7 +98,7 @@ extension AppState {
             caption: publicationCaption,
             valueRange: resultDisplayedValueRange,
             valueUnits: ResultWords.unit(displayedResultValueUnits), colormap: displayedResultColormap,
-            masksNoData: raster.masksNoData, gamma: displayedResultGamma,
+            masksNoData: raster.masksNoData, gamma: displayedResultGamma, beyond: resultValuesBeyond,
             pixelScale: scale, legend: resultFigureLegend(for: raster.product)
         )
         return (figure, raster.product)

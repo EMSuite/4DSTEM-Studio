@@ -255,7 +255,7 @@ extension AppState {
     static func publicationFigure(
         image: CGImage, title: String, caption: String,
         valueRange: (low: Double, high: Double)?, valueUnits: String,
-        colormap: ColormapKind, masksNoData: Bool = false, gamma: Float = 1,
+        colormap: ColormapKind, masksNoData: Bool = false, gamma: Float = 1, beyond: (low: Bool, high: Bool) = (false, false),
         pixelScale: Int = 1, legend: FigureLegend? = nil
     ) -> CGImage {
         let pixels = CGFloat(max(pixelScale, 1))
@@ -320,7 +320,7 @@ extension AppState {
         if let legend {
             legend.draw(x: imageRect.maxX + 14, top: imageRect.maxY)
         } else if let range = valueRange {
-            FigureColorbar(low: range.low, high: range.high, units: valueUnits, colormap: colormap, gamma: gamma, masksNoData: masksNoData)
+            FigureColorbar(low: range.low, high: range.high, units: valueUnits, colormap: colormap, gamma: gamma, masksNoData: masksNoData, beyond: beyond)
                 .draw(bar: NSRect(x: imageRect.maxX + 14, y: imageRect.minY, width: 14, height: imageRect.height), unitsWidth: 65)
         }
         return bitmap.cgImage ?? image

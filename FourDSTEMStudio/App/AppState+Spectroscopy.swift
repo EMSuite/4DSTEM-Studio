@@ -52,7 +52,7 @@ extension AppState {
     func routesOpenToNewWindow(_ url: URL, configure: Bool) -> Bool {
         guard isSpectrumOnly, let route = openInNewWindow else { return false }
         route(url, configure)
-        if agentLastRun?.finished == false { agentLastRun?.openedNewWindow = true }   // a job must not go on in this window (#518)
+        noteAgentOpenWentToNewWindow()
         return true
     }
 
@@ -198,7 +198,7 @@ extension AppState {
         // attach does not come through here.)
         if hasDataset, let route = openInNewWindow {
             route(url, false)
-            if agentLastRun?.finished == false { agentLastRun?.openedNewWindow = true }
+            noteAgentOpenWentToNewWindow()
             return true
         }
         let load = beginDatasetLoading("Opening \(url.lastPathComponent)…")

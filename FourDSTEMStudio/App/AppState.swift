@@ -1125,6 +1125,8 @@ final class AppState {
     @ObservationIgnored let unsavedWork = UnsavedWork()
     /// Closes this window without asking again, set by the window (`WindowCloseGuard`); the run guard calls it once confirmed.
     @ObservationIgnored var closeWindowWithoutAsking: (() -> Void)?
+    /// Shows this window in front, out of the Dock if it is minimized; set by the window's `WindowCloseGuard`.
+    @ObservationIgnored var bringWindowForward: (() -> Void)?
     /// Why the last compute step failed (`presentComputeFailure`), until the next operation begins: the agent door's
     /// `operation.error` for a step that failed after it started (mac4DSTEM#266, #323). The person reads it in the status line.
     var lastComputeFailure: String?

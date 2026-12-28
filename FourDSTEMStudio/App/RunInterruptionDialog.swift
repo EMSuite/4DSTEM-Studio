@@ -58,6 +58,10 @@ struct WindowCloseGuard: NSViewRepresentable {
             self.proxy = proxy
             window.delegate = proxy
             appState.closeWindowWithoutAsking = { [weak window] in window?.close() }
+            appState.bringWindowForward = { [weak window] in
+                if window?.isMiniaturized == true { window?.deminiaturize(nil) }
+                window?.makeKeyAndOrderFront(nil)
+            }
         }
     }
 

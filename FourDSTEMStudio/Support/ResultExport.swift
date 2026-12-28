@@ -1113,9 +1113,9 @@ extension AppState {
         if let recoveryRecord, let recent = recents.entry(withID: recoveryRecord.datasetID) {
             statusText = "Access granted — reopening \(descriptor.fileName) with its session"
             openRecent(recent)
-        } else {
-            statusText = "Access to \(url.lastPathComponent) granted; reopen the dataset to restore its session"
+            if pendingRunInterruption == nil { return }   // reopening, unless the question about unsaved results stands (#583)
         }
+        statusText = "Access to \(url.lastPathComponent) granted; reopen the dataset to restore its session"
     }
 
     /// Re-offer the save panel that `writableSessionSidecarURL` only shows

@@ -146,16 +146,54 @@ final class UnsavedResultsQuestionTests: XCTestCase {
         state.recoveryRecord = DatasetRecoveryRecord(
             datasetID: recent.id, bookmark: bookmark, selectedX: 0, selectedY: 0,
             analysisMode: "virtualDetector", updated: Date(timeIntervalSince1970: 0))
-        XCTAssertTrue(state.claimOpen(), "an open already claimed, so that the reopen is refused at once and starts nothing")
-        defer { state.releaseOpenClaim() }
         state.confirmReopenIgnoringSessionSidecar()
         XCTAssertNil(state.pendingRunInterruption)
-        XCTAssertTrue(state.statusText.hasPrefix("Already opening a dataset"), state.statusText)
+        XCTAssertTrue(state.openInFlight, "the reopen went ahead: \(state.statusText)")
+    }
+
+    /// A session save that began while the question stood is not cancelled by the answer: Close and Quit are refused as they would
+    /// have been at the start. Mutation: either check removed - red (the window closes, or the app quits, over the write).
+    func testASaveBegunDuringTheQuestionIsNotCutOff() throws {
+        let saveName = try XCTUnwrap(SessionSidecarLocator.saveOperationNames.first)
+        let state = try withStrain()
+        var closed = 0
+        state.closeWindowWithoutAsking = { closed += 1 }
+        XCTAssertFalse(state.windowShouldClose())
+        let save = state.beginCancellableOperation(saveName, status: "Saving…")
+        state.confirmRunInterruption()
+        XCTAssertEqual(closed, 0)
+        XCTAssertNil(state.pendingRunInterruption)
+        XCTAssertEqual(state.statusText, "Still saving the session file — close the window when the save finishes")
+        state.finishCancellableOperation(save)
+
+        RunGuard.enroll(state)
+        defer { RunGuard.withdraw(state) }
+        var replies: [Bool] = []
+        XCTAssertEqual(RunGuard.shouldTerminate { replies.append($0) }, .terminateLater)
+        let second = state.beginCancellableOperation(saveName, status: "Saving…")
+        state.confirmRunInterruption()
+        XCTAssertEqual(replies, [false])
+        XCTAssertFalse(second.isCancelled)
+        XCTAssertEqual(state.statusText, "Still saving the session file — quit when the save finishes")
+        state.finishCancellableOperation(second)
+    }
+
+    /// The question on Quit can stand in a minimized window, which would leave the quit waiting unseen.
+    func testQuitBringsTheAskedWindowForward() throws {
+        let state = try withStrain()
+        var shown = 0
+        state.bringWindowForward = { shown += 1 }
+        RunGuard.enroll(state)
+        defer { RunGuard.withdraw(state) }
+        XCTAssertEqual(RunGuard.shouldTerminate { _ in }, .terminateLater)
+        XCTAssertEqual(shown, 1)
+        state.dismissRunInterruption()
     }
 
     // MARK: - What counts
 
-    /// Nothing computed, a map of a region, a preview, a result that is gone, a load in flight: no question.
+    /// A map no run made, a result that is gone, a load in flight: no question. (An orientation preview is in the runs' test below,
+    /// a phase map of a region in `AgentDoorPhasesTests`.)
     func testWhatDoesNotCount() throws {
         let state = AppState()
         state.strain.publish(strainMap())
@@ -175,10 +213,26 @@ final class UnsavedResultsQuestionTests: XCTestCase {
         XCTAssertEqual(loading.unsavedResults, [.strain], "an open that came to nothing left the results")
     }
 
-    /// The real runs report their results, and another dataset starts with none.
-    /// Mutation: a run's `landed` line, or the `clear` at the load, removed - red.
+    /// An open that takes nothing from this window: a file another window holds is refused with its own sentence, and a single
+    /// spectrum opens beside the dataset. Mutation: either exception removed - red (a question that says the map is lost).
+    func testAnOpenThatLosesNothingIsNotAskedAbout() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("held-\(UUID().uuidString).h5")
+        try Data("not hdf5".utf8).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let state = try withStrain(), other = AppState()
+        OpenDatasetRegistry.beginOpening(file, by: other)
+        defer { OpenDatasetRegistry.endOpening(file, by: other) }
+        XCTAssertFalse(state.askBeforeInterruptingRun(.open(file, configure: false)))
+        XCTAssertFalse(state.askBeforeInterruptingRun(.open(URL(fileURLWithPath: "/nonexistent/one.msa"), configure: false)))
+        XCTAssertNil(state.pendingRunInterruption)
+        XCTAssertTrue(state.askBeforeInterruptingRun(.open(next, configure: false)))
+    }
+
+    /// The real runs report their results, and another dataset starts with none (that the load itself forgets the disks of the
+    /// dataset before is `LegacySessionDiskRestoreTests`). Mutation: a run's `landed` line removed - red.
     func testTheRunsReportTheirResultsAndAnotherDatasetStartsClean() async throws {
         let state = AppState()
+        state.recoveryRecord = nil   // never touch the host's real recovery record
         var corner = LoadSpecification()
         corner.scanCrop = AxisCrop(yOffset: 0, xOffset: 0, height: 4, width: 4)
         await state.openDemoFixture(calibrated: true, specification: corner)
@@ -199,6 +253,44 @@ final class UnsavedResultsQuestionTests: XCTestCase {
         XCTAssertEqual(state.unsavedResults, [.disks], "the strain map of the dataset before is not counted again")
     }
 
+    /// The same for the two orientation runs that no other test drives: a preview is a trial, a full scan counts, and so does a
+    /// grains map. Mutation: either `landed` line removed, or the preview counted - red.
+    func testAFullOrientationMapAndAGrainsMapCount() async throws {
+        let state = AppState()
+        state.recoveryRecord = nil   // never touch the host's real recovery record
+        var corner = LoadSpecification()
+        corner.scanCrop = AxisCrop(yOffset: 0, xOffset: 0, height: 4, width: 4)
+        await state.openDemoFixture(specification: corner)
+        let d = try XCTUnwrap(state.descriptor, state.statusText)
+        state.navigation.analysisMode = .disks
+        await state.runDiskDetection()
+        let beam = state.calibrationSession.calibration.referenceOrigin(detectorQX: d.qx, detectorQY: d.qy).point
+        let x = Array(repeating: beam.x, count: d.rx * d.ry), y = Array(repeating: beam.y, count: d.rx * d.ry)
+        state.calibrationSession.calibration.origin = OriginMaps(
+            width: d.rx, height: d.ry, measuredX: x, measuredY: y, fittedX: x, fittedY: y)
+        state.calibrationSession.calibration.originProvenance = .fitted
+
+        state.acomSession.modelSelection = .library("al_fcc")
+        state.acomSession.quality = .fast
+        state.acomSession.backend = .cpu
+        state.acomSession.scope = .preview
+        let preview = await state.runACOM()
+        XCTAssertEqual(preview, .published, state.statusText)
+        XCTAssertEqual(state.unsavedResults, [.disks], "a preview is a trial")
+        state.acomSession.scope = .fullScan
+        let full = await state.runACOM()
+        XCTAssertEqual(full, .published, state.statusText)
+        XCTAssertEqual(state.unsavedResults, [.disks, .orientation])
+
+        state.phaseMapping.add(try XCTUnwrap(CrystalModelLibrary.model(id: "al_fcc")))
+        state.phaseMapping.add(try XCTUnwrap(CrystalModelLibrary.model(id: "mg_hcp")))
+        state.phaseMapping.method = .grainsAndPhases
+        state.navigation.analysisMode = .phaseMapping
+        let grains = await state.runPhaseMapping()
+        XCTAssertEqual(grains, .published, state.statusText)
+        XCTAssertEqual(state.unsavedResults, [.disks, .orientation, .phase])
+    }
+
     // MARK: - The words
 
     func testTheWords() {
@@ -215,5 +307,8 @@ final class UnsavedResultsQuestionTests: XCTestCase {
                              goAhead: "Stop and Close"))
         XCTAssertEqual(RunInterruptionWording.question(open, running: true, operation: "Phase mapping", unsaved: []).message,
                        RunInterruptionWording.message(open, operation: "Phase mapping"), "a run alone keeps its own words (#313)")
+        XCTAssertEqual(RunInterruptionWording.question(open, running: false, operation: nil, unsaved: []),
+                       .init(title: "Open next.h5?", message: "The analysis is no longer running.", goAhead: "Open"),
+                       "the run ended while the question stood")
     }
 }

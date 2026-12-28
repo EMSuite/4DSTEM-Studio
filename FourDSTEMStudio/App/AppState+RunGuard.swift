@@ -42,17 +42,25 @@ extension AppState {
     }
 
     /// True when the action waits for the question (an analysis runs, or results would be lost); false when it may go ahead now.
+    /// A file that another window holds loses nothing here: that open goes on and is refused with its own sentence. A single
+    /// spectrum (.msa) opens beside the dataset, so it asks about a run only.
     @discardableResult
     func askBeforeInterruptingRun(_ action: RunInterruption) -> Bool {
-        guard analysisIsRunning || !unsavedResults.isEmpty else { return false }
+        var losesResults = !unsavedResults.isEmpty
+        if case .open(let url, _) = action {
+            if OpenDatasetRegistry.refusal(opening: url, by: self) != nil { return false }
+            if url.pathExtension.lowercased() == "msa" { losesResults = false }
+        }
+        guard analysisIsRunning || losesResults else { return false }
         pendingRunInterruption = action
         return true
     }
 
     /// The question's words for what this window would lose now; for Quit, what every window would.
     func interruptionQuestion(_ action: RunInterruption) -> RunInterruptionWording.Question {
-        RunInterruptionWording.question(action, running: analysisIsRunning, operation: activeOperation,
-                                        unsaved: action == .quit ? RunGuard.unsavedResults : unsavedResults)
+        let runs = action == .quit && !analysisIsRunning ? RunGuard.runningWindow : analysisIsRunning ? self : nil
+        return RunInterruptionWording.question(action, running: runs != nil, operation: runs?.activeOperation,
+                                               unsaved: action == .quit ? RunGuard.unsavedResults : unsavedResults)
     }
 
     /// A session-file save is in flight: closing or quitting would cancel it unwritten, so both wait for it, as an open does.
@@ -62,20 +70,25 @@ extension AppState {
 
     /// The window's close button or ⌘W (`WindowCloseGuard`): true closes now. Refused during a session-file save.
     func windowShouldClose() -> Bool {
-        if sessionSaveIsInFlight {
-            statusText = "Still saving the session file — close the window when the save finishes"
-            return false
-        }
+        if refusesCloseDuringSave() { return false }
         return !askBeforeInterruptingRun(.close)
     }
 
+    private func refusesCloseDuringSave() -> Bool {
+        guard sessionSaveIsInFlight else { return false }
+        statusText = "Still saving the session file — close the window when the save finishes"
+        return true
+    }
+
     /// "Stop and …" or "Discard and …": a run stops, as the window's own close always stopped it (`windowClosed`), then the action
-    /// goes ahead. Only a run is stopped here: a session-file save that began meanwhile is not cancelled.
+    /// goes ahead. Only a run is stopped: a session-file save that began while the question stood refuses each action as it would
+    /// have refused it at the start.
     func confirmRunInterruption() {
         guard let action = pendingRunInterruption else { return }
         pendingRunInterruption = nil
         switch action {
         case .close:
+            if refusesCloseDuringSave() { return }
             if analysisIsRunning { operationCenter.reset() }
             closeWindowWithoutAsking?()
         case .open(let url, let configure):
@@ -106,7 +119,7 @@ enum RunInterruptionWording {
     static func question(_ action: RunInterruption, running: Bool, operation: String?, unsaved: [UnsavedWork.Item]) -> Question {
         let stop = Question(title: title(operation: operation), message: message(action, operation: operation),
                             goAhead: confirmButton(action))
-        if unsaved.isEmpty { return stop }   // also when the run ended while the question stands
+        if unsaved.isEmpty { return running ? stop : ended(action) }
         let results = UnsavedWork.list(unsaved)
         let stay = "Results you saved to the session stay."
         guard running else {
@@ -116,6 +129,16 @@ enum RunInterruptionWording {
         let several = unsaved.count > 1 || unsaved == [.disks]
         let also = "\(results.prefix(1).uppercased() + results.dropFirst()) \(several ? "are" : "is") lost too."
         return Question(title: stop.title, message: "\(stop.message) \(also) \(stay)", goAhead: stop.goAhead)
+    }
+
+    /// The run ended while the question stood and left nothing that would be lost.
+    private static func ended(_ action: RunInterruption) -> Question {
+        let message = "The analysis is no longer running."
+        return switch action {
+        case .close: Question(title: "Close the Window?", message: message, goAhead: "Close")
+        case .open(let url, _): Question(title: "Open \(url.lastPathComponent)?", message: message, goAhead: "Open")
+        case .quit: Question(title: "Quit \(AppName.display)?", message: message, goAhead: "Quit")
+        }
     }
 
     static func discardButton(_ action: RunInterruption) -> String {
@@ -183,26 +206,34 @@ enum RunGuard {
         return UnsavedWork.Item.allCases.filter(held.contains)
     }
 
-    /// `applicationShouldTerminate`: quit now, or ask one window and quit on its answer (`reply`).
+    /// The first window that runs an analysis.
+    static var runningWindow: AppState? { windows.compactMap(\.state).first(where: \.analysisIsRunning) }
+
+    /// A session-file save in flight: quitting would cancel it unwritten. Refused, as an open or a close is.
+    private static func refusesQuitDuringSave() -> Bool {
+        guard let saving = windows.compactMap(\.state).first(where: \.sessionSaveIsInFlight) else { return false }
+        saving.statusText = "Still saving the session file — quit when the save finishes"
+        return true
+    }
+
+    /// `applicationShouldTerminate`: quit now, or ask one window and quit on its answer (`reply`). The window comes forward: a
+    /// question on a minimized one would leave the quit waiting unseen.
     static func shouldTerminate(reply: @escaping (Bool) -> Void) -> NSApplication.TerminateReply {
-        // A session-file save in flight: quitting would cancel it unwritten. Refused, as an open or a close is.
-        if let saving = windows.compactMap(\.state).first(where: \.sessionSaveIsInFlight) {
-            saving.statusText = "Still saving the session file — quit when the save finishes"
-            return .terminateCancel
-        }
-        let states = windows.compactMap(\.state)
-        guard let asked = states.first(where: \.analysisIsRunning) ?? states.first(where: { !$0.unsavedResults.isEmpty })
+        if refusesQuitDuringSave() { return .terminateCancel }
+        guard let asked = runningWindow ?? windows.compactMap(\.state).first(where: { !$0.unsavedResults.isEmpty })
         else { return .terminateNow }
         quitReply = reply
         asked.pendingRunInterruption = .quit
+        asked.bringWindowForward?()
         return .terminateLater
     }
 
-    /// The quit question was answered: stop every window's run and quit, or keep everything.
+    /// The quit question was answered: stop every window's run and quit, or keep everything (also when a save began meanwhile).
     static func answerQuit(stopRuns: Bool) {
-        if stopRuns { for state in windows.compactMap(\.state) where state.analysisIsRunning { state.operationCenter.reset() } }
+        let quits = stopRuns && !refusesQuitDuringSave()
+        if quits { for state in windows.compactMap(\.state) where state.analysisIsRunning { state.operationCenter.reset() } }
         let reply = quitReply
         quitReply = nil
-        reply?(stopRuns)
+        reply?(quits)
     }
 }

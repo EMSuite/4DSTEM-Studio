@@ -459,7 +459,10 @@ final class AppState {
         let status = recorded ?? verdict.status
         provenance["quantitative_status"] = status.rawValue
         // A site that decides its own status decides its own reasons too.
-        if recorded == nil { provenance.merge(verdict.reasonProvenance) { own, _ in own } }
+        if recorded == nil {
+            provenance.merge(verdict.reasonProvenance) { own, _ in own }
+            provenance.merge(verdict.ruleProvenance) { own, _ in own }
+        }
         resultPresentation.publish(DisplayedProduct(
             kind: kind, displayName: displayName, payload: payload, domain: domain,
             validityMask: validityMask, qualityFields: qualityFields,

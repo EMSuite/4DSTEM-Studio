@@ -614,7 +614,7 @@ nonisolated extension BraggVectorEMDWriter {
             ?? "unknown"
         let valueUnits = try file.stringAttribute("mac4dstem_value_units", at: group)
             ?? "intensity"
-        let provenance = try dpcAngleReadState(
+        let provenance = try angleReadState(
             kind: kind,
             valueUnits: valueUnits,
             provenance: decodeProvenance(try file.stringAttribute("mac4dstem_provenance", at: group))
@@ -635,28 +635,31 @@ nonisolated extension BraggVectorEMDWriter {
         )
     }
 
-    /// Normalizes the read-time contract for the one historical DPC encoding
-    /// error. Both descriptors and decoded pixels must report the same state;
-    /// the sidecar itself remains untouched until the user next saves it.
-    static func dpcAngleReadState(
+    /// Normalizes the read-time contract for the one historical encoding error of angles: the DPC angle's, and the orientation maps' until
+    /// 5.6.0. Both stored parts of a turn and called them `rad`. Both descriptors and decoded pixels must report the same state;
+    /// the sidecar itself remains untouched until the user next saves it. `radiansPerStored` is what the stored values are multiplied by.
+    static func angleReadState(
         kind: String, valueUnits: String, provenance: [String: String]
-    ) throws -> (provenance: [String: String], needsTurnToRadianScale: Bool) {
-        guard kind == "dpc_angle", valueUnits == "rad" else {
-            return (provenance, false)
+    ) throws -> (provenance: [String: String], radiansPerStored: Float?) {
+        let family: (key: String, migration: String, scale: Float)
+        if kind == "dpc_angle" {
+            family = (ScalarResultMap.dpcAngleEncodingKey, "dpc_angle_migration", 2 * .pi)
+        } else if let scale = ScalarResultMap.radiansPerPartOfTurn(kind: kind) {
+            family = (ScalarResultMap.acomAngleEncodingKey, "acom_angle_migration", scale)
+        } else {
+            return (provenance, nil)
         }
+        guard valueUnits == "rad" else { return (provenance, nil) }
         var normalized = provenance
-        switch normalized[ScalarResultMap.dpcAngleEncodingKey] {
+        switch normalized[family.key] {
         case nil, ScalarResultMap.dpcAngleTurnsEncoding:
-            normalized[ScalarResultMap.dpcAngleEncodingKey] =
-                ScalarResultMap.dpcAngleRadiansEncoding
-            normalized["dpc_angle_migration"] = "normalized_turns_to_radians"
-            return (normalized, true)
+            normalized[family.key] = ScalarResultMap.dpcAngleRadiansEncoding
+            normalized[family.migration] = "normalized_turns_to_radians"
+            return (normalized, family.scale)
         case ScalarResultMap.dpcAngleRadiansEncoding:
-            return (normalized, false)
+            return (normalized, nil)
         case .some:
-            throw WriterError.malformedAttribute(
-                name: "mac4dstem_provenance.\(ScalarResultMap.dpcAngleEncodingKey)"
-            )
+            throw WriterError.malformedAttribute(name: "mac4dstem_provenance.\(family.key)")
         }
     }
 
@@ -684,14 +687,12 @@ nonisolated extension BraggVectorEMDWriter {
             ?? "unknown"
         let valueUnits = try file.stringAttribute("mac4dstem_value_units", at: group)
             ?? "intensity"
-        let readState = try dpcAngleReadState(
+        let readState = try angleReadState(
             kind: kind,
             valueUnits: valueUnits,
             provenance: decodeProvenance(try file.stringAttribute("mac4dstem_provenance", at: group))
         )
-        if readState.needsTurnToRadianScale {
-            pixels = pixels.map { $0 * (2 * .pi) }
-        }
+        if let scale = readState.radiansPerStored { pixels = pixels.map { $0 * scale } }
         return ScalarResultMap(
             width: width,
             height: height,

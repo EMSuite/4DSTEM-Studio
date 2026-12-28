@@ -431,8 +431,12 @@ extension AppState {
             gateProvenance["fraction_above_reliability_threshold"] = String(format: "%.3f", kept)
         }
         let own = scalarPersistenceMetadata(for: .acom)   // its own keys, whatever the current mode
+        let kind = "acom_\(scope.resultQualifier)_\(baseKind.dropFirst(5))"
+        // The angles' values are radians. Until 5.6.0 they were parts of a turn under the same unit; this key tells a saved map's reader which.
+        let encoding = ScalarResultMap.radiansPerPartOfTurn(kind: kind) == nil
+            ? [:] : [ScalarResultMap.acomAngleEncodingKey: ScalarResultMap.dpcAngleRadiansEncoding]
         publishProduct(
-            kind: "acom_\(scope.resultQualifier)_\(baseKind.dropFirst(5))",
+            kind: kind,
             displayName: "ACOM \(scope.rawValue.lowercased()) · \(acomSession.display.rawValue)",
             valueUnits: angular.contains(acomSession.display) ? "rad" : "dimensionless",
             payload: payload,
@@ -446,7 +450,7 @@ extension AppState {
             overlays: [ProductOverlayDescriptor(
                 kind: "matched_template", provenance: "selected ACOM orientation template")],
             sampling: ProductSampling(row: own.row, column: own.column, units: own.units),
-            extraProvenance: own.provenance, ownProvenanceOnly: true)
+            extraProvenance: own.provenance.merging(encoding) { _, new in new }, ownProvenanceOnly: true)
         if !gateProvenance.isEmpty, let product = resultPresentation.product {
             resultPresentation.replaceProduct(DisplayedProduct(
                 origin: product.origin, kind: product.kind, displayName: product.displayName,

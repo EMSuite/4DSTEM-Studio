@@ -227,18 +227,22 @@ package nonisolated struct OrientationMap {
         OrientationMapAnalysis.eulerText(results: results, width: width, height: height, x: x, y: y)
     }
 
-    private func plane(_ pixels: [Float]) -> FloatImage { FloatImage(width: width, height: height, pixels: pixels) }
+    private func plane(_ pixels: [Float], times factor: Float = 1) -> FloatImage {
+        FloatImage(width: width, height: height, pixels: factor == 1 ? pixels : pixels.map { $0 * factor })
+    }
 
     package var reliabilityImage: FloatImage { plane(OrientationMapAnalysis.reliabilityPlane(results)) }
     /// 1 at a mirrored match, 0 elsewhere (`OrientationMapAnalysis.mirroredPlane`): the plane the in-plane angle needs to be read with.
     package var mirroredImage: FloatImage { plane(OrientationMapAnalysis.mirroredPlane(results).map(Float.init)) }
     package var scoreImage: FloatImage { plane(OrientationMapAnalysis.scorePlane(results)) }
-    /// In-plane rotation angle at each position, in [0, 1) (radians / 2π), for a cyclic colormap.
-    package var inPlaneAngleImage: FloatImage { plane(OrientationMapAnalysis.inPlaneAnglePlane(results)) }
-    /// Cyclic φ₁ and φ₂ are wrapped to [0,1); middle Φ spans [0,1] (Φ / π).
-    package var phi1Image: FloatImage { plane(OrientationMapAnalysis.phi1Plane(results)) }
-    package var phi2Image: FloatImage { plane(OrientationMapAnalysis.phi2Plane(results)) }
-    package var PhiImage: FloatImage { plane(OrientationMapAnalysis.PhiPlane(results)) }
+    // The kit gives these four as parts of a turn (Φ as part of a half turn), made for a colour map. The app's maps say "rad", in the
+    // bar, the readout, a file and the agent door, so here they are radians.
+    /// In-plane rotation angle at each position, radians in [0, 2π).
+    package var inPlaneAngleImage: FloatImage { plane(OrientationMapAnalysis.inPlaneAnglePlane(results), times: 2 * .pi) }
+    /// φ₁ and φ₂ wrapped to [0, 2π), Φ in [0, π]; radians.
+    package var phi1Image: FloatImage { plane(OrientationMapAnalysis.phi1Plane(results), times: 2 * .pi) }
+    package var phi2Image: FloatImage { plane(OrientationMapAnalysis.phi2Plane(results), times: 2 * .pi) }
+    package var PhiImage: FloatImage { plane(OrientationMapAnalysis.PhiPlane(results), times: .pi) }
     package var symmetryDisorientationImage: FloatImage {
         plane(OrientationMapAnalysis.symmetryDisorientationPlane(results))
     }

@@ -80,9 +80,9 @@ package nonisolated struct ResultLook: Equatable, Sendable {
         if kind == "ptychography_object_phase" { return ResultLook(family: .signed, turn: -Double.pi...Double.pi) }
         if kind == "ptychography_probe_phase" { return ResultLook(family: .cyclic, turn: -Double.pi...Double.pi) }
         if kind == "dpc_angle" { return ResultLook(family: .cyclic, turn: 0...(2 * Double.pi)) }
-        // These three planes hold parts of a turn (`OrientationMapAnalysis`), 0 to 1. The middle Euler angle does not repeat.
+        // The middle Euler angle, 0 to π, does not repeat.
         if kind.hasPrefix("acom_"), ["in_plane", "phi1", "phi2"].contains(where: { kind.hasSuffix("_" + $0) }) {
-            return ResultLook(family: .cyclic, turn: 0...1)
+            return ResultLook(family: .cyclic, turn: 0...(2 * Double.pi))
         }
         if units.contains("intensity") { return ResultLook(family: .intensity) }
         return ResultLook(family: .quantity)

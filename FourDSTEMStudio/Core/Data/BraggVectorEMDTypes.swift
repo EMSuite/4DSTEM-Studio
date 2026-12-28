@@ -32,6 +32,17 @@ package nonisolated struct ScalarResultMap: Sendable {
     package static let dpcAngleEncodingKey = "dpc_angle_encoding"
     package static let dpcAngleRadiansEncoding = "radians"
     package static let dpcAngleTurnsEncoding = "normalized_turns"
+    /// The orientation maps of angles had the same error until 5.6.0: parts of a turn, Φ parts of a half turn, under the unit `rad`.
+    /// Their encoding has the same two names.
+    package static let acomAngleEncodingKey = "acom_angle_encoding"
+
+    /// What makes radians of an orientation map's angle stored as a part of a turn (DiffractoKit's `OrientationMapAnalysis` gives them so):
+    /// 2π for the in-plane angle, φ₁ and φ₂, π for Φ. Nil for every other kind, the symmetry angle too, which always was in radians.
+    package static func radiansPerPartOfTurn(kind: String) -> Float? {
+        guard kind.hasPrefix("acom_") else { return nil }
+        if ["_in_plane", "_phi1", "_phi2"].contains(where: kind.hasSuffix) { return 2 * .pi }
+        return kind.hasSuffix("_Phi") ? .pi : nil
+    }
 
     package let width: Int
     package let height: Int

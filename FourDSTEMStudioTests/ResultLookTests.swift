@@ -118,6 +118,7 @@ final class ResultLookTests: XCTestCase {
         XCTAssertEqual(ResultLook.normalized(image([turn * 1.25, -turn / 4]), scale: scale).map { ($0 * 100).rounded() }, [25, 75], "the next turn")
         let window = look.window(of: picture, colormap: .twilight)
         XCTAssertEqual(window.low, 0); XCTAssertEqual(window.high, 1)
+        XCTAssertEqual(ResultLook.of(kind: "acom_full_phi1").scale(for: .twilight), scale, "an orientation's angle, in radians too")
         // On another colour map the angle still spans its turn; an object's phase only on the map that closes.
         XCTAssertEqual(look.scale(for: .viridis), .turn(0...(2 * Double.pi)))
         let phase = ResultLook.of(kind: "ptychography_object_phase")

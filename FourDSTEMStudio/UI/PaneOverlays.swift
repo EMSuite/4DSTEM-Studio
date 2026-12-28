@@ -90,11 +90,7 @@ struct OriginTrimLegend: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: 176, alignment: .leading)
-        .font(.caption2)
-        .foregroundStyle(.white.opacity(0.85))
-        .padding(.horizontal, 7)
-        .padding(.vertical, 5)
-        .background(Color.black.opacity(0.48), in: RoundedRectangle(cornerRadius: 4))
+        .picturePlate()
         .allowsHitTesting(false)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(caption)
@@ -142,14 +138,17 @@ struct PaneColormapChip<Chip: View>: View {
     private var popoverContent: some View {
         @Bindable var appState = appState
         @Bindable var resultPresentation = appState.resultPresentation
+        let result = appState.resultPresentation
         let selection = pane == .diffraction
-            ? $appState.patternColormap : $resultPresentation.resultColormap
+            ? $appState.patternColormap
+            : Binding(get: { result.resultColormap }, set: { result.chooseColormap($0) })
         Form {
             // One menu row, not a four-row list: the popover also holds the
             // histogram and gamma, and a full list would push them out of view.
             Section {
                 Picker("Colormap", selection: selection) {
-                    ForEach(ColormapKind.allCases) { kind in
+                    // Twilight closes on itself: it is offered only where the values do.
+                    ForEach(pane == .diffraction ? ColormapKind.nonCyclic : result.fittingColormaps) { kind in
                         Label {
                             Text(kind.displayName)
                         } icon: {
@@ -182,14 +181,16 @@ struct PaneColormapChip<Chip: View>: View {
                     )
                 }
             }
-            if pane == .result, let image = appState.resultPresentation.resultImage {
+            // A map that closes on itself spans its whole turn: there is no window to set.
+            if pane == .result, let image = result.resultImage, !result.resultColormap.isCyclic {
                 Section("Histogram") {
+                    contrastRow(result)
                     HistogramView(
                         pixels: image.pixels, version: appState.resultPresentation.resultVersion,
-                        rangeLo: $resultPresentation.displayRangeLo,
-                        rangeHi: $resultPresentation.displayRangeHi
+                        rangeLo: Binding(get: { result.handle(\.low) }, set: { result.moveHandle(\.low, to: $0) }),
+                        rangeHi: Binding(get: { result.handle(\.high) }, set: { result.moveHandle(\.high, to: $0) })
                     )
-                    .help("Drag the handles to clip which intensities map into the image.")
+                    .help("Drag the handles to choose which values take the colors. Display only.")
                     AdjustmentSlider(
                         "Gamma", value: $resultPresentation.resultGamma.asDouble,
                         in: 0.2...3, defaultValue: 1.0
@@ -238,6 +239,23 @@ struct PaneColormapChip<Chip: View>: View {
         }
     }
 
+    /// The window's three states, in the words Electron Microscopy Studio has for its images.
+    private func contrastRow(_ presentation: ResultPresentation) -> some View {
+        let part = presentation.opensWithAPart, contrast = presentation.contrast
+        let signed = presentation.look.family != .intensity
+        return Picker("Contrast", selection: Binding(get: { contrast }, set: { presentation.setContrast($0) })) {
+            Text(part ? "Auto" : "Full Range").tag(ResultContrast.automatic)
+            if part { Text("Full Range").tag(ResultContrast.fullRange) }
+            if contrast == .byHand { Text("Set by Hand").tag(ResultContrast.byHand) }
+        }
+        .pickerStyle(.menu)
+        .accessibilityIdentifier("pane.result.contrast")
+        .help((!part ? "" : signed
+                ? "Auto spans 99.8 % of the points, the same distance on both sides of zero, so a few bad fits do not take the colors. "
+                : "Auto leaves out the darkest and the brightest 0.5 % of the pixels, so a few hot or dead ones do not take the contrast. ")
+            + "Full Range shows every value. The histogram's handles set the window by hand. Display only.")
+    }
+
     /// `Colormaps.swatch` returns a SwiftUI `Image` built from the LUT.
     private func swatch(_ kind: ColormapKind) -> some View {
         Colormaps.swatch(kind)
@@ -275,8 +293,8 @@ struct PeakOverlay: View {
     /// screen-space cross, so it cannot be read as a disk radius.
     static let markerHalfSize: CGFloat = 4
     /// The stroke of a disk's circle or cross: the pane and the drawn copy (`FigureRendering.drawPeaks`) take the same two.
-    static let color = Color.green
-    static let lineWidth: CGFloat = 1.2
+    static let color = MarkInk.spot.color
+    static let lineWidth = PictureLook.markWidth
 
     var body: some View {
         let r = PeakOverlayGeometry.radius(
@@ -303,16 +321,15 @@ struct PeakOverlay: View {
                 }
             }
         }
-        .stroke(Self.color, lineWidth: Self.lineWidth)
+        .strokedOnPicture(Self.color, width: Self.lineWidth)
         .accessibilityLabel(r == nil
             ? "\(peaks.count) detected peaks, marked at their centres; no probe kernel, so no disk radius is drawn"
             : "\(peaks.count) detected disks at the probe radius")
     }
 }
 
-/// Hand-clicked disk-centre labels — one cyan cross per centre, in a colour
-/// distinct from `PeakOverlay`'s green rings so a labelled and a detected
-/// centre are never mistaken for each other. Uses the same
+/// Hand-clicked disk-centre labels: one yellow cross per centre, the mark of a place a person points at, beside the blue rings of
+/// `PeakOverlay` for what was found, so the two are never mistaken for each other. Uses the same
 /// `PeakOverlayGeometry` box map as `PeakOverlay`; centres are stored as
 /// (row, col) = (y, x) in detector pixels.
 struct CentreLabelOverlay: View {
@@ -337,7 +354,7 @@ struct CentreLabelOverlay: View {
                 path.addLine(to: CGPoint(x: center.x, y: center.y + h))
             }
         }
-        .stroke(Color.cyan, lineWidth: 1.5)
+        .strokedOnPicture(MarkInk.measure.color)
         .accessibilityLabel("\(centres.count) hand-clicked disk-centre labels at this scan position")
     }
 }

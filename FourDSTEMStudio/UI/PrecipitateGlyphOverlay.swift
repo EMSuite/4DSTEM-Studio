@@ -7,6 +7,7 @@
 //
 
 import SwiftUI
+import ShellControls
 import ShellMetal
 import DSTEMCore
 import DSTEMSession
@@ -45,18 +46,16 @@ struct PrecipitateGlyphOverlay: View {
                 let base = glyphColour(g).opacity(g.counted ? 1 : 0.35)
                 let isSelected = selected.contains(g.id)
                 if isSelected {
-                    context.stroke(path, with: .color(.black.opacity(0.85)), lineWidth: 4)
-                    context.stroke(path, with: .color(.white), lineWidth: 2)
+                    context.strokeOnPicture(path, with: .white, width: PictureLook.selectedMarkWidth)
                 } else {
-                    context.stroke(path, with: .color(.black.opacity(0.6)), lineWidth: 2.5)
-                    context.stroke(path, with: .color(base), lineWidth: 1.25)
+                    context.strokeOnPicture(path, with: base, width: 1.25)
                 }
                 if g.id == hover {
-                    let text = Text(g.readout).font(.system(size: 11).weight(.semibold)).foregroundStyle(.white)
-                    context.draw(context.resolve(text), at: CGPoint(x: bounds.maxX, y: bounds.maxY), anchor: .topLeading)
+                    let text = Text(g.readout).font(PictureLook.labelFont.weight(.semibold)).foregroundStyle(.white)
+                    context.labelsOnPicture { $0.draw($0.resolve(text), at: CGPoint(x: bounds.maxX, y: bounds.maxY), anchor: .topLeading) }
                 } else if settings.labels {
                     let text = Text("#\(g.id)").font(.system(size: 10)).foregroundStyle(.white)
-                    context.draw(context.resolve(text), at: CGPoint(x: bounds.maxX, y: bounds.minY), anchor: .bottomLeading)
+                    context.labelsOnPicture { $0.draw($0.resolve(text), at: CGPoint(x: bounds.maxX, y: bounds.minY), anchor: .bottomLeading) }
                 }
             }
         }

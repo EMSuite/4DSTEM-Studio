@@ -546,7 +546,6 @@ extension AppState {
     func showBraggMap(_ vectors: BraggVectors, descriptor d: DatasetDescriptor) {
         let calibrated = calibratedBraggVectors(vectors, descriptor: d).vectors
         let bvm = calibrated.map(qy: d.qy, qx: d.qx)
-        resultPresentation.resultColormap = .viridis
         // Its own label, frame, sampling and keys whatever room is current (review lane E, c1): a map landing
         // after a room switch or from a replay is a detector-frame, Q-sampled map, never the current room's.
         let own = braggMapPersistenceMetadata
@@ -587,7 +586,6 @@ extension AppState {
         ) else {
             return .failed("The classical and neural-net runs do not share a scan shape")
         }
-        resultPresentation.resultColormap = .viridis
         // The mode's own metadata describes the current Bragg vectors; the
         // product overrides what differs (domain, source, both classes, the
         // compared learned run's identity, the statistics) — and its sampling:

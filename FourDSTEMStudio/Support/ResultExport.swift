@@ -94,10 +94,10 @@ extension AppState {
                                           unitsPerDataPixel: raster.sampling,
                                           unitLabel: raster.unit, pixelScale: scale)
         let figure = Self.publicationFigure(
-            image: withScale, title: displayedResultName,
+            image: withScale, title: ResultWords.name(displayedResultName),
             caption: publicationCaption,
             valueRange: resultDisplayedValueRange,
-            valueUnits: displayedResultValueUnits, colormap: displayedResultColormap,
+            valueUnits: ResultWords.unit(displayedResultValueUnits), colormap: displayedResultColormap,
             masksNoData: raster.masksNoData, gamma: displayedResultGamma,
             pixelScale: scale, legend: resultFigureLegend(for: raster.product)
         )

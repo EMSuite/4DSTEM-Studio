@@ -159,11 +159,9 @@ extension AppState {
         let kind: String, name: String, units: String
         switch dpc.dpcDisplay {
         case .magnitude:
-            resultPresentation.resultColormap = .viridis
             payload = .scalar(DPC.magnitudeImage(com: com, width: d.rx, height: d.ry))
             (kind, name, units) = ("dpc_magnitude", "DPC magnitude", "detector_px")
         case .magnitudeMrad:
-            resultPresentation.resultColormap = .viridis
             if let scale = dpcMilliradiansPerDetectorPixel {
                 payload = .scalar(DPC.physicalMagnitudeImage(
                     com: com, width: d.rx, height: d.ry, milliradiansPerPixel: scale))
@@ -173,15 +171,12 @@ extension AppState {
                 (kind, name, units) = ("dpc_magnitude", "DPC magnitude", "detector_px")
             }
         case .angle:
-            resultPresentation.resultColormap = .viridis
             payload = .scalar(DPC.angleImage(com: com, width: d.rx, height: d.ry))
             (kind, name, units) = ("dpc_angle", "DPC angle", "rad")
         case .colorWheel:
-            resultPresentation.resultColormap = .viridis
             payload = .rgba(DPC.colorWheelRGBA(com: com, width: d.rx, height: d.ry))
             (kind, name, units) = ("dpc_color", "DPC color wheel", "rgba")
         case .idpc:
-            resultPresentation.resultColormap = .rdbu
             // `integrateIDPC` throws instead of returning a zero image: a
             // failed integration must leave NO image on screen — neither a
             // fabricated flat map nor the previous display's pixels under an

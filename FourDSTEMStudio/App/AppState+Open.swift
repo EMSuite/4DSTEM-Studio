@@ -442,9 +442,7 @@ extension AppState {
         selectedScan = initialScan.flatMap { start in
             (0..<descriptor.rx).contains(start.x) && (0..<descriptor.ry).contains(start.y) ? start : nil
         } ?? ScanPos(x: 0, y: 0)
-        resultPresentation.displayRangeLo = 0
-        resultPresentation.displayRangeHi = 1
-        resultPresentation.resultGamma = 1
+        resultPresentation.resetDisplay()
         patternDisplayRangeLo = 0
         patternDisplayRangeHi = 1
         patternGamma = 1

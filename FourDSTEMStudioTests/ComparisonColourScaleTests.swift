@@ -60,6 +60,17 @@ final class ComparisonColourScaleTests: XCTestCase {
         XCTAssertEqual(sameB.pixels, [0, 0.25, 0.5, 1])
     }
 
+    /// On "Same scale" two strain maps span one reach about zero, as the result pane draws a strain, so white is no strain in both. Before,
+    /// both were viridis over their minimum to maximum. Mutation: the shared minimum to maximum as it is - red.
+    func testTwoSignedMapsShareOneReachAboutZero() throws {
+        let a = scalar([-1, 0, 1, 2]), b = scalar([0, 1, 2, 4])
+        let shared = try XCTUnwrap(ComparisonColourScale.sharedRange(a, b))
+        let panel = ComparisonPanel(a, label: "A", colormap: .rdbu, sharedRange: shared)
+        XCTAssertEqual(panel.valueRange?.low, -4)
+        XCTAssertEqual(panel.valueRange?.high, 4)
+        XCTAssertEqual(panel.pixels, [0.375, 0.5, 0.625, 0.75])
+    }
+
     func testNoDataStaysNoDataOnASharedScale() throws {
         let a = scalar([0, .nan, 2, 4]), b = scalar([0, 1, 2, 8])
         let shared = try XCTUnwrap(ComparisonColourScale.sharedRange(a, b))

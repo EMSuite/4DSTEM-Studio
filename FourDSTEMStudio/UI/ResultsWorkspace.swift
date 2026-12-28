@@ -267,7 +267,9 @@ nonisolated enum ComparisonColourScale {
     /// True when a shared scale is on offer and the panels' own ranges are not already the same (so the header says so).
     static func rangesDiffer(_ a: DisplayedProduct, _ b: DisplayedProduct) -> Bool {
         guard sharedRange(a, b) != nil,
-              case .scalar(let imageA) = a.payload, case .scalar(let imageB) = b.payload else { return false }
+              case .scalar(let imageA) = a.payload, case .scalar(let imageB) = b.payload,
+              // Two angles both span their whole turn: the same colour is the same angle already.
+              a.look.family != .cyclic || b.look.family != .cyclic else { return false }
         let (loA, hiA) = imageA.minMax, (loB, hiB) = imageB.minMax
         return loA != loB || hiA != hiB
     }
@@ -314,11 +316,10 @@ struct ComparisonPanel: Identifiable {
     let pixels: [Float]
     let rgba: [UInt8]?
     let contentVersion: Int
-    /// The value window the normalised pixels span — what the panel's
-    /// colorbar prints. A diverging map is symmetric about zero, exactly as
-    /// `normalized(symmetric:)` scales it, so the bar's zero mark is where
-    /// the map's neutral colour is. nil for an RGBA payload, which has no
-    /// scalar window.
+    /// The value window the normalised pixels span: what the panel's
+    /// colorbar prints. A diverging map is symmetric about zero and an angle
+    /// spans its turn, as in the result pane (`ResultLook`). nil for an RGBA
+    /// payload, which has no scalar window.
     let valueRange: (low: Double, high: Double)?
     /// True when the payload holds pixels the map cannot colour (no data).
     let hasMasked: Bool
@@ -335,21 +336,19 @@ struct ComparisonPanel: Identifiable {
         switch product.payload {
         case .scalar(let image):
             self.rgba = nil
-            if let shared = sharedRange, !colormap.isDiverging {
+            let scale = product.look.scale(for: colormap)
+            switch (sharedRange, scale) {
+            case (let shared?, .extremes):
                 self.pixels = ComparisonColourScale.normalized(image, low: shared.low, high: shared.high)
                 self.valueRange = (Double(shared.low), Double(shared.high))
-                self.hasMasked = product.validityMask.contains(false)
-                self.contentVersion = MetalImageView.contentVersion(
-                    of: pixels, rgba: rgba, width: product.width, height: product.height)
-                return
-            }
-            self.pixels = image.normalized(symmetric: colormap.isDiverging)
-            let (lo, hi) = image.minMax
-            if colormap.isDiverging {
-                let magnitude = Double(max(abs(lo), abs(hi)))
-                self.valueRange = (-magnitude, magnitude)
-            } else {
-                self.valueRange = (Double(lo), Double(hi))
+            case (let shared?, .symmetric):
+                // One window for both, and zero keeps the middle colour in both.
+                let reach = max(abs(shared.low), abs(shared.high))
+                self.pixels = ComparisonColourScale.normalized(image, low: -reach, high: reach)
+                self.valueRange = (Double(-reach), Double(reach))
+            case (nil, _), (_, .turn):
+                self.pixels = ResultLook.normalized(image, scale: scale)
+                self.valueRange = ResultLook.ends(of: image, scale: scale)
             }
             self.hasMasked = product.validityMask.contains(false)
         case .rgba(let image):
@@ -445,8 +444,9 @@ struct ProductComparisonView: View {
         self._sameScale = sameScale
         let shared = sameScale.wrappedValue ? ComparisonColourScale.sharedRange(a, b) : nil
         var built = [
-            ComparisonPanel(a, label: "A", colormap: .viridis, sharedRange: shared),
-            ComparisonPanel(b, label: "B", colormap: .viridis, sharedRange: shared),
+            // The colours of the result's kind, as in the result pane: a strain map with its zero in the middle, an image in gray.
+            ComparisonPanel(a, label: "A", colormap: a.look.family.colormap, sharedRange: shared),
+            ComparisonPanel(b, label: "B", colormap: b.look.family.colormap, sharedRange: shared),
         ]
         if let difference = ProductComparison.difference(a, b) {
             built.append(ComparisonPanel(difference, label: "A \u{2212} B", colormap: .rdbu))
@@ -670,7 +670,7 @@ struct ProductComparisonView: View {
                     Colorbar(
                         colormap: rendered.colormap,
                         low: range.low, high: range.high,
-                        unitLabel: product.valueUnits,
+                        unitLabel: ResultWords.unit(product.valueUnits),
                         marksZero: rendered.colormap.isDiverging,
                         showsMasked: rendered.hasMasked
                     )

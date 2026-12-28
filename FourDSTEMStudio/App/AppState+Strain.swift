@@ -138,7 +138,6 @@ extension AppState {
             resolvedG1: (x: map.refG1.x, y: map.refG1.y), resolvedG2: (x: map.refG2.x, y: map.refG2.y),
             inputBasis: initialBasis)
         recordReplayStep(kind: "strain", parameters: strainParameters, replaying: replaying)
-        resultPresentation.resultColormap = .rdbu   // diverging map without recoloring the CBED pane
         applyStrainDisplay()
         statusText = "Strain ✓  \(Num.fixed(Double(map.indexedFraction) * 100, 0))% indexed"
             + " · \(Num.fixed(Double(map.diagnostics.basisSupportFraction) * 100, 0))% basis support"

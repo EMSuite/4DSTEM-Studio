@@ -556,7 +556,7 @@ final class AppState {
     /// Draw fit-verification overlays (origin/ellipse, strain lattice,
     /// matched ACOM template) on the diffraction pane.
     var showFitOverlay = true
-    var patternColormap: ColormapKind = .viridis {
+    var patternColormap: ColormapKind = .gray {
         didSet { patternVersion &+= 1 }
     }
     var patternScaleUnit: PatternScaleUnit = .reciprocal

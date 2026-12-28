@@ -254,8 +254,9 @@ result's display `orientation` (0, 90, 180, 270) and `mirrored` (display only, n
   result for Results, and the maps with it.) `get_window`'s `session` names the maps the file holds (`kept_maps`), why any of them is
   not in the window (`kept_maps_not_used`) and the finished results the file does not hold (`unsaved_results`). While there are any, whatever
   would lose them refuses: `open_file`, `open_file_with_options`, `set_open_options` with `load` for what landed since, `reopen_full_extent`,
-  and `preprocess` with `open_after`. Call `save_session` first, or pass `discard_unsaved` true. The person's own opens, close and quit
-  ask on the Mac instead.
+  and `preprocess` with `open_after`. Call `save_session` first, or pass `discard_unsaved` true. Of a grain map, a parallax or a
+  ptychography reconstruction the session file can only keep a picture (#604): `export_result` writes their numbers, and
+  `discard_unsaved` is needed after it. The person's own opens, close and quit ask on the Mac instead.
 - **A fresh start on a file (#330).** `open_file` with `without_session` true opens the file with its saved session left aside,
   as Reopen Without Session does: the session file is neither read nor changed.
 - **Numbers as numbers (#515).** `get_result_values` gives the displayed result's fields (those `export_result` data writes,

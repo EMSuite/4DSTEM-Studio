@@ -21,8 +21,8 @@ package enum ProductQuantitativeStatus: String, Codable, Sendable {
 /// the agent door all read this one verdict: the reasons travel in the product's provenance under `reasonKey`.
 package nonisolated struct ProductQuantitativeVerdict: Sendable {
     package static let reasonKey = "quantitative_status_reason"
-    /// Which rule gave the status, in a result's provenance (#570). Until 5.6.0 strain and DPC were quantitative by their kind alone,
-    /// and a result saved then says nothing here.
+    /// Which rule gave the status, in a result's provenance (#570). In 5.5.0 and before, strain and DPC were quantitative by their kind
+    /// alone. A result that does not say here that it was checked may be one of those.
     package static let ruleKey = "quantitative_status_rule"
     /// The calibration and what the app flagged about the run were looked at (#414, #539).
     package static let checkedRule = "calibration_checked"

@@ -77,7 +77,7 @@ extension Mac4DSTEMAgentDoor {
                                discardUnsavedParameter],
                   acts: true) { call in
             guard let state = call.window?.state as? AppState else { return notAWindow }
-            if let refusal = openRefusal(state, discardUnsaved: call.arguments["discard_unsaved"] == "true") { return refusal }
+            if let refusal = openRefusal(state, discardUnsaved: true) { return refusal }   // a run, or a busy window
             let file: URL
             switch folder.resolve(call.arguments["path"] ?? "") {
             case .success(let url): file = url
@@ -87,6 +87,8 @@ extension Mac4DSTEMAgentDoor {
             guard FileManager.default.fileExists(atPath: file.path, isDirectory: &isFolder), !isFolder.boolValue else {
                 return .refusal(status: 404, message: noFileMessage(file))
             }
+            if let refusal = openRefusal(state, discardUnsaved: call.arguments["discard_unsaved"] == "true",
+                                         by: .open(file, configure: false)) { return refusal }
             // Busy from this answer on, not from the moment the open's own loading stage begins (#266: about a second later): the
             // window's open is claimed now (`claimOpen`, the one-load guard of #303, which every open shares).
             guard state.claimOpen() else { return busyRefusal }

@@ -79,13 +79,15 @@ extension Mac4DSTEMAgentDoor {
                                discardUnsavedParameter],
                   acts: true) { call in
             guard let state = call.window?.state as? AppState else { return notAWindow }
-            if let refusal = openRefusal(state, discardUnsaved: call.arguments["discard_unsaved"] == "true") { return refusal }
+            if let refusal = openRefusal(state, discardUnsaved: true) { return refusal }   // a run, or a busy window
             switch folder.resolve(call.arguments["path"] ?? "") {
             case .failure(let refusal): return .refusal(status: 404, message: refusal.message)
             case .success(let url):
                 guard FileManager.default.fileExists(atPath: url.path) else {
                     return .refusal(status: 404, message: noFileMessage(url))
                 }
+                if let refusal = openRefusal(state, discardUnsaved: call.arguments["discard_unsaved"] == "true",
+                                             by: .open(url, configure: true)) { return refusal }
                 state.statusText = "An agent opened \(quotedAgentText(url.lastPathComponent)) with options."
                 state.unsavedWork.withoutAsking { state.openFileForConfiguration(url: url) }   // refused above, or meant
                 return .json(["configuring": folder.relativePath(of: url)])

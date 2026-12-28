@@ -296,7 +296,7 @@ extension Mac4DSTEMAgentDoor {
             guard let state = call.window?.state as? AppState else { return notAWindow }
             guard !state.agentBusy else { return busyRefusal }
             guard state.hasDataset else { return .refusal(status: 404, message: "This window has no dataset open.") }
-            if let refusal = openRefusal(state, discardUnsaved: call.arguments["discard_unsaved"] == "true", reopening: true) { return refusal }
+            if let refusal = openRefusal(state, discardUnsaved: call.arguments["discard_unsaved"] == "true", by: .reopenWhole) { return refusal }
             state.statusText = "An agent pressed Reopen at Full Extent."
             let id = state.agentRunWithOutcome("reopen_full_extent") {
                 let earlier = state.replayRun.startedAt

@@ -119,7 +119,8 @@ final class ProductKindModeSwitchTests: XCTestCase {
             kind: "strain_exx", displayName: "Strain · εxx", valueUnits: "strain",
             payload: .scalar(FloatImage(width: 2, height: 2, pixels: [0, 0, 0, 0])),
             pixelSizeRow: nil, pixelSizeColumn: nil, pixelUnits: nil,
-            provenance: ["quantitative_status": "quantitative", "strain_frame": "scan"])
+            provenance: ["quantitative_status": "quantitative", ProductQuantitativeVerdict.ruleKey: ProductQuantitativeVerdict.checkedRule,
+                         "strain_frame": "scan"])
         XCTAssertEqual(state.displayedResultKind, "strain_exx", "precondition: the saved result is shown")
         XCTAssertEqual(state.strainBadgeNotes, [])
         XCTAssertNil(state.displayedStatusNote)

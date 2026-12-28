@@ -22,11 +22,11 @@ enum RunInterruption: Equatable {
 
 /// The last question as it was asked. Its words stay while the dialog is on screen, closing included: by then the run it names can have
 /// ended, and the results it names are saved or gone.
-struct AskedInterruption {
+struct AskedInterruption: Equatable {
     let question: RunInterruptionWording.Question
-    /// The results the question named, and whether it named a run: what came after it was not answered for.
+    /// The results and the run the question named (`OperationCenter.runCount`; nil: none): what came after it was not answered for.
     let results: UnsavedWork.Stamp
-    let wasRunning: Bool
+    let run: Int?
 }
 
 extension AppState {
@@ -35,6 +35,9 @@ extension AppState {
     var analysisIsRunning: Bool {
         isBusy && activeOperation != nil && !datasetSession.isLoading && !SessionSidecarLocator.isSaveInFlight(activeOperation)
     }
+
+    /// The analysis that runs now, by its number.
+    var runInFlight: Int? { analysisIsRunning ? operationCenter.runCount : nil }
 
     /// The unsaved results the action would lose. A single spectrum (.msa) opens beside the dataset and takes nothing; the recipe that
     /// runs after Reopen at Full Extent detects the disks again.
@@ -72,7 +75,7 @@ extension AppState {
 
     func ask(_ action: RunInterruption) {
         askedInterruption = AskedInterruption(question: interruptionQuestion(action),
-                                              results: unsavedWork.stamp(for: resultsLost(by: action)), wasRunning: analysisIsRunning)
+                                              results: unsavedWork.stamp(for: resultsLost(by: action)), run: runInFlight)
         pendingRunInterruption = action
     }
 
@@ -114,13 +117,13 @@ extension AppState {
             return
         }
         let landed = saving ? [] : unsavedWork.landed(since: asked.results, among: resultsLost(by: action))
-        if !landed.isEmpty || analysisIsRunning && !asked.wasRunning {
+        if !landed.isEmpty || runInFlight != nil && runInFlight != asked.run {
             // Not answered for. Asked in the next turn: the dialog that is closing takes its flag back after its button's action.
             Task { ask(action) }
             return
         }
         if action == .quit {
-            RunGuard.answerQuit(self, saving ? .save(asked.results) : .goAhead(asked.results))
+            RunGuard.answerQuit(self, saving ? .save(asked) : .goAhead(asked))
             return
         }
         if analysisIsRunning { operationCenter.reset() }
@@ -180,9 +183,10 @@ enum RunInterruptionWording {
         sentences.append("\(results.prefix(1).uppercased() + results.dropFirst()) \(several ? "are" : "is") not in the session file, and "
             + "\(consequence(action)) loses \(several ? "them" : "it").")
         let kept = unsaved.filter(\.isKept), pictures = unsaved.filter { !$0.isKept }
+        let refused = "The session file cannot be written now: Cancel, and the Session section of the sidebar says why."
         guard !kept.isEmpty else {
-            sentences.append("The session file can only keep \(pictures.count > 1 ? "pictures of them" : "a picture of it") "
-                + "(Save Current Result to Session).")
+            sentences.append(!mayBeSaved ? refused : "The session file can only keep "
+                + "\(pictures.count > 1 ? "pictures of them" : "a picture of it") (Save Current Result to Session).")
             return Question(title: running ? title(operation: operation) : "Discard the Results?", message: sentences.joined(separator: " "),
                             save: nil, goAhead: running ? "Stop and \(verb)" : "Discard and \(verb)")
         }
@@ -200,7 +204,7 @@ enum RunInterruptionWording {
                             save: running ? "Stop, Save and \(verb)" : "Save Session",
                             goAhead: running ? "Stop and \(verb) Without Saving" : "Don’t Save")
         }
-        sentences.append("The session file cannot be written now: Cancel, and the Session section of the sidebar says why.")
+        sentences.append(refused)
         return Question(title: running ? title(operation: operation) : "\(verb) Without Saving?", message: sentences.joined(separator: " "),
                         save: nil, goAhead: running ? "Stop and \(verb) Without Saving" : "\(verb) Without Saving")
     }
@@ -245,15 +249,16 @@ enum RunInterruptionWording {
     /// The same for results the session file does not hold.
     static func doorRefusal(unsaved: [UnsavedWork.Item], action: String = "opening another dataset") -> String {
         let kept = unsaved.filter(\.isKept), pictures = unsaved.filter { !$0.isKept }
-        let first = switch (kept.isEmpty, pictures.isEmpty) {
-        case (_, true): "Call save_session first"
-        case (true, false): "The session file cannot keep them: write their numbers with export_result first"
+        let what = switch (kept.isEmpty, pictures.isEmpty) {
+        case (_, true): "Call save_session first, or pass discard_unsaved true when they are not needed."
+        case (true, false):
+            "The session file cannot keep them: write the numbers you need with export_result, then pass discard_unsaved true."
         case (false, false):
-            "Call save_session first, which keeps \(UnsavedWork.list(kept)), and write the numbers of \(UnsavedWork.list(pictures)) with "
-                + "export_result"
+            "Call save_session first, which keeps \(UnsavedWork.list(kept)). It cannot keep \(UnsavedWork.list(pictures)): write the numbers "
+                + "you need with export_result, then pass discard_unsaved true."
         }
         return "This window holds results that are not in the session file (\(UnsavedWork.list(unsaved))), and \(action) would "
-            + "lose them. \(first), or pass discard_unsaved true when they are not needed."
+            + "lose them. \(what)"
     }
 }
 
@@ -263,10 +268,10 @@ enum RunInterruptionWording {
 /// because SwiftUI has no quit confirmation.
 @MainActor
 enum RunGuard {
-    /// With the results the question named.
+    /// With what the question named.
     enum QuitAnswer: Equatable {
-        case save(UnsavedWork.Stamp)
-        case goAhead(UnsavedWork.Stamp)
+        case save(AskedInterruption)
+        case goAhead(AskedInterruption)
         case cancel
     }
 
@@ -275,8 +280,21 @@ enum RunGuard {
         let reply: (Bool) -> Void
         var asked: AppState
         var waiting: [AppState]
-        var saving: [(state: AppState, results: UnsavedWork.Stamp)] = []
-        var answered: [(state: AppState, results: UnsavedWork.Stamp)] = []
+        /// The runs that were there when the quit began, by window: one question answers for them all (#313).
+        let runs: [ObjectIdentifier: Int]
+        /// The last answer of each window that was asked.
+        var answers: [(state: AppState, asked: AskedInterruption, saves: Bool)] = []
+
+        func answer(of state: AppState) -> (state: AppState, asked: AskedInterruption, saves: Bool)? { answers.first { $0.state === state } }
+
+        /// A result that landed in the window since its answer, or a run that began: nobody said that it may be lost. The same in a
+        /// window that had nothing to ask about.
+        func isUnanswered(_ state: AppState, saved: Bool = false) -> Bool {
+            let answer = answer(of: state)
+            if let run = state.runInFlight, run != answer?.asked.run ?? runs[ObjectIdentifier(state)] { return true }
+            if answer?.saves == true, !saved { return false }   // the save that follows takes what landed with it
+            return !state.unsavedWork.landed(since: answer?.asked.results ?? .none, among: state.unsavedResults).isEmpty
+        }
     }
     private static var windows: [Entry] = []
     private static var quit: Quit?
@@ -290,8 +308,7 @@ enum RunGuard {
         windows.removeAll { $0.state == nil || $0.state === state }
         guard var current = quit else { return }
         current.waiting.removeAll { $0 === state }
-        current.saving.removeAll { $0.state === state }
-        current.answered.removeAll { $0.state === state }
+        current.answers.removeAll { $0.state === state }
         quit = current
         if current.asked === state { answerQuit(state, .cancel) }   // its question went with it
     }
@@ -307,10 +324,10 @@ enum RunGuard {
             return .terminateCancel
         }
         var toAsk = states.filter { !$0.unsavedResults.isEmpty }
-        // One question answers for the runs of every window (#313).
         if !toAsk.contains(where: \.analysisIsRunning), let running = states.first(where: \.analysisIsRunning) { toAsk.insert(running, at: 0) }
         guard let first = toAsk.first else { return .terminateNow }
-        quit = Quit(reply: reply, asked: first, waiting: Array(toAsk.dropFirst()))
+        let runs = states.compactMap { state in state.runInFlight.map { (ObjectIdentifier(state), $0) } }
+        quit = Quit(reply: reply, asked: first, waiting: Array(toAsk.dropFirst()), runs: Dictionary(uniqueKeysWithValues: runs))
         ask(first)
         return .terminateLater
     }
@@ -324,24 +341,15 @@ enum RunGuard {
     /// One window's question was answered: the next window's follows, or everything goes ahead.
     static func answerQuit(_ state: AppState, _ answer: QuitAnswer) {
         guard var current = quit, current.asked === state else { return }
-        if answer == .cancel {
-            quit = nil
-            current.reply(false)
-            return
-        }
+        current.answers.removeAll { $0.state === state }
         switch answer {
-        case .save(let results): current.saving.append((state, results))
-        case .goAhead(let results): current.answered.append((state, results))
-        case .cancel: break   // answered above
+        case .save(let asked): current.answers.append((state, asked, true))
+        case .goAhead(let asked): current.answers.append((state, asked, false))
+        case .cancel:
+            quit = nil
+            return current.reply(false)
         }
-        // A result that landed in another window since its answer, or in one that had nothing to ask about, was not answered for.
-        if current.waiting.isEmpty {
-            current.waiting = windows.compactMap(\.state).filter { state in
-                guard !current.saving.contains(where: { $0.state === state }) else { return false }
-                let known = current.answered.last { $0.state === state }?.results ?? UnsavedWork.Stamp.none
-                return !state.unsavedWork.landed(since: known, among: state.unsavedResults).isEmpty
-            }
-        }
+        if current.waiting.isEmpty { current.waiting = windows.compactMap(\.state).filter { current.isUnanswered($0) } }
         if !current.waiting.isEmpty {
             let next = current.waiting.removeFirst()
             current.asked = next
@@ -353,19 +361,29 @@ enum RunGuard {
         // A save that began in another window since: the app stays until it is written.
         guard !windows.compactMap(\.state).contains(where: { $0.refusesDuringSave(.quit) }) else { return current.reply(false) }
         for state in windows.compactMap(\.state) where state.analysisIsRunning { state.operationCenter.reset() }
-        let (saving, reply) = (current.saving, current.reply)
-        guard !saving.isEmpty else { return reply(true) }
+        let answered = current
+        let saving = answered.answers.filter(\.saves)
+        guard !saving.isEmpty else { return answered.reply(true) }
         Task {
-            for (state, results) in saving {
-                guard await state.saveSession() else { return reply(false) }
-                let left = state.resultsNotAnsweredFor(by: .quit, asked: results)
+            for window in saving { guard await window.state.saveSession() else { return answered.reply(false) } }
+            for (state, asked, _) in saving {
+                let left = state.resultsNotAnsweredFor(by: .quit, asked: asked.results)
                 guard left.isEmpty else {
                     let has = left.count > 1 || left == [.disks] ? "are" : "is"
-                    state.statusText = "\(AppName.display) did not quit: \(UnsavedWork.list(left)) \(has) still not in the session file"
-                    return reply(false)
+                    return stay(state, because: "\(UnsavedWork.list(left)) \(has) still not in the session file", answered.reply)
                 }
             }
-            reply(true)
+            // While the files were written, an agent can have started a run or finished one.
+            if let state = windows.compactMap(\.state).first(where: { answered.isUnanswered($0, saved: true) }) {
+                return stay(state, because: state.runInFlight != nil ? "\(state.activeOperation ?? "an analysis") has begun"
+                    : "a result has come in that is not in the session file", answered.reply)
+            }
+            answered.reply(true)
         }
+    }
+
+    private static func stay(_ state: AppState, because reason: String, _ reply: (Bool) -> Void) {
+        state.statusText = "\(AppName.display) did not quit: \(reason)"
+        reply(false)
     }
 }

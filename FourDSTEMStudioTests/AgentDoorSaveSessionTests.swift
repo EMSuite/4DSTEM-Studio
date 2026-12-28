@@ -109,20 +109,44 @@ final class AgentDoorSaveSessionTests: XCTestCase {
         withExtendedLifetime(state) {}
     }
 
-    /// An open that would lose the map is refused in words, for both tools, and discard_unsaved lets it through to the next check (here a
-    /// file that is not there). Mutations: one tool without the check; the flag not read; the refusal raising the window's question.
+    /// An open that would lose the map is refused in words, for both tools; a file that is not there would lose nothing, and the answer
+    /// says that instead. Mutations: one tool without the check; the check before the file; the refusal raising the window's question.
     func testAnOpenThatWouldLoseResultsIsRefused() async throws {
         let state = try window(place: "scan.mac4dstem.h5")
+        try Data("not hdf5".utf8).write(to: root.appendingPathComponent("next.h5"))
         for tool in ["open_file", "open_file_with_options"] {
-            let refused = try await call(tool, ["path": "missing.h5"])
+            let refused = try await call(tool, ["path": "next.h5"])
             XCTAssertTrue(refused.refused, tool)
             XCTAssertTrue(refused.text.contains("strain map") && refused.text.contains("save_session"), "\(tool): \(refused.text)")
-            let discarded = try await call(tool, ["path": "missing.h5", "discard_unsaved": true])
-            XCTAssertTrue(discarded.refused, tool)
-            XCTAssertFalse(discarded.text.contains("strain map"), "\(tool): \(discarded.text)")
+            let missing = try await call(tool, ["path": "missing.h5"])
+            XCTAssertTrue(missing.refused, tool)
+            XCTAssertTrue(missing.text.contains("missing.h5") && !missing.text.contains("strain map"), "\(tool): \(missing.text)")
         }
         XCTAssertNil(state.pendingRunInterruption, "an agent does not raise the person's question")
         XCTAssertEqual(try sessionPart(state, "unsaved_results"), ["strain"], "nothing was opened, nothing was lost")
+        withExtendedLifetime(state) {}
+    }
+
+    /// The flag lets the open through. Mutation: the flag not read.
+    func testAnAgentCanOpenOverResultsItDoesNotNeed() async throws {
+        let state = try window(place: "scan.mac4dstem.h5")
+        try Data("not hdf5".utf8).write(to: root.appendingPathComponent("next.h5"))
+        let opened = try await call("open_file", ["path": "next.h5", "discard_unsaved": true])
+        XCTAssertFalse(opened.refused, opened.text)
+        _ = try await finishedRun(state)
+        withExtendedLifetime(state) {}
+    }
+
+    /// A single spectrum opens beside the dataset and takes nothing. Mutation: open_file not saying which file the check is about.
+    func testASpectrumOpensBesideUnsavedResults() async throws {
+        let state = try window(place: "scan.mac4dstem.h5")
+        try FileRouting.msaData(counts: [1, 2, 3], offsetKeV: 0, scaleKeV: 0.01, title: "one", beamEnergyKeV: nil)
+            .write(to: root.appendingPathComponent("one.msa"))
+        let opened = try await call("open_file", ["path": "one.msa"])
+        XCTAssertFalse(opened.refused, opened.text)
+        _ = try await finishedRun(state)
+        XCTAssertNil(state.errorMessage)
+        XCTAssertEqual(try sessionPart(state, "unsaved_results"), ["strain"])
         withExtendedLifetime(state) {}
     }
 

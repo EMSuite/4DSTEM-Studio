@@ -61,6 +61,9 @@ package final class OperationCenter {
     /// line. Cleared by the next `begin`, so it never describes two runs ago.
     package private(set) var lastFinished: (name: String, elapsed: TimeInterval, at: Date, outcome: Outcome)?
 
+    /// Counted up by every `begin`, so that a question about one run is not taken for an answer about the next (`AskedInterruption`).
+    @ObservationIgnored package private(set) var runCount = 0
+
     @ObservationIgnored private let controller: AnalysisOperationController
     @ObservationIgnored private let now: () -> Date
 
@@ -103,6 +106,7 @@ package final class OperationCenter {
 
     package func begin(name: String, totalUnits: Int?) -> AnalysisCancellationToken {
         let token = controller.begin(name: name, totalUnits: totalUnits)
+        runCount += 1
         isBusy = true
         progress = 0
         bytesStreamed = nil

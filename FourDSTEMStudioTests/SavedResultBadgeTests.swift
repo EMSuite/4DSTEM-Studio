@@ -1,7 +1,7 @@
 //
 //  SavedResultBadgeTests.swift
-//  #570: until 5.6.0 a strain or DPC result was saved as "quantitative" by its kind alone. Such a result opens as exploratory and says
-//  why; one that records that its calibration was checked keeps its badge.
+//  #570: 5.5.0 saved a strain or DPC result as "quantitative" by its kind alone. A result that does not record that its calibration was
+//  checked opens as exploratory and says why; one that does keeps its badge.
 //
 
 import XCTest

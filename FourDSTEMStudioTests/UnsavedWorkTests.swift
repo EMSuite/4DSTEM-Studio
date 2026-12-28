@@ -397,6 +397,10 @@ final class UnsavedWorkTests: XCTestCase {
             message: "The ptychography reconstruction is not in the session file, and closing the window loses it. "
                 + "The session file can only keep a picture of it (Save Current Result to Session).",
             save: nil, goAhead: "Discard and Close"), "Save would not keep it")
+        let noPicture = RunInterruptionWording.question(.close, running: false, operation: nil, unsaved: [.ptychography], mayBeSaved: false)
+        XCTAssertEqual(noPicture.message, "The ptychography reconstruction is not in the session file, and closing the window loses it. "
+            + "The session file cannot be written now: Cancel, and the Session section of the sidebar says why.",
+                       "Save Current Result to Session would be refused too")
         let mixed = RunInterruptionWording.question(.quit, running: false, operation: nil, unsaved: [.strain, .parallax], mayBeSaved: true)
         XCTAssertEqual(mixed.message, "The strain map and the parallax reconstruction are not in the session file, and quitting "
             + "\(AppName.display) loses them. Saving keeps the strain map. Of the parallax reconstruction the session file can only keep a "
@@ -459,6 +463,45 @@ final class UnsavedWorkTests: XCTestCase {
         XCTAssertEqual(replies, [true])
     }
 
+    /// A run that an agent starts in a window after its answer, or in one that had nothing to ask about, was not named by any question; the
+    /// runs that were there when the quit began were. Mutations: the last answer stopping every run; an old run asked about again.
+    func testQuitAsksAboutARunThatBeganMeanwhile() async throws {
+        let first = try window("a.h5"), second = try window("b.h5"), clean = try window("c.h5", unsaved: false)
+        for state in [first, second, clean] { RunGuard.enroll(state) }
+        defer { for state in [first, second, clean] { RunGuard.withdraw(state) } }
+        let old = second.beginCancellableOperation("Phase mapping", status: "Mapping…")
+        var replies: [Bool] = []
+        XCTAssertEqual(RunGuard.shouldTerminate { replies.append($0) }, .terminateLater)
+        first.confirmRunInterruption()
+        XCTAssertEqual(second.pendingRunInterruption, .quit)
+        let inFirst = first.beginCancellableOperation("Strain mapping", status: "Mapping…")
+        let inClean = clean.beginCancellableOperation("Orientation mapping", status: "Mapping…")
+        second.confirmRunInterruption()
+        XCTAssertEqual(first.pendingRunInterruption, .quit)
+        XCTAssertEqual(first.askedInterruption?.question.message.contains("Strain mapping is still running"), true)
+        XCTAssertFalse(inFirst.isCancelled || inClean.isCancelled || old.isCancelled, "nothing stops before the last answer")
+        first.confirmRunInterruption()
+        XCTAssertEqual(clean.pendingRunInterruption, .quit)
+        clean.confirmRunInterruption()
+        XCTAssertEqual(replies, [true])
+        XCTAssertFalse(first.isBusy || second.isBusy || clean.isBusy)
+    }
+
+    /// While Quit writes the sessions a window that did not say Save can still get a result. Mutation: the app quitting on the save alone.
+    func testAResultThatLandsWhileQuitSavesKeepsTheApp() async throws {
+        let saves = try window("a.h5"), clean = try window("b.h5", unsaved: false)
+        for state in [saves, clean] { RunGuard.enroll(state) }
+        defer { for state in [saves, clean] { RunGuard.withdraw(state) } }
+        var replies: [Bool] = []
+        XCTAssertEqual(RunGuard.shouldTerminate { replies.append($0) }, .terminateLater)
+        saves.confirmRunInterruption(saving: true)
+        clean.strain.publish(try XCTUnwrap(StrainFrameTests.syntheticStrainMap()))
+        clean.unsavedWork.landed(.strain)
+        try await waitUntil("an answer") { !replies.isEmpty }
+        XCTAssertEqual(replies, [false])
+        XCTAssertEqual(clean.statusText, "\(AppName.display) did not quit: a result has come in that is not in the session file")
+    }
+
     /// Mutation: the reply sent although a save failed.
     func testAFailedSaveKeepsTheApp() async throws {
         let state = try window("a.h5", place: "no/such/folder/a.mac4dstem.h5")
@@ -484,7 +527,9 @@ final class UnsavedWorkTests: XCTestCase {
         for part in ["the strain map and the phase map", "save_session", "discard_unsaved"] { XCTAssertTrue(sentence.contains(part), sentence) }
         let pictures = RunInterruptionWording.doorRefusal(unsaved: [.ptychography])
         XCTAssertFalse(pictures.contains("save_session"), "it would not keep it: \(pictures)")
-        XCTAssertTrue(pictures.contains("export_result") && pictures.contains("discard_unsaved"), pictures)
+        XCTAssertTrue(pictures.contains("export_result, then pass discard_unsaved true"), "an export alone does not open the way: \(pictures)")
+        let mixed = RunInterruptionWording.doorRefusal(unsaved: [.strain, .grains])
+        XCTAssertTrue(mixed.contains("save_session first, which keeps the strain map. It cannot keep the grain map"), mixed)
     }
 
     /// An open in two steps: what the first was told to discard is not refused again at the second, what landed between them is.
@@ -497,6 +542,6 @@ final class UnsavedWorkTests: XCTestCase {
         let refusal = Mac4DSTEMAgentDoor.openRefusal(state, discardUnsaved: false, answered: state.unsavedWork.waived)
         XCTAssertNotNil(refusal)
         XCTAssertNil(Mac4DSTEMAgentDoor.openRefusal(state, discardUnsaved: true, answered: state.unsavedWork.waived))
-        XCTAssertNotNil(Mac4DSTEMAgentDoor.openRefusal(state, discardUnsaved: false, reopening: true))
+        XCTAssertNotNil(Mac4DSTEMAgentDoor.openRefusal(state, discardUnsaved: false, by: .reopenWhole))
     }
 }

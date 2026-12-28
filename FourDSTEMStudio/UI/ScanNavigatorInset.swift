@@ -13,6 +13,14 @@ import DSTEMCore
 import DSTEMSession
 #endif
 
+/// A small map of the scan with the selected position marked, to click or drag
+/// in: a detector-domain or reconstruction result cannot be clicked to pick a
+/// scan position, so the scan gets one of its own (`ScanNavigatorPlacement`
+/// decides when). Drawn by `DiffractionPane`, at its top-trailing corner, beside
+/// the pattern it drives; in the real-space pane it covered the result's data
+/// (the lattice of a reconstruction, the upper right of a Bragg-vector map:
+/// polish drive 2026-10-01; owner card Q3 a, 2026-10-04).
+///
 /// A scientific thumbnail of the scan, not a control: it stays small and out of
 /// the pattern's way, at the scan's aspect ratio inside one fixed box (its longer
 /// side is `ScanNavigatorPlacement.maxSide`; a 17 x 77 scan once drew 534 pt tall).

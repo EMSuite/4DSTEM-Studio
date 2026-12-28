@@ -127,7 +127,7 @@ extension FinishedResult {
         return sentences.isEmpty ? nil : sentences.joined(separator: " ")
     }
 
-    static func sentence(forUnrecorded calibration: String) -> String {
+    nonisolated static func sentence(forUnrecorded calibration: String) -> String {
         "The file does not say which \(calibration) this picture was drawn with, so a later change of it cannot be told."
     }
 

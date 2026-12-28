@@ -27,7 +27,7 @@ extension AppState {
     /// Record one completed run of a lineage-only kind. Nil when suppressed.
     @discardableResult
     func recordLineageRun(kind: String, parameters: [String: String],
-                          external: [SessionLineage.External] = []) -> String? {
+                          external: [SessionLineage.External] = [], frame: SessionLineage.Frame? = nil) -> String? {
         guard !datasetSession.isLoading else {
             // As `recordReplayStep`: a product must not be credited to a node
             // whose settings it did not use.
@@ -35,7 +35,7 @@ extension AppState {
             return nil
         }
         return replay.record(kind: kind, parameters: parameters, external: external,
-                             under: ReplayParameterFrame.of(loadedView.specification))
+                             under: frame.map { ReplayParameterFrame.of($0) } ?? ReplayParameterFrame.of(loadedView.specification))
     }
 
     /// The origin fit just landed in `calibrationSession`.
@@ -72,11 +72,16 @@ extension AppState {
         recordLineageRun(kind: "calibration_origin", parameters: parameters)
     }
 
-    /// Whether an origin run's recorded centre is this one, in detector pixels. A run without a centre describes none.
-    static func originRun(_ parameters: [String: String], isAtX x: Double, y: Double) -> Bool {
-        guard let recordedX = parameters["origin_x_px"].flatMap(Double.init),
-              let recordedY = parameters["origin_y_px"].flatMap(Double.init) else { return false }
-        return abs(recordedX - x) <= 1e-3 && abs(recordedY - y) <= 1e-3
+    /// Whether an origin run's recorded centre is this one, in the detector pixels of `frame`. A run keeps its centre in the frame it
+    /// was measured in, which is another one after the scan was reopened binned or cropped (#577). A run without a centre
+    /// describes none.
+    static func originRun(_ run: SessionLineage.Node, isAtX x: Double, y: Double, in frame: SessionLineage.Frame) -> Bool {
+        guard let recordedX = run.parameters["origin_x_px"].flatMap(Float.init),
+              let recordedY = run.parameters["origin_y_px"].flatMap(Float.init) else { return false }
+        let recorded = run.frame ?? frame
+        let here = CalibrationReReference.point(.init(x: recordedX, y: recordedY),
+                                                from: (recorded.bin, recorded.crop), to: (frame.bin, frame.crop))
+        return abs(Double(here.x) - x) <= 1e-3 && abs(Double(here.y) - y) <= 1e-3
     }
 
     /// `restoreFittedOrigin` put the fitted maps back. The lineage's active origin
@@ -87,17 +92,26 @@ extension AppState {
     /// now in force. A product that stood on the FIRST fit node still reads stale
     /// — the numbers are the same, the node is a new one — which errs toward
     /// "recompute" rather than a false "current".
-    /// `fitParameters` are the fit node's, captured at the set-aside: with no
+    /// `fit` is the fit's node, captured at the set-aside: with no
     /// product between fit and drag the manual record overwrites that node in
     /// place, and a search of the lineage would find only "manual".
-    func recordOriginRestoredRun(fitParameters: [String: String]? = nil) {
-        func isFit(_ p: [String: String]) -> Bool {
-            p["method"] != "manual" && p["method"] != Self.clearedCalibrationValue
+    func recordOriginRestoredRun(fit: SessionLineage.Node? = nil) {
+        func isFit(_ node: SessionLineage.Node) -> Bool {
+            node.kind == "calibration_origin" && node.parameters["method"] != "manual"
+                && node.parameters["method"] != Self.clearedCalibrationValue
         }
-        let captured = fitParameters.flatMap { isFit($0) ? $0 : nil }
-        var parameters = captured ?? replay.lineage.nodes
-            .last { $0.kind == "calibration_origin" && isFit($0.parameters) }?
-            .parameters ?? ["method": "restored", OriginCalibration.ProbeRadiusSource.lineageKey: "unknown"]
+        recordOriginRun(fit.flatMap { isFit($0) ? $0 : nil } ?? replay.lineage.nodes.last(where: isFit))
+    }
+
+    /// Writes the run that measured the origin now back in force into the record again, or "restored" when no such run is known.
+    /// A run made in another detector frame (the scan was reopened binned or cropped) goes back as it stands, in its own frame:
+    /// its scatter and radii are pixels of that frame (#577).
+    func recordOriginRun(_ run: SessionLineage.Node?) {
+        if let run, let frame = run.frame, frame != SessionLineage.Frame(loadedView.specification) {
+            recordLineageRun(kind: "calibration_origin", parameters: run.parameters, frame: frame)
+            return
+        }
+        var parameters = run?.parameters ?? ["method": "restored", OriginCalibration.ProbeRadiusSource.lineageKey: "unknown"]
         if let origin = calibrationSession.calibration.meanOrigin {
             parameters["origin_x_px"] = String(origin.x)
             parameters["origin_y_px"] = String(origin.y)

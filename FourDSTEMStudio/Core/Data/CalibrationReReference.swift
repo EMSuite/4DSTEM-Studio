@@ -142,6 +142,17 @@ package nonisolated enum CalibrationReReference {
         }
     }
 
+    /// A detector position recorded in one frame, in the pixels of another: out of the bin and crop it was recorded in, into the
+    /// other's. The same frame returns it untouched.
+    package static func point(_ point: DetectorPoint, from: (bin: Int, crop: AxisCrop?), to: (bin: Int, crop: AxisCrop?)) -> DetectorPoint {
+        guard from != to else { return point }
+        func moved(_ value: Float, _ offset: (AxisCrop) -> Int) -> Float {
+            let source = FrameTransform.sourceCoordinate(value, bin: from.bin) + Float(from.crop.map(offset) ?? 0)
+            return FrameTransform.binnedCoordinate(source - Float(to.crop.map(offset) ?? 0), bin: to.bin)
+        }
+        return DetectorPoint(x: moved(point.x, \.xOffset), y: moved(point.y, \.yOffset))
+    }
+
     /// Move `calibration` into `view`'s frame.
     ///
     /// A full-extent view returns its input untouched — the identity that makes

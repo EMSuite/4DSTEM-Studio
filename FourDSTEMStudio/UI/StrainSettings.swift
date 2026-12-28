@@ -82,7 +82,7 @@ struct StrainSection: View {
                 InspectorRow("Component") {
                     Picker("Component", selection: $strain.component) {
                         ForEach(StrainComponent.allCases) { component in
-                            Text(component.rawValue).tag(component)
+                            Text(ResultWords.name(component.rawValue)).tag(component)
                         }
                     }
                     .labelsHidden()

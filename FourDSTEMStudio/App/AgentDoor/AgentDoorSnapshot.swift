@@ -316,6 +316,8 @@ extension AppState {
         ]
         if let range = resultDisplayedValueRange {
             out["display_range"] = ["low": AgentJSON.number(range.low), "high": AgentJSON.number(range.high)]
+            // Where that window comes from: the app's own, every value, or a person's.
+            out["contrast"] = resultPresentation.contrast.rawValue
         }
         out["statistics"] = Self.agentStatistics(of: product)
         return out

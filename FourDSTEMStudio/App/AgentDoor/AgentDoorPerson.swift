@@ -174,14 +174,15 @@ extension Mac4DSTEMAgentDoor {
         /// false: the text is not one of the choices.
         let write: (String, AppPreferences) -> Bool
 
+        /// `offered` is what the control itself offers, every case where it offers them all.
         private static func choice<T: RawRepresentable & CaseIterable>(
-            _ name: String, _ summary: String, _ path: ReferenceWritableKeyPath<AppPreferences, T>
+            _ name: String, _ summary: String, _ path: ReferenceWritableKeyPath<AppPreferences, T>, of offered: [T] = Array(T.allCases)
         ) -> SettingSpec where T.RawValue == String {
-            let names = T.allCases.map(\.rawValue)
+            let names = offered.map(\.rawValue)
             return SettingSpec(parameter: AgentParameter(name, .choice(names), summary: summary), choices: names,
                                read: { $0[keyPath: path].rawValue },
                                write: { text, preferences in
-                                   guard let value = T(rawValue: text) else { return false }
+                                   guard names.contains(text), let value = T(rawValue: text) else { return false }
                                    preferences[keyPath: path] = value
                                    return true
                                })
@@ -203,8 +204,10 @@ extension Mac4DSTEMAgentDoor {
             choice("export_scale", "General: figure image size (1x, 2x, 3x pixels).", \.exportScale),
             choice("figure_format", "General: figure format.", \.figureFormat),
             choice("appearance", "Appearance: light, dark or the system's.", \.appearance),
-            choice("map_colormap", "Appearance: default colormap for maps.", \.mapColormap),
-            choice("diffraction_colormap", "Appearance: default colormap for diffraction patterns.", \.diffractionColormap),
+            choice("map_colormap", "Appearance: default colormap for images (a map of a quantity has its own).", \.mapColormap,
+                   of: ColormapKind.nonCyclic),
+            choice("diffraction_colormap", "Appearance: default colormap for diffraction patterns.", \.diffractionColormap,
+                   of: ColormapKind.nonCyclic),
             choice("intensity_display", "Appearance: intensity display of patterns.", \.intensityDisplay),
             flag("show_scale_bar", "Appearance: show the scale bar.", \.showScaleBar),
             flag("offer_learned_detector", "Analysis: offer the learned (neural net) detector.", \.offerLearnedDetector),

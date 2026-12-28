@@ -94,11 +94,11 @@ extension AppState {
                                           unitsPerDataPixel: raster.sampling,
                                           unitLabel: raster.unit, pixelScale: scale)
         let figure = Self.publicationFigure(
-            image: withScale, title: currentResultDisplayName,
+            image: withScale, title: displayedResultName,
             caption: publicationCaption,
             valueRange: resultDisplayedValueRange,
-            valueUnits: currentResultValueUnits, colormap: resultPresentation.resultColormap,
-            masksNoData: raster.masksNoData, gamma: resultPresentation.resultGamma,
+            valueUnits: displayedResultValueUnits, colormap: displayedResultColormap,
+            masksNoData: raster.masksNoData, gamma: displayedResultGamma,
             pixelScale: scale, legend: resultFigureLegend(for: raster.product)
         )
         return (figure, raster.product)
@@ -136,23 +136,23 @@ extension AppState {
         Self.savePNG(
             made.image, suggestedName: exportBaseName + "_result.png", state: self,
             properties: Self.pngProperties(
-                title: currentResultDisplayName,
+                title: displayedResultName,
                 record: exportedImageProvenanceRecord(),
                 pixelScale: scale
             ),
             producing: made.product,
-            message: Self.exportPanelMessage(subject: currentResultDisplayName, width: made.image.width, height: made.image.height, scale: scale)
+            message: Self.exportPanelMessage(subject: displayedResultName, width: made.image.width, height: made.image.height, scale: scale)
         )
     }
 
     /// The machine-readable half of the exported figure's provenance (v2 S7).
     /// Internal so the tests can pin its content without a save panel.
     func exportedImageProvenanceRecord() -> [String: Any] {
-        let pixel = currentResultPersistenceMetadata
+        let pixel = displayedResultPixelMetadata
         var record: [String: Any] = [
-            "title": currentResultDisplayName,
+            "title": displayedResultName,
             "caption": publicationCaption,
-            "value_units": currentResultValueUnits,
+            "value_units": displayedResultValueUnits,
             "provenance": pixel.provenance,
             "load_specification":
                 loadedView.specification.provenanceSummary ?? "whole file",

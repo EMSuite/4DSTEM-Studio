@@ -1,8 +1,9 @@
 //
 //  RunInterruptionDialog.swift
 //  Role: The question before closing the window, opening another file in it or quitting stops a running analysis (#313) or loses
-//        results the session file does not hold (#576). Its words are `RunInterruptionWording`'s. Hosted on the dataset window, like `ReopenWithoutSessionDialog`; the flag it shows is
-//        `AppState.pendingRunInterruption`. `WindowCloseGuard` asks it for the window's close button and ⌘W.
+//        results the session file does not hold (#576). Its words are `RunInterruptionWording`'s. Hosted on the dataset window, like
+//        `ReopenWithoutSessionDialog`; the flag it shows is `AppState.pendingRunInterruption`. `WindowCloseGuard` asks it for the
+//        window's close button and ⌘W.
 //
 
 import AppKit
@@ -53,7 +54,7 @@ struct WindowCloseGuard: NSViewRepresentable {
         private let appState: AppState
         private var proxy: CloseProxy?
         var isEdited = false {
-            didSet { window?.isDocumentEdited = isEdited }
+            didSet { if isEdited != oldValue { window?.isDocumentEdited = isEdited } }
         }
 
         init(appState: AppState) {

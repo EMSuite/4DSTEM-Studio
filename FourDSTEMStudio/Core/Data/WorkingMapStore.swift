@@ -33,6 +33,9 @@ package nonisolated struct StoredWorkingMap: Sendable, Equatable {
             case .phase: "phase map"
             }
         }
+
+        /// The map as a row's title.
+        package var title: String { name.prefix(1).uppercased() + name.dropFirst() }
     }
 
     package enum Column: Sendable, Equatable {

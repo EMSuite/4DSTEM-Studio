@@ -253,6 +253,7 @@ enum AgentDoorCoverage {
         "results.spectrumOnly.empty": .seen,
         "session.compareA": .tool("compare_results"),
         "session.compareB": .tool("compare_results"),
+        "session.keptMap": .seen,
         "session.savedResult": .seen,
         "settings.advanced.resetAll": .personOnly("it resets the agents switches too, and the door must not change its own rights"),
         "settings.agents.folder.choose": .personOnly("the door must not widen its own rights"),

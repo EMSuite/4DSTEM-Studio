@@ -12,11 +12,19 @@ import DSTEMSession
 struct ResultsSettings: View {
     @Environment(AppState.self) private var appState
     @State private var pendingResultRemoval: SessionResultDescriptor?
+    @State private var pendingMapRemoval: StoredWorkingMap.Kind?
 
     var body: some View {
+        let keptMaps = appState.sessionInventory.workingMaps
+        if !keptMaps.isEmpty {
+            InspectorSection("Maps to work with") {
+                ForEach(keptMaps, id: \.self) { keptMapRow($0) }
+            }
+        }
         InspectorSection("Saved products") {
             if appState.sessionInventory.results.isEmpty {
-                InspectorNote("Nothing saved yet. Save to Session keeps the visible result with this dataset, available after reopening.")
+                InspectorNote("\(keptMaps.isEmpty ? "Nothing saved yet" : "No picture saved yet"). Save to Session keeps the visible result "
+                    + "with this dataset, available after reopening.")
                     .accessibilityIdentifier("results.nothingSaved")
             } else {
                 ForEach(appState.sessionInventory.results) { result in
@@ -48,6 +56,22 @@ struct ResultsSettings: View {
             Text("This removes \(result.displayName) from the session file.")
         }
         FigureExportSection()
+    }
+
+    /// A map the session file keeps with every value (#576), and its Remove in plain sight: the sidebar's is in a context menu.
+    @ViewBuilder
+    private func keptMapRow(_ kind: StoredWorkingMap.Kind) -> some View {
+        Label(kind.title, systemImage: "tablecells")
+            .help("Every value and its run's settings, ready to work with when the dataset opens.")
+            .accessibilityIdentifier("session.keptMap")
+        InspectorActionRow {
+            InspectorAdaptiveButton("Remove", systemImage: "trash", help: "Remove the \(kind.name) from the session file", role: .destructive) {
+                pendingMapRemoval = kind
+            }
+            .disabled(appState.isBusy || !appState.gates.mayWriteSidecar)
+            .accessibilityLabel("Remove the \(kind.name)")
+        }
+        .keptMapRemovalDialog(kind, pending: $pendingMapRemoval)
     }
 
     /// The row's main tap target (select this saved result) is left as a

@@ -23,7 +23,7 @@ extension AppState {
     /// result that another one has replaced is gone and is not asked about. While a dataset loads, the open was already answered for,
     /// and a second one keeps its own refusal ("Already opening a dataset").
     var unsavedResults: [UnsavedWork.Item] {
-        guard descriptor != nil, !unsavedWork.isWaived, !openInFlight, !datasetSession.isLoading else { return [] }
+        guard !unsavedWork.isWaived, !openInFlight, !datasetSession.isLoading else { return [] }
         return UnsavedWork.Item.allCases.filter { unsavedWork.isUnsaved($0) && holds($0) }
     }
 

@@ -345,28 +345,18 @@ struct SessionSection: View {
         }
     }
 
-    /// A map the file keeps as a map. Remove sits in its context menu, as for a saved result, and asks: a phase map takes hours.
+    /// A map the file keeps as a map. Remove sits in its context menu, as for a saved result (Results shows it as a button), and asks.
     private func keptMapRow(_ kind: StoredWorkingMap.Kind) -> some View {
-        let name = kind.name.prefix(1).uppercased() + kind.name.dropFirst()
-        return Label(name, systemImage: "tablecells")
+        Label(kind.title, systemImage: "tablecells")
             .font(.caption)
             .imageScale(.small)
             .lineLimit(1)
-            .help("\(name) with every value and its run's settings. It is ready to work with when the dataset opens.")
+            .help("\(kind.title) with every value and its run's settings. It is ready to work with when the dataset opens.")
             .contextMenu {
-                Button(role: .destructive) { pendingMapRemoval = kind } label: { Label("Remove \(name)", systemImage: "trash") }
+                Button(role: .destructive) { pendingMapRemoval = kind } label: { Label("Remove \(kind.title)", systemImage: "trash") }
                     .disabled(appState.isBusy || !appState.gates.mayWriteSidecar)
             }
-            .confirmationDialog("Remove the \(kind.name) from the session file?", isPresented: Binding(
-                get: { pendingMapRemoval == kind }, set: { if !$0 { pendingMapRemoval = nil } })) {
-                Button("Remove", role: .destructive) {
-                    pendingMapRemoval = nil
-                    PendingEdits.run { await appState.removeKeptMap(kind) }
-                }
-                Button("Cancel", role: .cancel) { pendingMapRemoval = nil }
-            } message: {
-                Text("Saved pictures of it stay in Results. Making it again takes another run.")
-            }
+            .keptMapRemovalDialog(kind, pending: $pendingMapRemoval)
             .accessibilityIdentifier("sidebar.session.keptMap")
     }
 
@@ -646,5 +636,34 @@ enum SessionSidebarWording {
     /// refused is not "loaded".
     static func calibrationRowTitle(refusedForThisView: Bool) -> String {
         refusedForThisView ? "Calibration — not used in this view" : "Calibration"
+    }
+}
+
+/// Removing a kept map asks first: a phase map can take hours to make again. The sidebar and Results share the question.
+private struct KeptMapRemovalDialog: ViewModifier {
+    @Environment(AppState.self) private var appState
+    let kind: StoredWorkingMap.Kind
+    @Binding var pending: StoredWorkingMap.Kind?
+
+    func body(content: Content) -> some View {
+        content.confirmationDialog(
+            "Remove the \(kind.name) from the session file?",
+            isPresented: Binding(get: { pending == kind }, set: { if !$0 { pending = nil } }),
+            titleVisibility: .visible
+        ) {
+            Button("Remove \(kind.title)", role: .destructive) {
+                pending = nil
+                PendingEdits.run { await appState.removeKeptMap(kind) }
+            }
+            Button("Cancel", role: .cancel) { pending = nil }
+        } message: {
+            Text("Saved pictures of it stay in Results. Making it again takes another run.")
+        }
+    }
+}
+
+extension View {
+    func keptMapRemovalDialog(_ kind: StoredWorkingMap.Kind, pending: Binding<StoredWorkingMap.Kind?>) -> some View {
+        modifier(KeptMapRemovalDialog(kind: kind, pending: pending))
     }
 }

@@ -1,7 +1,7 @@
 //
 //  DatasetMenuWording.swift
-//  The session items of the File menu (Save Session) and the Dataset menu. They said "Session Sidecar" while the panel they open says "Save Session": one word
-//  for the file that keeps a dataset's analysis.
+//  The session items of the File menu (Save Session) and the Dataset menu. They said "Session Sidecar" while the panel they open says
+//  "Save Session": one word for the file that keeps a dataset's analysis.
 //
 
 enum DatasetMenuWording {

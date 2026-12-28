@@ -146,11 +146,9 @@ final class AppState {
             endKeepAwake: { ProcessInfo.processInfo.endActivity($0) }
         )
         // Session S21 (`ROADMAP.md` "Settings window"): a FRESH window's
-        // starting colormap/intensity/engine choice, read once here — never
-        // re-applied later, so an analysis's own colormap choice (a
-        // diverging strain or DPC-difference map, `AppState+DPC.swift`,
-        // `AppState+ResultPresentation.swift`) is never overridden by a
-        // stale default.
+        // starting colormap/intensity/engine choice, read once here. The
+        // colormap is what the window's images open in; every other result
+        // takes the colours of its kind (`ResultLook`), whatever is set here.
         //
         // `patternColormap`/`logScale` bump `patternVersion` on every
         // assignment (their own `didSet`, below) — restore it after seeding

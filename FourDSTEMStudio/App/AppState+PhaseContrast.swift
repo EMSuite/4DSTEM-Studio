@@ -137,7 +137,6 @@ extension AppState {
             phaseContrast.parallaxPreprocess = result
             phaseContrast.parallaxAlignment = nil
             showParallaxProduct(.preprocess)   // one publish site
-            resultPresentation.resetDisplay()
             resultPresentation.bumpResultVersion()
             Task { await ensureScanNavigator() }
             statusText = String(
@@ -236,7 +235,6 @@ extension AppState {
             phaseContrast.parallaxAlignment = result
             unsavedWork.landed(.parallax)   // from the first aligned level on; the preview alone is one pass
             showParallaxProduct(.alignment)   // one publish site
-            resultPresentation.resetDisplay()
             resultPresentation.bumpResultVersion()
             statusText = String(
                 format: "Parallax alignment ✓  level %d/%d · bin %d · %d groups · %.2f px max shift · error %.4f → %.4f%@",
@@ -265,7 +263,6 @@ extension AppState {
         guard !isBusy, phaseContrast.parallaxPreprocess != nil else { return }
         phaseContrast.parallaxAlignment = nil
         showParallaxProduct(.preprocess)   // one publish site
-        resultPresentation.resetDisplay()
         resultPresentation.bumpResultVersion()
         statusText = "Parallax alignment reset to the preprocessed preview"
         // The reset drops every stage after the preprocess (`PhaseContrastProduct`'s cascades) with no stage
@@ -360,7 +357,6 @@ extension AppState {
             phaseContrast.parallaxSubpixel = result
             phaseContrast.parallaxSubpixelControls = controls
             showParallaxProduct(.subpixel)   // one publish site
-            resultPresentation.resetDisplay()
             resultPresentation.bumpResultVersion()
             statusText = String(
                 format: "Parallax KDE ✓  ×%.2f · %.4f Å/px · %d × %d%@",
@@ -702,7 +698,7 @@ extension AppState {
         }
         guard let image else { return }
         phaseContrast.parallaxResultProduct = product
-        resultPresentation.resetDisplay()
+        resultPresentation.resetDisplay(of: kind)
         publishProduct(kind: kind, displayName: name, valueUnits: units, payload: .scalar(image))
     }
 
@@ -746,7 +742,6 @@ extension AppState {
             guard isCurrentOperation(token), !token.isCancelled else { return .cancelled }
             phaseContrast.parallaxCorrection = result
             showParallaxProduct(.correctedPhase)   // one publish site
-            resultPresentation.resetDisplay()
             resultPresentation.bumpResultVersion()
             statusText = "Parallax phase correction ✓  full fitted CTF · DC removed"
             // The filters are recorded from the result, which carries them as run.

@@ -442,7 +442,10 @@ final class FigureExportTests: XCTestCase {
         let panel = try XCTUnwrap(state.figurePanels(chosen: [FigureChoice.resultID]).first)
         XCTAssertEqual(panel.label, state.displayedResultName)
         guard case .colorbar(let bar)? = panel.key else { return XCTFail("no colour scale") }
-        XCTAssertEqual(bar.low, 0); XCTAssertEqual(bar.high, 7); XCTAssertEqual(bar.units, "intensity"); XCTAssertEqual(bar.colormap, .gray)
+        // The middle 99 % of 0 … 7, as every image opens; the bar says that values lie beyond both ends.
+        XCTAssertEqual(bar.low, 0.035, accuracy: 1e-3); XCTAssertEqual(bar.high, 6.965, accuracy: 1e-3)
+        XCTAssertTrue(bar.beyond.low && bar.beyond.high)
+        XCTAssertEqual(bar.units, "intensity"); XCTAssertEqual(bar.colormap, .gray)
         let lut = Colormaps.lutRGBA(.gray, count: 256), pixels = raster(panel.image)
         for (x, y, i) in [(0, 0, 0), (3, 1, 255)] {
             let seen = pixels.rgb(x, y)

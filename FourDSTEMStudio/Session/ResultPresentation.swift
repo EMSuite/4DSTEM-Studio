@@ -34,8 +34,15 @@ package final class ResultPresentation {
     }
     /// How the product on screen is drawn; follows the product (`publish`, `replaceProduct`).
     package private(set) var look = ResultLook(family: .intensity)
+    /// What a colour map is picked for. Values that repeat after a turn are a kind of their own: Twilight picked for an object's phase is
+    /// no pick for the strains, which share its family.
+    private struct ValueKind: Hashable {
+        var family: ResultLook.Family
+        var repeats = false
+    }
+    private var valueKind: ValueKind { ValueKind(family: look.family, repeats: look.turn != nil) }
     /// What a window draws images in: the setting (`AppPreferences.mapColormap`), or a person's pick in this window.
-    @ObservationIgnored private var chosenColormaps: [ResultLook.Family: ColormapKind] = [:]
+    @ObservationIgnored private var chosenColormaps: [ValueKind: ColormapKind] = [:]
 
     /// What a person set by hand, one entry for each kind of product: a strain's window or a gamma never lands on the next image.
     private struct Adjustment {
@@ -130,10 +137,14 @@ package final class ResultPresentation {
          pixels: [Float], hasInvalid: Bool)?
     @ObservationIgnored private var openingWindowCache:
         (version: Int, colormap: ColormapKind, low: Float, high: Float)?
-    @ObservationIgnored private var beyondCache:
-        (version: Int, colormap: ColormapKind, low: Float, high: Float, share: Double)?
+    // Read from the map once for each version (`takeLook` clears them for a caller that bumps later): the contrast handles, the bar and the
+    // line above it ask at every step of a drag.
+    @ObservationIgnored private var extremesCache: (version: Int, extremes: (low: Double, high: Double)?)?
+    @ObservationIgnored private var sortedCache: (version: Int, values: [Float])?
+    @ObservationIgnored private var regionWindowCache: (version: Int, width: Int, height: Int, low: Float, high: Float)?
     @ObservationIgnored private var qualityNormCache:
         (version: Int, name: String, pixels: [Float])?
+    @ObservationIgnored private var qualityRangeCache: (version: Int, name: String, range: (low: Double, high: Double)?)?
 
     package var resultImage: FloatImage? {
         if case .scalar(let image)? = product?.payload { return image }
@@ -163,10 +174,11 @@ package final class ResultPresentation {
     /// The product's own colours, whatever was on screen before it: a strain map leaves no diverging map behind for the next image, and a
     /// map read from a session opens as the run that made it did. No display change of its own: the publication's bump covers it.
     private func takeLook() {
+        (extremesCache, sortedCache, openingWindowCache, qualityRangeCache) = (nil, nil, nil, nil)
         guard let product else { return }
         look = product.look
-        let opens = chosenColormaps[look.family] ?? look.family.colormap
-        // Twilight picked for an angle is not offered where the values do not repeat.
+        let opens = chosenColormaps[valueKind] ?? look.family.colormap
+        // Twilight as the setting for images is not offered where the values do not repeat.
         withoutVersionChange { resultColormap = opens.isCyclic && look.turn == nil ? look.family.colormap : opens }
     }
 
@@ -176,9 +188,9 @@ package final class ResultPresentation {
         resultVersion = priorVersion
     }
 
-    /// A person's pick in the pane: it holds for every result of the same family in this window, until they pick another.
+    /// A person's pick in the pane: it holds for every result of the same kind of value in this window, until they pick another.
     package func chooseColormap(_ colormap: ColormapKind) {
-        chosenColormaps[look.family] = colormap
+        chosenColormaps[valueKind] = colormap
         resultColormap = colormap
     }
 
@@ -194,7 +206,7 @@ package final class ResultPresentation {
     /// `ResultPresentationSeamTests.testAppStatePublicationUsesTheOwnerAndKeepsTheVersionContract`, which asserts
     /// `resultVersion == 1` after exactly one `publish`.
     package func seedInitialColormap(_ colormap: ColormapKind) {
-        chosenColormaps[.intensity] = colormap
+        chosenColormaps[ValueKind(family: .intensity)] = colormap
         withoutVersionChange { resultColormap = colormap }
     }
 
@@ -230,6 +242,10 @@ package final class ResultPresentation {
         }
     }
 
+    /// The button under the histogram: a window set by hand goes back to the one the result opens with, that one to every value.
+    package func resetContrast() { setContrast(resetsToAutomatic ? .automatic : .fullRange) }
+    package var resetsToAutomatic: Bool { contrast == .byHand && opensWithAPart }
+
     /// The window on the histogram's axis, which runs from the image's minimum to its maximum; a strain's scale runs from −max to max.
     /// On a diverging map one handle takes the other with it, so zero keeps the middle colour.
     package func handle(_ end: WritableKeyPath<(low: Float, high: Float), Float>) -> Float {
@@ -244,34 +260,69 @@ package final class ResultPresentation {
         var moved = window
         moved[keyPath: end] = Float(min(max((value - ends.low) / (ends.high - ends.low), 0), 1))
         if resultColormap.isDiverging {
-            // The handle's distance from zero, on both sides; never past the middle.
-            let reach = max(abs(moved[keyPath: end] - 0.5), 0.005)
+            // The handle's distance from zero, on both sides; never past the middle. A map with one bad fit far out opens with a narrow
+            // window, and that one can be narrowed further too.
+            let least = min(0.005, max((openingWindow.high - openingWindow.low) / 200, ResultLook.leastWindow / 2))
+            let reach = max(abs(moved[keyPath: end] - 0.5), least)
             moved = (0.5 - reach, 0.5 + reach)
         }
         adjustment.window = moved
     }
 
     private var histogramAxis: (axis: (low: Double, high: Double), ends: (low: Double, high: Double))? {
-        guard let image = resultImage, let axis = ResultLook.ends(of: image, scale: .extremes), axis.high > axis.low,
-              let ends = ResultLook.ends(of: image, scale: look.scale(for: resultColormap)), ends.high > ends.low else { return nil }
+        guard let axis = resultExtremes, axis.high > axis.low,
+              let ends = ResultLook.ends(axis, scale: look.scale(for: resultColormap)), ends.high > ends.low else { return nil }
         return (axis, ends)
     }
 
-    /// Every hand-set window and gamma goes: a new dataset, or a reconstruction whose next product has another range.
-    package func resetDisplay() { adjustments = [:] }
+    /// The smallest and the largest value of the product on screen; nil for one without a finite value.
+    package var resultExtremes: (low: Double, high: Double)? {
+        let version = resultVersion
+        guard let image = resultImage else { return nil }
+        if let cache = extremesCache, cache.version == version { return cache.extremes }
+        let extremes = ResultLook.extremes(of: image)
+        extremesCache = (version, extremes)
+        return extremes
+    }
+
+    /// The product's values in order, or a sample of a large map's.
+    private var sortedValues: [Float] {
+        let version = resultVersion
+        guard let image = resultImage else { return [] }
+        if let cache = sortedCache, cache.version == version { return cache.values }
+        let values = ResultLook.sample(image)
+        sortedCache = (version, values)
+        return values
+    }
+
+    /// Every hand-set window and gamma goes: a new dataset.
+    package func resetDisplay() {
+        adjustments = [:]
+        regionWindowCache = nil
+    }
+
+    /// The hand-set window and gamma of one kind of result go: a reconstruction whose next product has another range. A strain's stay.
+    package func resetDisplay(of kind: String) { adjustments[kind] = nil }
+
+    /// The region reference is an image of its own, not the product: it opens without its hot and dead pixels, as every image does.
+    package func regionReferenceWindow(of image: FloatImage?, version: Int) -> (low: Float, high: Float) {
+        guard let image else { return (0, 1) }
+        if let cache = regionWindowCache, cache.version == version, cache.width == image.width, cache.height == image.height {
+            return (cache.low, cache.high)
+        }
+        let window = ResultLook.of(kind: "acom_region_reference").window(of: image, colormap: .gray)
+        regionWindowCache = (version, image.width, image.height, window.low, window.high)
+        return window
+    }
 
     /// The share of the points whose value lies outside the window, 0 to 1. For a quantity the bar says it: its ends then stand for
     /// every value beyond them.
     package var shareBeyondWindow: Double {
         let (low, high) = window
-        guard (low, high) != (0, 1), let image = resultImage else { return 0 }
-        let version = resultVersion, colormap = resultColormap
-        if let cache = beyondCache, cache.version == version, cache.colormap == colormap, cache.low == low, cache.high == high { return cache.share }
-        guard let ends = ResultLook.ends(of: image, scale: look.scale(for: colormap)) else { return 0 }
+        guard (low, high) != (0, 1), let extremes = resultExtremes,
+              let ends = ResultLook.ends(extremes, scale: look.scale(for: resultColormap)) else { return 0 }
         let span = ends.high - ends.low
-        let share = ResultLook.shareBeyond(image, low: ends.low + span * Double(low), high: ends.low + span * Double(high))
-        beyondCache = (version, colormap, low, high, share)
-        return share
+        return ResultLook.shareBeyond(sortedValues, extremes: extremes, low: ends.low + span * Double(low), high: ends.low + span * Double(high))
     }
 
     /// The region reference is an image of its own, not the product `look` describes.
@@ -313,7 +364,7 @@ package final class ResultPresentation {
             baseLow = cache.low
             baseHigh = cache.high
         } else {
-            guard let ends = ResultLook.ends(of: image, scale: scale) else { return nil }
+            guard let ends = ResultLook.ends(ResultLook.extremes(of: image), scale: scale) else { return nil }
             (baseLow, baseHigh) = ends
             resultValueRangeCache = (
                 version, regionReference, scale, baseLow, baseHigh
@@ -358,6 +409,15 @@ package final class ResultPresentation {
         let pixels = field.image.normalized(symmetric: false)
         qualityNormCache = (version, field.name, pixels)
         return pixels
+    }
+
+    /// The quality field's smallest and largest value, for its bar. The pane asks at every step of a zoom.
+    package func qualityValueRange(field: ProductQualityField?, version: Int) -> (low: Double, high: Double)? {
+        guard let field else { return nil }
+        if let cache = qualityRangeCache, cache.version == version, cache.name == field.name { return cache.range }
+        let range = ResultLook.extremes(of: field.image)
+        qualityRangeCache = (version, field.name, range)
+        return range
     }
 
     package func displayedResultHasMaskedPixels(

@@ -47,6 +47,39 @@ final class ResultLookTests: XCTestCase {
         XCTAssertEqual(-500 + span * Double(window.high), 199, accuracy: 0.5)
     }
 
+    /// A pixel ten million or a billion times the rest leaves the image visible: before, a window under a ten-thousandth of the range was
+    /// thrown away for the full one, and the picture was black but for that pixel. Mutation: the full range for a narrow window - red.
+    func testOneVeryHotPixelDoesNotBlackenTheImage() throws {
+        for (hot, leastSpread) in [(Float(1e7), 0.9), (1e9, 0.09)] {
+            var pixels = (0..<10_000).map { 100 + Float($0 % 100) }
+            pixels[17] = hot
+            let picture = image(pixels, width: 100)
+            let window = ResultLook.of(kind: "virtual_annulus").window(of: picture, colormap: .gray)
+            XCTAssertGreaterThanOrEqual(window.high - window.low, ResultLook.leastWindow * 0.99, "the renderers draw none narrower")
+            XCTAssertTrue(window.low >= 0 && window.high <= 1)
+            let parts = ResultLook.normalized(picture, scale: .extremes).map { min(max(Double($0 - window.low) / Double(window.high - window.low), 0), 1) }
+            XCTAssertGreaterThan(parts[99] - parts[0], leastSpread, "199 and 100 are \(hot) apart in gray")
+        }
+    }
+
+    /// The share is counted in a sorted sample, so a dragged handle does not read the whole map at every step; the one point a sample
+    /// misses still counts. Mutation: the sample's own ends only - red.
+    func testTheShareBeyondIsTheWholeMapsAndMissesNoPoint() throws {
+        var state: UInt32 = 7
+        let plain: [Float] = (0..<262_144).map { _ in state = state &* 1_664_525 &+ 1_013_904_223; return Float(state >> 8) / 16_777_216 }
+        let sorted = ResultLook.sample(image(plain, width: 512)), extremes = try XCTUnwrap(ResultLook.extremes(of: image(plain, width: 512)))
+        XCTAssertLessThanOrEqual(sorted.count, 65_536)
+        XCTAssertEqual(ResultLook.shareBeyond(sorted, extremes: extremes, low: 0.1, high: 0.8), 0.3, accuracy: 0.01)
+        XCTAssertEqual(ResultLook.shareBeyond(sorted, extremes: extremes, low: extremes.low, high: extremes.high), 0)
+        for place in [0, 1, 2, 3, 511, 512, 131_077] {
+            var pixels = plain
+            pixels[place] = 9
+            let picture = image(pixels, width: 512)
+            let share = ResultLook.shareBeyond(ResultLook.sample(picture), extremes: try XCTUnwrap(ResultLook.extremes(of: picture)), low: 0, high: 1)
+            XCTAssertEqual(ResultLook.beyondText(share), ResultLook.longestBeyondText, "a point at \(place)")
+        }
+    }
+
     /// The window of a large image comes from a small sample of it, so a dragged detector stays quick, and is the whole image's to 0.2 %.
     /// Mutation: a sample of 200 - red.
     func testTheWindowOfALargeImageIsNearlyTheWholeImages() {
@@ -62,12 +95,13 @@ final class ResultLookTests: XCTestCase {
         var pixels = (0..<2_000).map { Float(sin(Double($0))) * 0.0117 }
         pixels[3] = 0.5; pixels[1_500] = -0.31
         let picture = image(pixels, width: 50), look = ResultLook.of(kind: "strain_exx")
-        let ends = try XCTUnwrap(ResultLook.ends(of: picture, scale: look.scale(for: .rdbu)))
+        let extremes = try XCTUnwrap(ResultLook.extremes(of: picture))
+        let ends = try XCTUnwrap(ResultLook.ends(extremes, scale: look.scale(for: .rdbu)))
         XCTAssertEqual(ends.low, -0.5); XCTAssertEqual(ends.high, 0.5)
         let window = look.window(of: picture, colormap: .rdbu)
         let low = ends.low + Double(window.low), high = ends.low + Double(window.high)
         XCTAssertEqual(high, 0.012, accuracy: 1e-6); XCTAssertEqual(low, -0.012, accuracy: 1e-6)
-        XCTAssertEqual(ResultLook.shareBeyond(picture, low: low, high: high), 2.0 / 2_000, accuracy: 1e-9)
+        XCTAssertEqual(ResultLook.shareBeyond(ResultLook.sample(picture), extremes: extremes, low: low, high: high), 2.0 / 2_000, accuracy: 1e-9)
         XCTAssertEqual(ResultLook.beyondText(2.0 / 2_000), "\(0.1.formatted()) % of the points lie beyond", "in the reader's own number format")
     }
 
@@ -209,5 +243,94 @@ final class ResultWindowTests: XCTestCase {
         // Its two ends are one colour, so no window and no gamma takes them apart.
         shown.displayRangeLo = 0.2; shown.resultGamma = 2
         XCTAssertEqual(shown.displayRangeLo, 0); XCTAssertEqual(shown.displayRangeHi, 1); XCTAssertEqual(shown.resultGamma, 1)
+    }
+
+    /// "Reset Range" goes back to the automatic window, and from there to every value. The histogram's own reset moved the two handles one
+    /// after the other: on a diverging map each took the other with it, and the window ended at neither. Mutation: that reset - red.
+    func testResetRangeGoesBackToAutomaticAndThenToEveryValue() {
+        let shown = ResultPresentation()
+        shown.publish(product("strain_exx", strain))
+        let opened = (shown.displayRangeLo, shown.displayRangeHi)
+        shown.moveHandle(\.high, to: Float(0.21 / 0.41))
+        XCTAssertTrue(shown.resetsToAutomatic)
+        shown.resetContrast()
+        XCTAssertEqual(shown.contrast, .automatic)
+        XCTAssertEqual(shown.displayRangeLo, opened.0); XCTAssertEqual(shown.displayRangeHi, opened.1)
+        XCTAssertFalse(shown.resetsToAutomatic)
+        shown.resetContrast()
+        XCTAssertEqual(shown.displayRangeLo, 0); XCTAssertEqual(shown.displayRangeHi, 1)
+        XCTAssertEqual(Double(shown.handle(\.low)), 0); XCTAssertEqual(Double(shown.handle(\.high)), 1, "both handles at their ends: the button goes")
+        // A map that opens in full has one step only.
+        shown.publish(product("acom_full_score", [0, 1, 2]))
+        shown.moveHandle(\.high, to: 0.5)
+        XCTAssertFalse(shown.resetsToAutomatic)
+        shown.resetContrast()
+        XCTAssertEqual(shown.displayRangeHi, 1)
+    }
+
+    /// One bad fit a thousand times the strains: the map opens on them, and a handle can go closer still. Mutation: half a percent of the
+    /// range as the least window - red.
+    func testANarrowWindowCanBeNarrowedFurther() {
+        let shown = ResultPresentation()
+        shown.publish(product("strain_exx", strain.map { $0 == 0.4 ? 10 : $0 }))   // −0.01 … 10, window −0.01 … 0.01
+        XCTAssertEqual(Double(shown.displayRangeHi), 0.500_5, accuracy: 1e-5)
+        shown.moveHandle(\.high, to: Float(0.015 / 10.01))                         // the value 0.005
+        XCTAssertEqual(Double(shown.displayRangeHi), 0.500_25, accuracy: 1e-5)
+        XCTAssertEqual(Double(shown.displayRangeLo), 0.499_75, accuracy: 1e-5)
+    }
+
+    /// A reconstruction's next product starts with its own window; the strain set by hand keeps its. Mutation: every kind reset - red.
+    func testAResetOfOneKindLeavesTheOthers() {
+        let shown = ResultPresentation()
+        shown.publish(product("strain_exx", strain))
+        shown.moveHandle(\.high, to: Float(0.21 / 0.41))
+        let byHand = shown.displayRangeHi
+        shown.publish(product("parallax_corrected_phase", [-1, 0, 2]))
+        shown.moveHandle(\.high, to: 0.5)
+        shown.resetDisplay(of: "parallax_corrected_phase")
+        XCTAssertEqual(shown.contrast, .automatic)
+        shown.publish(product("strain_exx", strain))
+        XCTAssertEqual(shown.contrast, .byHand)
+        XCTAssertEqual(shown.displayRangeHi, byHand)
+    }
+
+    /// Twilight picked for an object's phase is no pick for the strains, which are signed too but do not repeat. Mutation: one pick for
+    /// both - red.
+    func testTheMapPickedForAPhaseIsNotTheStrains() {
+        let shown = ResultPresentation()
+        shown.publish(product("strain_exx", strain))
+        shown.chooseColormap(.viridis)
+        shown.publish(product("ptychography_object_phase", [0, 1]))
+        XCTAssertEqual(shown.resultColormap, .rdbu)
+        shown.chooseColormap(.twilight)
+        shown.publish(product("strain_eyy", strain))
+        XCTAssertEqual(shown.resultColormap, .viridis)
+        shown.publish(product("ptychography_object_phase", [0, 1]))
+        XCTAssertEqual(shown.resultColormap, .twilight)
+    }
+
+    /// The region reference is an image like the others: its hot pixel does not take the contrast, and a new dataset's has its own.
+    /// Mutation: the full range, or the window of the reference before - red.
+    func testTheRegionReferenceOpensWithoutItsHotPixels() {
+        let shown = ResultPresentation()
+        var pixels = (0..<10_000).map { 100 + Float($0 % 100) }
+        pixels[17] = 60_000
+        let window = shown.regionReferenceWindow(of: FloatImage(width: 100, height: 100, pixels: pixels), version: 1)
+        XCTAssertEqual(Double(window.high), 99 / 59_900, accuracy: 1e-4)
+        let next = shown.regionReferenceWindow(of: FloatImage(width: 50, height: 2, pixels: (0..<100).map(Float.init)), version: 1)
+        XCTAssertEqual(Double(next.high), 0.995, accuracy: 0.01)
+        XCTAssertTrue(shown.regionReferenceWindow(of: nil, version: 1) == (0, 1))
+    }
+
+    /// The range is read from the map once for each product, also for a caller that bumps the version later. Mutation: the caches kept
+    /// over a replaced product - red.
+    func testAReplacedProductHasItsOwnRange() {
+        let shown = ResultPresentation()
+        shown.publish(product("strain_exx", strain))
+        XCTAssertEqual(shown.resultExtremes?.high, Double(Float(0.4)))
+        XCTAssertGreaterThan(shown.shareBeyondWindow, 0)
+        shown.replaceProduct(product("strain_eyy", strain.map { $0 == 0.4 ? 0 : $0 }))
+        XCTAssertEqual(shown.resultExtremes?.high ?? 0, 0.01, accuracy: 1e-6)
+        XCTAssertEqual(shown.shareBeyondWindow, 0)
     }
 }

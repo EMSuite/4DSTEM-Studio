@@ -177,9 +177,10 @@ struct FigureColorbar {
         (units as NSString).draw(
             in: NSRect(x: bar.minX, y: bar.minY - 17, width: unitsWidth, height: 14), withAttributes: Self.attributes)
         // support-export-07 (S22e): the on-screen views explain the gray no-data pixels; the burned figure travels without the app,
-        // so it must carry the same legend — the swatch is the exact masked gray `applyColormap` renders (82,82,87).
+        // so it must carry the same legend — the swatch is the exact masked gray `applyColormap` renders for this colour map.
         if masksNoData {
-            NSColor(calibratedRed: 82 / 255, green: 82 / 255, blue: 87 / 255, alpha: 1).setFill()
+            let gray = AppState.noDataBytes(colormap)
+            NSColor(calibratedRed: CGFloat(gray.0) / 255, green: CGFloat(gray.1) / 255, blue: CGFloat(gray.2) / 255, alpha: 1).setFill()
             NSRect(x: bar.minX, y: bar.minY + bar.height + 5, width: 10, height: 10).fill()
             ("no data" as NSString).draw(
                 at: NSPoint(x: bar.minX + 14, y: bar.minY + bar.height + 3), withAttributes: Self.attributes)
@@ -254,7 +255,7 @@ extension AppState {
     static func publicationFigure(
         image: CGImage, title: String, caption: String,
         valueRange: (low: Double, high: Double)?, valueUnits: String,
-        colormap: ColormapKind, masksNoData: Bool = false, gamma: Float = 1,
+        colormap: ColormapKind, masksNoData: Bool = false, gamma: Float = 1, beyond: (low: Bool, high: Bool) = (false, false),
         pixelScale: Int = 1, legend: FigureLegend? = nil
     ) -> CGImage {
         let pixels = CGFloat(max(pixelScale, 1))
@@ -319,7 +320,7 @@ extension AppState {
         if let legend {
             legend.draw(x: imageRect.maxX + 14, top: imageRect.maxY)
         } else if let range = valueRange {
-            FigureColorbar(low: range.low, high: range.high, units: valueUnits, colormap: colormap, gamma: gamma, masksNoData: masksNoData)
+            FigureColorbar(low: range.low, high: range.high, units: valueUnits, colormap: colormap, gamma: gamma, masksNoData: masksNoData, beyond: beyond)
                 .draw(bar: NSRect(x: imageRect.maxX + 14, y: imageRect.minY, width: 14, height: imageRect.height), unitsWidth: 65)
         }
         return bitmap.cgImage ?? image
@@ -332,6 +333,12 @@ extension AppState {
         Colormaps.sampleRGB(lut, pow(fraction, 1 / Double(max(gamma, 0.05))))
     }
 
+    /// The gray the Metal shader gives a point without a value: a bluish one is a colour of its own on Cividis, whose is lighter.
+    nonisolated static func noDataBytes(_ colormap: ColormapKind) -> (UInt8, UInt8, UInt8) {
+        let gray = (colormap.noDataRGB * 255).rounded(.toNearestOrAwayFromZero)
+        return (UInt8(gray.x), UInt8(gray.y), UInt8(gray.z))
+    }
+
     /// Normalized [0,1] scalar pixels → packed RGBA via the colormap LUT,
     /// with the same contrast window the shader applies on screen. Negative
     /// sentinel pixels (FloatImage.invalidDisplayValue) render as the same
@@ -340,10 +347,10 @@ extension AppState {
                                       lo: Float, hi: Float, gamma: Float) -> [UInt8] {
         let lut = Colormaps.lutRGBA(colormap, count: 256)
         var out = [UInt8](repeating: 255, count: pixels.count * 4)
-        let span = max(hi - lo, 1e-6)
+        let span = max(hi - lo, 1e-6), noData = noDataBytes(colormap)
         for (i, raw) in pixels.enumerated() {
             if raw < 0 {
-                out[4 * i] = 82; out[4 * i + 1] = 82; out[4 * i + 2] = 87
+                (out[4 * i], out[4 * i + 1], out[4 * i + 2]) = noData
                 continue
             }
             let clipped = min(max((raw - lo) / span, 0), 1)

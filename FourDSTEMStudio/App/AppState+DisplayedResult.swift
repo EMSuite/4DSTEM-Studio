@@ -125,11 +125,15 @@ extension AppState {
     }
 
     var displayedResultRangeLo: Float {
-        showsACOMRegionReference ? 0 : resultPresentation.displayRangeLo
+        showsACOMRegionReference ? regionReferenceWindow.low : resultPresentation.displayRangeLo
     }
 
     var displayedResultRangeHi: Float {
-        showsACOMRegionReference ? 1 : resultPresentation.displayRangeHi
+        showsACOMRegionReference ? regionReferenceWindow.high : resultPresentation.displayRangeHi
+    }
+
+    private var regionReferenceWindow: (low: Float, high: Float) {
+        resultPresentation.regionReferenceWindow(of: displayedResultImage, version: displayedResultVersion)
     }
 
     var displayedResultGamma: Float {
@@ -329,24 +333,33 @@ extension AppState {
     /// Beside the bar of a quantity: how many points lie outside its window. Nil for an image, whose few hot pixels nobody reads off, and
     /// while every value has its colour.
     var resultBeyondWindowText: String? {
-        guard !showsACOMRegionReference, resultPresentation.look.family != .intensity else { return nil }
-        return ResultLook.beyondText(resultPresentation.shareBeyondWindow)
+        resultMayHaveValuesBeyond ? ResultLook.beyondText(resultPresentation.shareBeyondWindow) : nil
+    }
+
+    /// Whether the result pane shows one picture of values with a contrast window to set.
+    var resultHasContrast: Bool {
+        !showsACOMRegionReference && displayedQualityField == nil && resultPresentation.resultImage != nil
+            && !resultPresentation.resultColormap.isCyclic
+    }
+
+    /// Whether a contrast window can leave points out that the bar has to name: the line's place beside the bar is kept for these.
+    var resultMayHaveValuesBeyond: Bool {
+        !showsACOMRegionReference && resultPresentation.look.family != .intensity && !resultPresentation.resultColormap.isCyclic
     }
 
     /// Which ends of the window have values beyond them. An exported bar says it itself, for images too: it travels without the app.
     var resultValuesBeyond: (low: Bool, high: Bool) {
-        guard !showsACOMRegionReference, resultPresentation.shareBeyondWindow > 0,
-              let image = displayedResultImage, let range = resultDisplayedValueRange else { return (false, false) }
-        let (low, high) = image.minMax, slack = (range.high - range.low) * 1e-5
-        return (Double(low) < range.low - slack, Double(high) > range.high + slack)
+        guard displayedResultRangeLo > 0 || displayedResultRangeHi < 1, let range = resultDisplayedValueRange,
+              let (low, high) = showsACOMRegionReference ? displayedResultImage.flatMap(ResultLook.extremes) : resultPresentation.resultExtremes
+        else { return (false, false) }
+        let slack = (range.high - range.low) * 1e-5
+        return (low < range.low - slack, high > range.high + slack)
     }
 
     /// Raw-value endpoints of the quality field currently being inspected, for
     /// its colorbar. `nil` when no quality field is being inspected.
     var displayedQualityValueRange: (low: Double, high: Double)? {
-        guard let field = displayedQualityField else { return nil }
-        let (low, high) = field.image.minMax
-        return (Double(low), Double(high))
+        resultPresentation.qualityValueRange(field: displayedQualityField, version: displayedResultVersion)
     }
 
     /// Display-normalized pixels of the active analysis canvas, cached per

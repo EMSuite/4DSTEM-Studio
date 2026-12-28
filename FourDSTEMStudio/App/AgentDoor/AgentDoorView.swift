@@ -2,7 +2,7 @@
 //  AgentDoorView.swift
 //  Role: The agent door's view tool (issue #297): an agent sets what the person sees, so its reading of the screen matches
 //        theirs: each image pane's zoom (View > Zoom In, Zoom Out, Zoom to Fit), the result's display orientation and mirror,
-//        the pattern's fit overlay, and the comparison's Same scale. Nothing here changes a number or a result.
+//        the pattern's fit overlay, the comparison's Same scale and the result's contrast. Nothing here changes a number or a result.
 //
 //  The panes keep their zoom as their own state (`PaneZoomModel`) and lend it to the window while they are on screen
 //  (`AgentPaneZooms`), so a pane that goes away takes its zoom with it, as before.
@@ -49,7 +49,9 @@ extension Mac4DSTEMAgentDoor {
                       + "zoom (fit, in, out: View > Zoom) acts on one pane (pane: pattern, result or comparison; it must be on "
                       + "screen), about its centre, a factor of 2 a step. orientation and mirrored turn the result's display (display "
                       + "only, not the R–Q rotation); fit_overlay shows the fitted ellipse or origin on the pattern; same_scale puts "
-                      + "the comparison's A and B on one colour range. Answers the view as get_window's view.display says it.",
+                      + "the comparison's A and B on one colour range; contrast sets which values of the shown result take the colours: "
+                      + "automatic (the window its kind opens with) or full_range. Answers the view as get_window's view.display says "
+                      + "it, with fraction_beyond_range, the share of the points outside the result's window.",
                   input: .window,
                   parameters: [
                       AgentParameter("pane", .choice(["pattern", "result", "comparison"]), summary: "The pane zoom acts on."),
@@ -59,10 +61,18 @@ extension Mac4DSTEMAgentDoor {
                       AgentParameter("mirrored", .boolean, summary: "Mirror the result's display horizontally."),
                       AgentParameter("fit_overlay", .boolean, summary: "Draw the calibration fit over the pattern."),
                       AgentParameter("same_scale", .boolean, summary: "The comparison's A and B on one colour range."),
+                      AgentParameter("contrast", .choice([ResultContrast.automatic.rawValue, ResultContrast.fullRange.rawValue]),
+                                     summary: "The shown result's contrast: its automatic window, or every value."),
                   ],
                   acts: true) { call in
             guard let state = call.window?.state as? AppState else { return notAWindow }
             let a = call.arguments
+            // First, so a refusal leaves the view as it was.
+            let contrast = a["contrast"].flatMap(ResultContrast.init(rawValue:))
+            if contrast != nil, !state.resultHasContrast {
+                return .refusal(status: 409, message: "The result pane shows nothing with a contrast range to set: no result yet, a picture in "
+                    + "colours, a quality field, or an angle, which always spans its whole turn.")
+            }
             if let zoom = a["zoom"] {
                 guard let pane = a["pane"] else { return .refusal(status: 400, message: "zoom needs pane: pattern, result or comparison.") }
                 guard let model = state.paneZooms.model(pane) else {
@@ -84,6 +94,7 @@ extension Mac4DSTEMAgentDoor {
             if let mirrored = a["mirrored"] { state.realSpaceDisplayMirrored = mirrored == "true" }
             if let overlay = a["fit_overlay"] { state.showFitOverlay = overlay == "true" }
             if let same = a["same_scale"] { state.comparisonSameScale = same == "true" }
+            if let contrast { state.resultPresentation.setContrast(contrast) }
             state.statusText = agentChangeLine("the view", a)
             return .json(state.agentDisplay)
         },
@@ -99,6 +110,8 @@ extension AppState {
             "mirrored": realSpaceDisplayMirrored,
             "fit_overlay": showFitOverlay,
             "same_scale": comparisonSameScale,
+            "contrast": resultHasContrast ? resultPresentation.contrast.rawValue : NSNull(),
+            "fraction_beyond_range": resultHasContrast ? AgentJSON.number(resultPresentation.shareBeyondWindow) : NSNull(),
         ]
     }
 }

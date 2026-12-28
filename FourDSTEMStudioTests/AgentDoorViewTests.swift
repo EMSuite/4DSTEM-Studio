@@ -7,6 +7,8 @@
 import XCTest
 import ShellAgentDoor
 import ShellControls
+import DSTEMCore
+import DSTEMSession
 @testable import FourDSTEMStudio
 
 @MainActor
@@ -95,5 +97,30 @@ final class AgentDoorViewTests: XCTestCase {
 
         let bad = try await call("set_view", ["zoom": "in"])
         XCTAssertTrue(bad.refused, "zoom needs a pane")
+    }
+
+    /// An agent chooses between the two windows the popover offers and reads back which one is on, with the share of the points outside it.
+    /// Mutation: contrast not set, or set where the pane has nothing to set - red.
+    func testTheResultsContrastIsSetAndReadBack() async throws {
+        let state = AppState(); keep.append(state)
+        door.enroll(state) { [weak state] in state?.agentSummary() ?? [:] }
+        let empty = try await call("set_view", ["contrast": "full_range", "same_scale": true])
+        XCTAssertTrue(empty.refused)
+        XCTAssertTrue(empty.text.contains("contrast"), empty.text)
+        XCTAssertFalse(state.comparisonSameScale, "a refusal leaves the view as it was")
+
+        let strain: [Float] = (0..<1_000).map { $0 == 7 ? 0.4 : Float($0 % 21 - 10) * 0.001 }
+        state.resultPresentation.publish(DisplayedProduct(
+            kind: "strain_exx", displayName: "Strain", payload: .scalar(FloatImage(width: 1_000, height: 1, pixels: strain)), domain: .scan,
+            sampling: ProductSampling(row: 1, column: 1, units: "px"), valueUnits: "", quantitativeStatus: .relative))
+        XCTAssertEqual(state.agentDisplay["contrast"] as? String, "automatic")
+        XCTAssertEqual(state.agentDisplay["fraction_beyond_range"] as? Double ?? 0, 0.001, accuracy: 1e-9)
+        let full = try await call("set_view", ["contrast": "full_range"])
+        XCTAssertFalse(full.refused, full.text)
+        XCTAssertEqual(state.resultPresentation.contrast, .fullRange)
+        XCTAssertEqual(try object(full.text)["contrast"] as? String, "full_range")
+        XCTAssertEqual(try object(full.text)["fraction_beyond_range"] as? Double ?? 1, 0)
+        _ = try await call("set_view", ["contrast": "automatic"])
+        XCTAssertEqual(state.resultPresentation.contrast, .automatic)
     }
 }

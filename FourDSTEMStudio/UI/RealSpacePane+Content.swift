@@ -9,6 +9,7 @@ import ShellMetal
 import SwiftUI
 #if canImport(DSTEMCore)   // absent when a tools/ harness compiles this file into one module
 import DiffractoCore
+import DiffractoOrientation
 import DSTEMCore
 import DSTEMSession
 #endif
@@ -40,12 +41,13 @@ extension RealSpacePane {
             let effZoom = zp.drawZoom
             // Read once per body; the legend (footer) takes the same value.
             let trim = mapsScanPositions ? originTrim(matching: dims) : nil
+            let shownColormap = qualityField != nil ? ColormapKind.viridis : appState.displayedResultColormap
             // The image's place in the pane: the shader's, and that of the overlays drawn at screen size.
             let display = MetalDisplayTransform(
                 paneSize: box, imageBox: imageBox, zoom: effZoom, offset: zp.effectiveOffset,
                 rotationDegrees: orientation.degrees, mirrored: mirrored)
 
-            let keysAt = MapKeysPlacement(pane: size, picture: box, keys: keysSize)
+            let keysAt = MapKeysPlacement(pane: size, picture: box, keys: keysRoom.size)
 
             ZStack {
                 // Image + overlays share ONE scaled container, so the marker,
@@ -93,7 +95,7 @@ extension RealSpacePane {
                     // a wash in the shared container, so it follows zoom,
                     // rotation and mirroring with the image it marks.
                     if let trim {
-                        OriginTrimWash(overlay: trim)
+                        OriginTrimWash(overlay: trim, colormap: shownColormap)
                             .frame(width: imageBox.width, height: imageBox.height)
                             .allowsHitTesting(false)
                     }
@@ -133,7 +135,7 @@ extension RealSpacePane {
                         contentVersion: qualityField != nil
                             ? appState.displayedResultVersion &+ 0x4000_0000
                             : appState.displayedResultVersion,
-                        colormap: qualityField != nil ? .viridis : appState.displayedResultColormap,
+                        colormap: shownColormap,
                         rgba: qualityField != nil ? nil : appState.displayedResultRGBA?.rgba,
                         displayLo: qualityField != nil ? 0 : appState.displayedResultRangeLo,
                         displayHi: qualityField != nil ? 1 : appState.displayedResultRangeHi,
@@ -149,15 +151,17 @@ extension RealSpacePane {
                 .border(Color.primary.opacity(0.08))
                 .zoomPan(zoomModel, box: box)
 
+                // The bar and the keys stand in the pane's free strip where it holds them, so they do not cover the map. They are one view
+                // in one place of the tree wherever they stand: as two, the bar's open popover closed when they changed sides.
                 footer(dims: dims, box: box, orientation: orientation, effZoom: effZoom) {
-                    if keysAt.place == .over { measuredKeys(qualityField: qualityField, trim: trim) }
+                    let over = keysAt.place == .over
+                    measuredKeys(qualityField: qualityField, trim: trim, under: keysAt.place == .under)
+                        .fixedSize()
+                        .frame(width: over ? nil : 0, height: over ? nil : 0, alignment: .bottomTrailing)
+                        .offset(keysAt.fromFooter)
                 }
             }
             .frame(width: box.width, height: box.height)
-            // The bar and the keys stand in the pane's free strip where it holds them, so they do not cover the map.
-            .overlay(alignment: .bottomTrailing) {
-                if keysAt.place != .over { measuredKeys(qualityField: qualityField, trim: trim).fixedSize().offset(keysAt.keys) }
-            }
             .offset(keysAt.picture)
             // Centred, as Preview centres a photo. Top-pinning was tried
             // first (a review note about the header sitting far from the
@@ -166,7 +170,7 @@ extension RealSpacePane {
             // 1470 pt window).
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .accessibilityElement(children: .contain)
-            .accessibilityLabel(appState.displayedResultName)
+            .accessibilityLabel(ResultWords.name(appState.displayedResultName))
             .accessibilityIdentifier("result.viewer")
             .modifier(CursorAccessibilityValue(
                 model: cursor,
@@ -228,13 +232,37 @@ extension RealSpacePane {
     }
 
     /// The keys with their size read back: `MapKeysPlacement` needs it to find them a place.
-    private func measuredKeys(qualityField: ProductQualityField?, trim: FitOverlays.OriginTrimOverlay?) -> some View {
-        keys(qualityField: qualityField, trim: trim)
-            .onGeometryChange(for: CGSize.self) { $0.size } action: { keysSize = $0 }
+    private func measuredKeys(qualityField: ProductQualityField?, trim: FitOverlays.OriginTrimOverlay?, under: Bool) -> some View {
+        // Only a bar's numbers change under a person's hand; a legend is as large as it is, for each result anew.
+        let hasBar = appState.displayedResultImage != nil && appState.displayedResultKind != "diffraction_groups"
+        let subject = [appState.displayedResultKind, qualityField?.name ?? "", trim?.legend ?? "",
+                       hasBar ? "" : String(appState.displayedResultVersion)].joined(separator: "|")
+        return keys(qualityField: qualityField, trim: trim, under: under)
+            .onGeometryChange(for: MapKeysRoom.Reading.self) { MapKeysRoom.Reading(subject: subject, size: $0.size) } action: { keysRoom.take($0) }
+    }
+
+    /// How many points lie beyond the bar's ends. The line keeps its place while none does: the map stays where it is when a contrast
+    /// handle leaves the first point out.
+    @ViewBuilder
+    private var beyondLine: some View {
+        if appState.resultMayHaveValuesBeyond {
+            Text(ResultLook.longestBeyondText)
+                .pictureLabelPlate()
+                .hidden()
+                .overlay(alignment: .trailing) {
+                    if let beyond = appState.resultBeyondWindowText {
+                        Text(beyond)
+                            .fixedSize()
+                            .pictureLabelPlate()
+                            .help("The bar's ends stand for every value beyond them. Click the bar for the whole range.")
+                            .accessibilityIdentifier("result.beyondWindow")
+                    }
+                }
+        }
     }
 
     /// What the map's colours mean: a legend, or the colour bar, which is the button that opens the colour choice.
-    private func keys(qualityField: ProductQualityField?, trim: FitOverlays.OriginTrimOverlay?) -> some View {
+    private func keys(qualityField: ProductQualityField?, trim: FitOverlays.OriginTrimOverlay?, under: Bool) -> some View {
             // Order preserved from the separate overlays this replaced. **At
             // most one of these three ever renders**, and the stack claims no
             // benefit from that: `displayedResultKind` is one String, so it
@@ -250,7 +278,7 @@ extension RealSpacePane {
                 // inspecting a quality field — the viewer is then showing a
                 // scalar viridis map, not the colour-wheel-encoded result.
                 if let trim {
-                    OriginTrimLegend(caption: trim.legend)
+                    OriginTrimLegend(caption: trim.legend, colormap: qualityField != nil ? .viridis : appState.displayedResultColormap)
                 }
 
                 if qualityField == nil, appState.displayedResultKind == "dpc_color" {
@@ -292,7 +320,9 @@ extension RealSpacePane {
                 // as a quantity and sat illegibly over the map.
                 if qualityField == nil, appState.displayedResultKind == "phase_map",
                    let map = appState.phaseMapping.map {
-                    CategoricalLegend(title: nil, rows: CategoricalLegendRows.phaseMap(map, detail: appState.phaseMapping.runDetail))
+                    CategoricalLegend(title: nil, rows: phaseKey.rows(phases: map.phaseNames, version: appState.displayedResultVersion) {
+                        CategoricalLegendRows.phaseMap(map, detail: appState.phaseMapping.runDetail)
+                    })
                 }
                 let groupRows = qualityField == nil && appState.displayedResultKind == "diffraction_groups"
                     ? appState.diffractionGroups.result.flatMap { result in
@@ -320,12 +350,8 @@ extension RealSpacePane {
                     .allowsHitTesting(false)   // plain chip: no control behind it
                 } else if groupRows == nil, appState.displayedResultImage != nil,
                           let range = appState.resultDisplayedValueRange {
-                    if let beyond = appState.resultBeyondWindowText {
-                        Text(beyond)
-                            .pictureLabelPlate()
-                            .help("The bar's ends stand for every value beyond them. Click the bar for the whole range.")
-                            .accessibilityIdentifier("result.beyondWindow")
-                    }
+                    // Its empty place is on the side away from the map.
+                    if !under { beyondLine }
                     // The chip IS the colormap control — click it. (The
                     // quality-field chip above stays plain: its map is fixed
                     // by design.)
@@ -340,6 +366,7 @@ extension RealSpacePane {
                             showsMasked: appState.displayedResultHasMaskedPixels()
                         )
                     }
+                    if under { beyondLine }
                 }
             }
     }
@@ -558,5 +585,19 @@ private nonisolated struct PointCross: Shape {
         }
         if ring != nil { path.addEllipse(in: CGRect(x: rect.midX - near, y: rect.midY - near, width: 2 * near, height: 2 * near)) }
         return path
+    }
+}
+
+/// The phase map's key, worked out once for each result: its counts read every position of the map several times, and the pane's body runs at
+/// every step of a zoom. A plain reference, so filling it draws nothing again.
+@MainActor
+final class PhaseKeyRows {
+    private var held: (version: Int, phases: [String], rows: [CategoricalLegendRow])?
+
+    func rows(phases: [String], version: Int, make: () -> [CategoricalLegendRow]) -> [CategoricalLegendRow] {
+        if let held, held.version == version, held.phases == phases { return held.rows }
+        let rows = make()
+        held = (version, phases, rows)
+        return rows
     }
 }

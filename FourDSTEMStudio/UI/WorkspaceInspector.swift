@@ -488,7 +488,7 @@ struct ProductInfoSections: View {
     var body: some View {
         if let product = appState.displayedProduct {
             InspectorSection("Product") {
-                InspectorValueRow("Name", product.displayName)
+                InspectorValueRow("Name", ResultWords.name(product.displayName))
                 InspectorValueRow("Kind", product.kind.replacingOccurrences(of: "_", with: " "))
                 InspectorValueRow("Origin", product.origin == .computed
                                 ? "Computed this session" : "Restored from the session file")

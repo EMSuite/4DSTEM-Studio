@@ -5,6 +5,7 @@
 //  and the exported colorbar must carry the same gamma as the image.
 //
 
+import DSTEMCore
 import XCTest
 @testable import FourDSTEMStudio
 @testable import ShellMetal
@@ -54,5 +55,30 @@ final class ColormapExportParityTests: XCTestCase {
         let row = AppState.colorbarRowRGB(lut, fraction: 0.5, gamma: 2)
         XCTAssertEqual(rgb(row), rgb(Colormaps.sampleRGB(lut, 0.5.squareRoot())))
         XCTAssertNotEqual(rgb(row), rgb(Colormaps.sampleRGB(lut, 0.5)))
+    }
+
+    /// A point without a value has the screen's gray in the export too, and Cividis its own: the others' bluish gray is one of its colours.
+    /// Old code: 82, 82, 87 for every map.
+    func testAPointWithoutAValueHasTheScreensGray() {
+        for colormap in ColormapKind.allCases {
+            let gray = colormap.noDataRGB
+            let out = AppState.applyColormap([FloatImage.invalidDisplayValue], colormap: colormap, lo: 0, hi: 1, gamma: 1)
+            for (byte, part) in zip(out, [gray.x, gray.y, gray.z]) { XCTAssertEqual(Float(byte) / 255, part, accuracy: 0.5 / 255 + 1e-6, "\(colormap)") }
+        }
+        XCTAssertEqual(Array(AppState.applyColormap([-1], colormap: .gray, lo: 0, hi: 1, gamma: 1).prefix(3)), [82, 82, 87])
+        XCTAssertEqual(Array(AppState.applyColormap([-1], colormap: .cividis, lo: 0, hi: 1, gamma: 1).prefix(3)), [199, 199, 204])
+    }
+
+    /// The bar of a single exported image says at which end values lie beyond it, as a figure of several images does. Old code: the bar
+    /// was drawn without it.
+    func testTheBarOfASingleExportSaysThatValuesLieBeyond() throws {
+        let raster = try XCTUnwrap(AppState.cgImage(rgba: [UInt8](repeating: 128, count: 200 * 200 * 4), width: 200, height: 200))
+        func figure(_ beyond: (low: Bool, high: Bool)) throws -> Data {
+            let drawn = AppState.publicationFigure(image: raster, title: "Strain", caption: "", valueRange: (-0.006, 0.006), valueUnits: "",
+                                                   colormap: .rdbu, beyond: beyond)
+            return try XCTUnwrap(drawn.dataProvider?.data as Data?)
+        }
+        XCTAssertNotEqual(try figure((false, true)), try figure((false, false)))
+        XCTAssertNotEqual(try figure((true, true)), try figure((false, true)))
     }
 }

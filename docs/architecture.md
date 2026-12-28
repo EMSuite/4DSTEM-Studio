@@ -144,7 +144,11 @@ CSV, py4DSTEM `BraggVectors`, calibrated reduced `DataCube` with the recipe.
    from a display title. `Session/ResultPresentation.swift` (AppState seam 5)
    owns the live one; how it opens on screen (colour map, the values the bar's
    ends stand for, contrast window) follows from its `kind` in
-   `Session/ResultLook.swift`, display only, so a run site names no colour;
+   `Session/ResultLook.swift`, display only, so a run site names no colour.
+   A bar whose window leaves values out says how many beside it ("0.2 % of
+   the points lie beyond"), and an exported one has "≥" and "≤" at its ends;
+   its ends stay flat, because the bar is EMSuiteUI's, shared with Electron
+   Microscopy Studio, and the sentence says more than a pointed end would.
    `AppState.publishProduct(...)` (`App/AppState+DisplayedResult.swift`) is the one choke
    point that writes it, and `appState.displayedProduct` is the one read
    site every viewer, comparison and export path uses.

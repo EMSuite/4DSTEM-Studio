@@ -49,9 +49,14 @@ extension ScaleBar {
 /// so the image underneath stays readable.
 struct OriginTrimWash: View {
     let overlay: FitOverlays.OriginTrimOverlay
+    /// The map's colours: each has its own gray for a point without a value.
+    let colormap: ColormapKind
 
     /// Shared with `OriginTrimLegend`'s swatch: one colour, one meaning.
-    static let washColor = Color(red: 0.32, green: 0.32, blue: 0.34)
+    static func washColor(_ colormap: ColormapKind) -> Color {
+        let gray = colormap.noDataRGB
+        return Color(red: Double(gray.x), green: Double(gray.y), blue: Double(gray.z))
+    }
     static let washOpacity = 0.6
 
     var body: some View {
@@ -65,7 +70,7 @@ struct OriginTrimWash: View {
                                     width: CGFloat(run.length) * cell.width,
                                     height: cell.height))
             }
-            context.fill(path, with: .color(Self.washColor.opacity(Self.washOpacity)))
+            context.fill(path, with: .color(Self.washColor(colormap).opacity(Self.washOpacity)))
         }
         .accessibilityHidden(true)
     }
@@ -75,11 +80,12 @@ struct OriginTrimWash: View {
 /// the colorbar (an overlay, no layout row).
 struct OriginTrimLegend: View {
     let caption: String
+    let colormap: ColormapKind
 
     var body: some View {
         HStack(alignment: .top, spacing: 4) {
             RoundedRectangle(cornerRadius: 1)
-                .fill(OriginTrimWash.washColor)
+                .fill(OriginTrimWash.washColor(colormap))
                 .frame(width: 10, height: 7)
                 .overlay(RoundedRectangle(cornerRadius: 1)
                     .stroke(Color.white.opacity(0.45), lineWidth: 0.5))
@@ -180,13 +186,15 @@ struct PaneColormapChip<Chip: View>: View {
                 }
             }
             // A map that closes on itself spans its whole turn: there is no window to set.
-            if pane == .result, let image = result.resultImage, !result.resultColormap.isCyclic {
+            if pane == .result, appState.resultHasContrast, let image = result.resultImage {
                 Section("Histogram") {
                     contrastRow(result)
                     HistogramView(
                         pixels: image.pixels, version: appState.resultPresentation.resultVersion,
                         rangeLo: Binding(get: { result.handle(\.low) }, set: { result.moveHandle(\.low, to: $0) }),
-                        rangeHi: Binding(get: { result.handle(\.high) }, set: { result.moveHandle(\.high, to: $0) })
+                        rangeHi: Binding(get: { result.handle(\.high) }, set: { result.moveHandle(\.high, to: $0) }),
+                        reset: { result.resetContrast() },
+                        resetHelp: result.resetsToAutomatic ? "Go back to the automatic range" : "Show the full range of values again"
                     )
                     .help("Drag the handles to choose which values take the colors. Display only.")
                     AdjustmentSlider(

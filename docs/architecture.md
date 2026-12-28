@@ -62,8 +62,8 @@ Cancel, and reports in the infobar.
 **Data and display.** HDF5 (`.h5`/`.hdf5`/`.emd` — py4DSTEM, Gatan, HyperSpy
 and arbitrary EMD layouts via link traversal), Gatan DM3/DM4, DECTRIS ARINA scans (the `_master.h5` with its data files),
 NanoMEGAS blockfiles (`.blo`), NumPy arrays (`.npy`), HyperSpy's `.zspy` (a Zarr store, as a zip archive or a folder),
-Preview-tier EMPAD RAW/XML and Merlin MIB. The format parsing is FormatoKit's; `Core/Data/` keeps the app's adapters (HDF5
-notes, below). Open with options: scan crop, detector crop, detector bin; streaming residency bounds peak memory
+Direct Electron's movies (`_movie.mrc` with its `_info.txt`), Preview-tier EMPAD RAW/XML and Merlin MIB. The format parsing is
+FormatoKit's; `Core/Data/` keeps the app's adapters (HDF5 notes, below). Open with options: scan crop, detector crop, detector bin; streaming residency bounds peak memory
 independent of scan size. GPU-rendered viewers with colormap LUTs, log
 scaling, per-view contrast/gamma, calibrated 1-2-5 scale bars.
 
@@ -119,8 +119,8 @@ CSV, py4DSTEM `BraggVectors`, calibrated reduced `DataCube` with the recipe.
 ## Data flow: file → screen
 
 1. **Open.** `AppState` picks a reader by what the file is (`FileRouting`: `.dm4`/`.dm3` →
-   `DM4Reader`, `.mib`/`.raw`/`.xml` → `VendorRawReaders`, an ARINA master file, a `.blo`, a `.npy` or a `.zspy` →
-   `DetectorScanReader`, any other HDF5 → `H5Reader`; `Core/Data/`). Every reader conforms to `package protocol
+   `DM4Reader`, `.mib`/`.raw`/`.xml` → `VendorRawReaders`, an ARINA master file, a `.blo`, a `.npy`,
+   a `.zspy` or a Direct Electron movie → `DetectorScanReader`, any other HDF5 → `H5Reader`; `Core/Data/`). Every reader conforms to `package protocol
    FourDDataSource: Actor`, so file I/O is off the main actor.
 2. **Discover.** `reader.discoverPrimaryDataset()` returns a
    `DatasetDescriptor` describing the file's shape/dtype at full extent.
@@ -395,6 +395,8 @@ deadlock and never held across an `await`. The HDF5, SZ and AEC binaries are For
 - A blockfile's detector pixel is in centimetres on the camera, so its reciprocal pixel size has to be calibrated.
 - A `.npy` states its dimensions and nothing else: every pixel size has to be typed or calibrated, and a stack of patterns opens
   as a square, or as one line when its count makes none, and says so. The app cannot ask for the shape yet (#582).
+- Direct Electron's movies were checked on scans of the maker's own software with a simulated camera, on none of a real one. A scan
+  that visits positions several times is refused. A `.de5` is HDF5 and goes to `H5Reader`; none was tried.
 - Of a `.zspy` with several signals the first 4D one opens; there is no way to pick another. Stores of Zarr format 3 and
   compressors other than Blosc with Zstandard or LZ4 are refused by name.
 - Bundle identifier `com.mac4dstem.mac4DSTEM` keys the sandbox container and

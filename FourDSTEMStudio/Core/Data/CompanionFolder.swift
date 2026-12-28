@@ -3,17 +3,19 @@
 //  Role: does a picked file need companions of ANOTHER name that the App Sandbox does not let the app read yet (mac4DSTEM#120)?
 //
 //  The sandbox grants the picked file; RelatedFileAccess extends that to a sibling of the SAME name (scan.mib's scan.hdr,
-//  scan.xml's scan.raw). Three real layouts name their companions otherwise, and only the folder reaches them
+//  scan.xml's scan.raw). Four real layouts name their companions otherwise, and only the folder reaches them
 //  (App/CompanionFolderAccess.swift asks once):
 //  - Merlin's "save to multiple files": default1.mib … defaultN.mib beside one default.hdr (the public SrTiO3 save, Zenodo 5113449).
 //  - An EMPAD .xml whose raw_file names another file: acquisition_1.xml and scan_x256_y256.raw (Zenodo 23890861).
 //  - A DECTRIS ARINA master file: scan_master.h5 and scan_data_000001.h5 and on (Zenodo 24289982).
+//  - A Direct Electron movie: scan_movie.mrc, scan_info.txt and, of a scan that was no raster, scan_scan_coordinates.csv.
 //  Names are visible without a grant (file-read-metadata is broad), so the companions are found here; whether each opens is the test.
 //
 
 import Foundation
 import Darwin
 import FormatoMIB
+import FormatoMRC
 
 package nonisolated enum CompanionFolder {
     /// What the folder prompt says: the picked file's companions in words, and the folder that holds them.
@@ -51,6 +53,17 @@ package nonisolated enum CompanionFolder {
             let beside = (data + ["\(name.dropLast(end.count)).h5"]).map { folder.appendingPathComponent($0).path }
             guard beside.contains(where: { FileManager.default.fileExists(atPath: $0) && !canOpen($0) }) else { return nil }
             return Need(description: "the master file of a DECTRIS ARINA scan (the patterns are in its _data_ files)", folder: folder)
+        case "mrc":
+            let folder = url.deletingLastPathComponent(), info = DEMovieReader.infoFile(ofMovie: url.path)
+            if let info {
+                guard !([info] + [DEMovieReader.positionsFile(ofMovie: url.path)].compactMap { $0 }).allSatisfy(canOpen) else { return nil }
+            } else {
+                // The settings of 20250429_06688_0_movie.mrc are in 20250429_06688_info.txt, found by listing the folder.
+                guard url.lastPathComponent.range(of: #"^\d{8}_\d+_(.*_)?movie\.mrc$"#, options: [.regularExpression, .caseInsensitive]) != nil,
+                      (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) == nil else { return nil }
+            }
+            return Need(description: "the movie of a Direct Electron camera (its settings are in \(info.map { ($0 as NSString).lastPathComponent } ?? "an _info.txt file"))",
+                        folder: folder)
         default:
             return nil
         }

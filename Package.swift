@@ -69,6 +69,7 @@ let package = Package(
                            .product(name: "FormatoMIB", package: "FormatoKit"),
                            .product(name: "FormatoArina", package: "FormatoKit"),
                            .product(name: "FormatoBlockfile", package: "FormatoKit"),
+                           .product(name: "FormatoMRC", package: "FormatoKit"),
                            .product(name: "FormatoNPY", package: "FormatoKit"),
                            .product(name: "FormatoHSPY", package: "FormatoKit"),
                            .product(name: "Formato", package: "FormatoKit"),

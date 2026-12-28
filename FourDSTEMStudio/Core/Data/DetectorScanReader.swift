@@ -1,7 +1,7 @@
 //
 //  DetectorScanReader.swift
-//  Role: DECTRIS ARINA scans (a `_master.h5` and its data files), NanoMEGAS blockfiles (`.blo`), NumPy arrays (`.npy`) and HyperSpy's
-//        `.zspy` stores as a `FourDDataSource`. FormatoKit's readers read the files; this keeps the app's side: the descriptor, the
+//  Role: DECTRIS ARINA scans (a `_master.h5` and its data files), NanoMEGAS blockfiles (`.blo`), NumPy arrays (`.npy`), HyperSpy's
+//        `.zspy` stores and Direct Electron's movies (`_movie.mrc`) as a `FourDDataSource`. FormatoKit's readers read the files; this keeps the app's side: the descriptor, the
 //        LoadView crops and binning, the refusals, and the note an open shows. One actor for all: each is a kit array of scan rows,
 //        scan columns, detector rows, detector columns at its stored type.
 //        DEVIATION from RosettaSciIO, which gives them as stored: a pixel the ARINA's own mask marks and that holds the "no count"
@@ -15,6 +15,7 @@ import FormatoBlockfile
 import FormatoCore
 import FormatoHDF5
 import FormatoHSPY
+import FormatoMRC
 import FormatoNPY
 
 package actor DetectorScanReader: FourDDataSource {
@@ -98,6 +99,26 @@ package actor DetectorScanReader: FourDDataSource {
         }
         self.init(path: path, files: [path], signal: scan.signal, datasetPath: "/numpy/npy", format: "NumPy",
                   chunkShape: nil, maskedPixels: [], liveness: watch, notes: notes, pixel: { _, _ in nil })
+    }
+
+    /// A 4D-STEM movie of a Direct Electron camera, with the scan its settings file states.
+    package init(directElectron path: String, liveness injected: MappingLiveness? = nil) throws {
+        let watch = try injected ?? vendorLiveness(path: path)
+        let scan: DEMovieReader
+        do { scan = try DEMovieReader(path: path) } catch { throw Self.refusal(error, path: path) }
+        let shape = scan.signal.array.shape, positions = shape[0] * shape[1]
+        guard shape.count == 4 else {
+            throw VendorRawError.refused("\(displayFileName(path)) holds up to \(shape[2]) patterns for one scan position, which \(AppName.display) does not open.")
+        }
+        var notes: [String] = []
+        if scan.storedPatterns < positions {
+            notes.append(scan.scanType == "Raster"
+                ? "The scan was stopped after \(scan.storedPatterns) of its \(positions) patterns: the missing ones read as 0."
+                : "The scan was no raster (\"\(scan.scanType)\"): \(positions - scan.storedPatterns) of its \(positions) positions have no pattern and read as 0.")
+        }
+        self.init(path: path, files: [path], signal: scan.signal, datasetPath: "/DirectElectron/movie", format: "Direct Electron",
+                  chunkShape: nil, maskedPixels: [], liveness: watch, notes: notes,
+                  pixel: { axis, _ in axis.units.isEmpty ? nil : (axis.scale, axis.units) })
     }
 
     /// HyperSpy's `.zspy` store, a zip archive or a folder: its first 4D signal, or its first line of patterns.

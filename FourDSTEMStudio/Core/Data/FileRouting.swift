@@ -2,7 +2,7 @@
 //  FileRouting.swift
 //  Role: Open routes by content (FormatoKit 0.9: `FormatoLoader.sniff`, the extension picks the candidates and the first bytes confirm
 //        them) instead of an extension switch; and the single spectrum of an `.msa` file as a one-pixel spectrum image, and back
-//        (`MSAWriter`) so the Spectroscopy room can read and write the format. The 4D readers stay the app's (EMPAD, MIB, ARINA, blockfile and HDF5
+//        (`MSAWriter`) so the Spectroscopy room can read and write the format. The 4D readers stay the app's (EMPAD, MIB, ARINA, blockfile, Direct Electron and HDF5
 //        4D files have their own options; the kit names them and says `useDedicatedReader`). Pure: no AppState, no UI.
 //
 
@@ -10,6 +10,7 @@ import Foundation
 import Formato
 import FormatoCore
 import FormatoEMD
+import FormatoMRC
 import FormatoMSA
 import SpectroCore
 import UniformTypeIdentifiers
@@ -28,6 +29,8 @@ package nonisolated enum OpenRoute: Equatable, Sendable {
     case numpy
     /// HyperSpy's `.zspy`, a Zarr store as a zip archive or a folder: `DetectorScanReader`.
     case hyperSpyStore
+    /// A 4D-STEM movie of a Direct Electron camera (`_movie.mrc` with its `_info.txt`): `DetectorScanReader`.
+    case directElectron
     /// HDF5 (py4DSTEM, EMD, HyperSpy's .hspy, Velox with a cube): `H5Reader`.
     case hdf5
     /// A single spectrum (`.msa`): the Spectroscopy room as a one-pixel spectrum image.
@@ -38,8 +41,9 @@ package nonisolated enum OpenRoute: Equatable, Sendable {
 
 package nonisolated enum FileRouting {
     /// The extensions File › Open and the other dataset pickers offer. HyperSpy's .hspy is HDF5 and routes by its first bytes
-    /// like .h5 (#458); it was missing here, so the panel greyed it out.
-    package static let openPanelExtensions = ["h5", "hdf5", "hspy", "emd", "dm4", "dm3", "mib", "raw", "xml", "blo", "npy", "zspy"]
+    /// like .h5 (#458); it was missing here, so the panel greyed it out. Of the .mrc files only Direct Electron's scans open: Info.plist
+    /// does not name them, or the Finder would offer the app for every image.
+    package static let openPanelExtensions = ["h5", "hdf5", "hspy", "emd", "dm4", "dm3", "mib", "raw", "xml", "blo", "npy", "zspy", "mrc"]
 
     /// Those extensions as types for a file picker. A .zspy can also be a folder: Info.plist declares it as a package, so a picker and
     /// the Finder show it as one item, and it has a type of its own.
@@ -76,7 +80,10 @@ package nonisolated enum FileRouting {
         case .tvips: return .refused("\(name) is a TVIPS recording, which 4DSTEM Studio does not open yet.")
         case .msa: return .singleSpectrum
         case .tiff: return .refused("\(name) is a TIFF image, not a 4D dataset.")
-        case .mrc: return .refused("\(name) is an MRC image or stack, not a 4D dataset.")
+        case .mrc:
+            if DEMovieReader.infoFile(ofMovie: path) != nil { return .directElectron }
+            return .refused("\(name) is an MRC image or stack, not a 4D dataset."
+                + (name.lowercased().hasSuffix("_movie.mrc") ? " A 4D-STEM movie of a Direct Electron camera opens with its _info.txt file beside it." : ""))
         case .tia: return .refused("\(name) is a TIA (.ser or .emi) file, which 4DSTEM Studio does not open; Electron Microscopy Studio does.")
         // FormatoKit 0.24 names the SEM-EDS files (Bruker, EDAX, JEOL).
         case .brukerEDS, .edaxEDS, .jeolEDS: return .refused("\(name) is a SEM-EDS file, not a 4D dataset.")

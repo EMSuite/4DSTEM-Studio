@@ -12,9 +12,7 @@ final class UITestingLaunchTests: XCTestCase {
 
     func testResetIsInertWithoutTheFlag() throws {
         try XCTSkipIf(UITestingLaunch.isActive, "this process was launched with --ui-testing")
-        let suite = "UITestingLaunchTests-\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = MemoryDefaults()
         defaults.set("1 2 3 4", forKey: "NSWindow Frame dataset")
         UITestingLaunch.resetSavedState(defaults: defaults, home: NSTemporaryDirectory(), bundleIdentifier: nil)
         XCTAssertEqual(defaults.string(forKey: "NSWindow Frame dataset"), "1 2 3 4", "without the flag the reset must not touch a person's windows")

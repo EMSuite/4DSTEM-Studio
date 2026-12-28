@@ -202,11 +202,7 @@ final class SessionSidecarLocatorTests: XCTestCase {
     /// was read out of the old container's plist to establish the cause). This
     /// pins persistence end to end: store, forget everything, resolve again.
     func testAStoredBookmarkIsFoundAgainByAFreshLocator() throws {
-        let suite = "mac4dstem.tests.\(UUID().uuidString)"
-        guard let defaults = UserDefaults(suiteName: suite) else {
-            return XCTFail("could not make a scratch defaults suite")
-        }
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = MemoryDefaults()
 
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)

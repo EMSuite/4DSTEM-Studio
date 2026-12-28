@@ -1,22 +1,30 @@
 //
 //  RunInterruptionDialog.swift
 //  Role: The question before closing the window, opening another file in it or quitting stops a running analysis (#313) or loses
-//        results (#583). Its words are `RunInterruptionWording`'s. Hosted on the dataset window, like `ReopenWithoutSessionDialog`;
-//        the flag it shows is `AppState.pendingRunInterruption`. `WindowCloseGuard` asks it for the window's close button and ⌘W.
+//        results (#583). Its words are `RunInterruptionWording`'s. Hosted on the dataset window, like `ReopenWithoutSessionDialog`,
+//        and on the Open with Options sheet while that is up: a question on the window behind a sheet waits unseen until the sheet
+//        goes (#606). The flag it shows is `AppState.pendingRunInterruption`. `WindowCloseGuard` asks it for the window's close
+//        button and ⌘W.
 //
 
 import AppKit
+import DSTEMSession
 import SwiftUI
 
 private struct RunInterruptionDialog: ViewModifier {
     let appState: AppState
+    let onSheet: Bool
+
+    private var isShown: Bool {
+        appState.pendingRunInterruption != nil && onSheet == (appState.promotionRun.pendingLoad != nil)
+    }
 
     func body(content: Content) -> some View {
         let action = appState.pendingRunInterruption
         content.confirmationDialog(
             action.map { appState.interruptionQuestion($0).title } ?? RunInterruptionWording.title(operation: nil),
             isPresented: Binding(
-                get: { appState.pendingRunInterruption != nil },
+                get: { isShown },
                 set: { if !$0 { appState.dismissRunInterruption() } }
             ),
             titleVisibility: .visible,
@@ -101,7 +109,12 @@ final class Mac4DSTEMAppDelegate: NSObject, NSApplicationDelegate {
 extension View {
     /// Hosts the question about a running analysis or results that would be lost for `appState`'s window, and asks it before the window closes.
     func runInterruptionDialog(_ appState: AppState) -> some View {
-        modifier(RunInterruptionDialog(appState: appState))
+        modifier(RunInterruptionDialog(appState: appState, onSheet: false))
             .background(WindowCloseGuard(appState: appState).frame(width: 0, height: 0).accessibilityHidden(true))
+    }
+
+    /// The same question on the Open with Options sheet, which hides the window's own.
+    func runInterruptionDialogOnSheet(_ appState: AppState) -> some View {
+        modifier(RunInterruptionDialog(appState: appState, onSheet: true))
     }
 }

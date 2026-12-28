@@ -59,6 +59,7 @@ struct ContentView: View {
         )) { pending in
             LoadConfigurator(pending: pending)
                 .environment(appState)
+                .runInterruptionDialogOnSheet(appState)
         }
         .sheet(isPresented: $showExportSheet) {
             if let descriptor = appState.descriptor {

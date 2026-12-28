@@ -47,6 +47,15 @@ final class ResultLookTests: XCTestCase {
         XCTAssertEqual(-500 + span * Double(window.high), 199, accuracy: 0.5)
     }
 
+    /// The window of a large image comes from a small sample of it, so a dragged detector stays quick, and is the whole image's to 0.2 %.
+    /// Mutation: a sample of 200 - red.
+    func testTheWindowOfALargeImageIsNearlyTheWholeImages() {
+        var state: UInt32 = 7
+        let pixels: [Float] = (0..<1_048_576).map { _ in state = state &* 1_664_525 &+ 1_013_904_223; return Float(state >> 8) / 16_777_216 }
+        let window = ResultLook.of(kind: "virtual_annulus").window(of: image(pixels, width: 1_024), colormap: .gray)
+        XCTAssertEqual(window.low, 0.005, accuracy: 0.002); XCTAssertEqual(window.high, 0.995, accuracy: 0.002)
+    }
+
     /// A strain map opens the same distance on both sides of zero, at its 99.8th percentile rounded up to two digits: 2 bad fits of 2000 at
     /// 50 % strain do not wash out a map of 1.2 %. Mutation: the minimum and maximum, or no rounding - red.
     func testAStrainMapOpensOnItsPercentileWithZeroInTheMiddle() throws {

@@ -59,6 +59,9 @@ package nonisolated struct ResultLook: Equatable, Sendable {
 
     /// An image keeps the middle 99 % of its values, as in Electron Microscopy Studio.
     package static let imageQuantiles = 0.005...0.995
+    /// How many of an image's values its window is worked out from. A detector dragged over the pattern makes a new image at every step, on
+    /// the main thread: 65 536 values take up to 5 ms to sort, these under 0.5 ms, and the quantiles move by a tenth of a percent.
+    static let imageSample = 8_192
     /// A strain map keeps 99.8 % of its points.
     package static let strainQuantile = 0.998
 
@@ -129,7 +132,7 @@ package nonisolated struct ResultLook: Equatable, Sendable {
         switch opening {
         case .fullRange: return full
         case .quantiles(let quantiles) where !colormap.isDiverging:
-            let values = Self.sample(image)
+            let values = Self.sample(image, limit: Self.imageSample)
             guard let low = Self.quantile(quantiles.lowerBound, of: values), let high = Self.quantile(quantiles.upperBound, of: values) else { return full }
             edges = (low, high)
         case .quantiles(let quantiles): edges = Self.limits(of: image, quantile: quantiles.upperBound)

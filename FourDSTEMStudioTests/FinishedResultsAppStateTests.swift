@@ -101,6 +101,7 @@ final class FinishedResultsAppStateTests: XCTestCase {
         let crop = ReplayParameterFrame.detectorReduced(bin: 1, crop: AxisCrop(yOffset: 0, xOffset: 0, height: 48, width: 48))
         let parameters = Aperture.replayParameters(shape: shape.rawValue, aperture: state.aperture)
         _ = state.replay.record(kind: "virtual_detector", parameters: parameters, under: crop)
+        state.replay.forgetProducedStep(kind: "virtual_detector")   // as after a reopen: no run of this window made it
         state.sessionLoadSpecification = state.loadedView.specification
         state.resultPresentation.holdVirtualImage(.init(product: virtualImage(step: nil), epoch: state.datasetSession.epoch,
                                                         aperture: state.aperture, shape: shape))

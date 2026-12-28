@@ -42,7 +42,7 @@ extension FinishedResultsAppStateTests {
         XCTAssertTrue(state.statusText.hasPrefix("Saved"), "the save never completed: \(state.statusText)")
     }
 
-    /// Plan item 2.28's check. Mutations: a run missing from the list or listed twice, a map opened with another map's numbers,
+    /// The whole of #590's check. Mutations: a run missing from the list or listed twice, a map opened with another map's numbers,
     /// the changed origin not said or said of the groups, which use none, or an entry that differs
     /// after the reopen in more than being read from the file - red.
     func testFourRunsAreFourResultsBeforeAndAfterAReopen() async throws {
@@ -53,7 +53,7 @@ extension FinishedResultsAppStateTests {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
 
-        // The four runs, each on the same measured origin and the same disks.
+        // The four runs. Strain, orientation and phases stand on one measured origin and one set of disks, the groups on neither.
         let state = AppState(sessionSidecar: SessionSidecarLocator(defaults: defaults))
         await state.openDemoFixture(specification: oneLatticeCrop)
         XCTAssertEqual(state.finishedResults, [], "opening a file finishes nothing")

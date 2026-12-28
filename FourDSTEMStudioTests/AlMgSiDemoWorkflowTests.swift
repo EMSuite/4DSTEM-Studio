@@ -9,23 +9,23 @@ import DSTEMSession
 /// Open a COPY: opening writes a session file beside it.
 ///
 /// Truth (`grain_label_map`): grain A, columns 0-54, Al [001]; grain B, columns 55-99 and rows 0-49, Al [011]; grain C,
-/// columns 55-99 and rows 50-99, Al [111]; vacuum rows 90-99 and columns 0-9. The patterns on row 49 (B) and column 54
-/// (A) next to grain C also carry C's reflections (15 peaks, against 9 in B and 7 in C); they are mixed, not misread.
-/// Measured 2026-10-31: the matcher calls all 95 of them [111] and every other position right.
+/// columns 55-99 and rows 50-99, Al [111]; vacuum rows 90-99 and columns 0-9. The demo blends the grain borders: every
+/// pattern of column 54 (A) and of row 49 in columns 55-99 (B) is half its own grain and half the neighbour across the
+/// border (least squares on the three grains' mean patterns: 0.5 and 0.5, the residual the noise). A one-phase match
+/// names one of the two, and either is right. Which one wins follows the plan's k range: at the fixed 1.2 Å⁻¹ of
+/// 31 October 2026 [111] won next to C and [001] in column 54 next to B; at the detector's reach (0.762 Å⁻¹, #76) A or B
+/// wins next to C and [011] in column 54 next to B, by 0.03 to 0.11 in score.
 @MainActor
 final class AlMgSiDemoWorkflowTests: XCTestCase {
 
-    private enum Region { case grainA, grainB, grainC, vacuum }
+    private enum Region { case grainA, grainB, grainC, borderAB, borderAC, borderBC, vacuum }
 
     private func region(row: Int, column: Int) -> Region {
         if row >= 90 && column <= 9 { return .vacuum }
-        if column <= 54 { return .grainA }
-        return row <= 49 ? .grainB : .grainC
-    }
-
-    /// Row 49 of grain B and column 54 of grain A beside grain C: their patterns hold both grains.
-    private func isMixedBoundary(row: Int, column: Int) -> Bool {
-        (row == 49 && column >= 55) || (column == 54 && row >= 50)
+        if column == 54 { return row <= 49 ? .borderAB : .borderAC }
+        if column < 54 { return .grainA }
+        if row == 49 { return .borderBC }
+        return row < 49 ? .grainB : .grainC
     }
 
     func testVirtualImagingDiskDetectionAndPhaseMapping() async throws {
@@ -65,10 +65,13 @@ final class AlMgSiDemoWorkflowTests: XCTestCase {
             case .vacuum: XCTAssertEqual(n, 1, "row \(y) col \(x)")
             case .grainC: XCTAssertEqual(n, 7, "row \(y) col \(x)")
             case .grainA, .grainB: XCTAssertGreaterThanOrEqual(n, 9, "row \(y) col \(x)")
+            // Two grains' disks: 9 of A or B and the neighbour's, the direct beam shared.
+            case .borderAB, .borderAC, .borderBC: XCTAssertGreaterThanOrEqual(n, 15, "row \(y) col \(x)")
             }
         } }
 
-        // Phase mapping: ACOM full scan with the Al library model; the zone-axis family at every position.
+        // Phase mapping: ACOM full scan with the Al library model; the zone-axis family at every position,
+        // on a border that of one of its two grains.
         state.acomSession.modelSelection = .library("al_fcc")
         state.acomSession.scope = .fullScan
         let acom = await state.runACOM()
@@ -83,16 +86,18 @@ final class AlMgSiDemoWorkflowTests: XCTestCase {
             if u[0] > 0.52 { return "111" }
             return "other"
         }
-        let expected: [Region: String] = [.grainA: "001", .grainB: "011", .grainC: "111", .vacuum: "none"]
+        let expected: [Region: Set<String>] = [
+            .grainA: ["001"], .grainB: ["011"], .grainC: ["111"], .vacuum: ["none"],
+            .borderAB: ["001", "011"], .borderAC: ["001", "111"], .borderBC: ["011", "111"],
+        ]
         var misses = 0
         for y in 0..<d.ry { for x in 0..<d.rx {
             let result = map[x, y]
             let f = result.templateIndex >= 0 ? family(plan.zoneAxes[result.templateIndex]) : "none"
-            if isMixedBoundary(row: y, column: x) {
-                XCTAssertEqual(f, "111", "mixed boundary row \(y) col \(x)")
-            } else if f != expected[region(row: y, column: x)] {
+            let truth = expected[region(row: y, column: x)]!
+            if !truth.contains(f) {
                 misses += 1
-                if misses <= 10 { XCTFail("row \(y) col \(x): \(f), truth \(expected[region(row: y, column: x)]!)") }
+                if misses <= 10 { XCTFail("row \(y) col \(x): \(f), truth \(truth.sorted().joined(separator: " or "))") }
             }
         } }
         XCTAssertEqual(misses, 0)

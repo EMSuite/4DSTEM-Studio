@@ -125,11 +125,15 @@ extension AppState {
     }
 
     var displayedResultRangeLo: Float {
-        showsACOMRegionReference ? 0 : resultPresentation.displayRangeLo
+        showsACOMRegionReference ? regionReferenceWindow.low : resultPresentation.displayRangeLo
     }
 
     var displayedResultRangeHi: Float {
-        showsACOMRegionReference ? 1 : resultPresentation.displayRangeHi
+        showsACOMRegionReference ? regionReferenceWindow.high : resultPresentation.displayRangeHi
+    }
+
+    private var regionReferenceWindow: (low: Float, high: Float) {
+        resultPresentation.regionReferenceWindow(of: displayedResultImage, version: displayedResultVersion)
     }
 
     var displayedResultGamma: Float {
@@ -335,10 +339,11 @@ extension AppState {
 
     /// Which ends of the window have values beyond them. An exported bar says it itself, for images too: it travels without the app.
     var resultValuesBeyond: (low: Bool, high: Bool) {
-        guard !showsACOMRegionReference, resultPresentation.shareBeyondWindow > 0,
-              let image = displayedResultImage, let range = resultDisplayedValueRange else { return (false, false) }
-        let (low, high) = image.minMax, slack = (range.high - range.low) * 1e-5
-        return (Double(low) < range.low - slack, Double(high) > range.high + slack)
+        guard displayedResultRangeLo > 0 || displayedResultRangeHi < 1, let range = resultDisplayedValueRange,
+              let (low, high) = showsACOMRegionReference ? displayedResultImage.flatMap(ResultLook.extremes) : resultPresentation.resultExtremes
+        else { return (false, false) }
+        let slack = (range.high - range.low) * 1e-5
+        return (low < range.low - slack, high > range.high + slack)
     }
 
     /// Raw-value endpoints of the quality field currently being inspected, for

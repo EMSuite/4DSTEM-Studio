@@ -309,6 +309,19 @@ final class ResultWindowTests: XCTestCase {
         XCTAssertEqual(shown.resultColormap, .twilight)
     }
 
+    /// The region reference is an image like the others: its hot pixel does not take the contrast, and a new dataset's has its own.
+    /// Mutation: the full range, or the window of the reference before - red.
+    func testTheRegionReferenceOpensWithoutItsHotPixels() {
+        let shown = ResultPresentation()
+        var pixels = (0..<10_000).map { 100 + Float($0 % 100) }
+        pixels[17] = 60_000
+        let window = shown.regionReferenceWindow(of: FloatImage(width: 100, height: 100, pixels: pixels), version: 1)
+        XCTAssertEqual(Double(window.high), 99 / 59_900, accuracy: 1e-4)
+        let next = shown.regionReferenceWindow(of: FloatImage(width: 50, height: 2, pixels: (0..<100).map(Float.init)), version: 1)
+        XCTAssertEqual(Double(next.high), 0.995, accuracy: 0.01)
+        XCTAssertTrue(shown.regionReferenceWindow(of: nil, version: 1) == (0, 1))
+    }
+
     /// The range is read from the map once for each product, also for a caller that bumps the version later. Mutation: the caches kept
     /// over a replaced product - red.
     func testAReplacedProductHasItsOwnRange() {

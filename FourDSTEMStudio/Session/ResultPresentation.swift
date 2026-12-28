@@ -141,6 +141,7 @@ package final class ResultPresentation {
     // line above it ask at every step of a drag.
     @ObservationIgnored private var extremesCache: (version: Int, extremes: (low: Double, high: Double)?)?
     @ObservationIgnored private var sortedCache: (version: Int, values: [Float])?
+    @ObservationIgnored private var regionWindowCache: (version: Int, width: Int, height: Int, low: Float, high: Float)?
     @ObservationIgnored private var qualityNormCache:
         (version: Int, name: String, pixels: [Float])?
     @ObservationIgnored private var qualityRangeCache: (version: Int, name: String, range: (low: Double, high: Double)?)?
@@ -297,11 +298,22 @@ package final class ResultPresentation {
     /// Every hand-set window and gamma goes: a new dataset.
     package func resetDisplay() {
         adjustments = [:]
+        regionWindowCache = nil
     }
 
     /// The hand-set window and gamma of one kind of result go: a reconstruction whose next product has another range. A strain's stay.
     package func resetDisplay(of kind: String) { adjustments[kind] = nil }
 
+    /// The region reference is an image of its own, not the product: it opens without its hot and dead pixels, as every image does.
+    package func regionReferenceWindow(of image: FloatImage?, version: Int) -> (low: Float, high: Float) {
+        guard let image else { return (0, 1) }
+        if let cache = regionWindowCache, cache.version == version, cache.width == image.width, cache.height == image.height {
+            return (cache.low, cache.high)
+        }
+        let window = ResultLook.of(kind: "acom_region_reference").window(of: image, colormap: .gray)
+        regionWindowCache = (version, image.width, image.height, window.low, window.high)
+        return window
+    }
 
     /// The share of the points whose value lies outside the window, 0 to 1. For a quantity the bar says it: its ends then stand for
     /// every value beyond them.

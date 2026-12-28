@@ -248,11 +248,8 @@ runs and replay. That unification is not built — the per-feature owner
 pattern above is the seams plan's actual, shipped shape.
 Rules while extending: no new stored state in `AppState`; a feature names its
 owner first; numerical code is split only at scientifically meaningful
-boundaries. `AppState.swift` + `Support/ResultExport.swift` are
-size-tracked by `inventory` against the previous commit (`HEAD^` on a clean
-tree, `HEAD` on a dirty one): growth is allowed where one of these two files
-is the honest home for the state, and a commit that grows them says in its
-message why no other home would do (owner, 2026-09-16).
+boundaries; a commit that grows `AppState.swift` says in its message why no
+other home would do (owner, 2026-09-16).
 
 ## The UI contract
 

@@ -13,14 +13,6 @@ import DSTEMCore
 import DSTEMSession
 #endif
 
-/// A small map of the scan with the selected position marked, to click or drag
-/// in: a detector-domain or reconstruction result cannot be clicked to pick a
-/// scan position, so the scan gets one of its own (`ScanNavigatorPlacement`
-/// decides when). Drawn by `DiffractionPane`, at its top-trailing corner, beside
-/// the pattern it drives; in the real-space pane it covered the result's data
-/// (the lattice of a reconstruction, the upper right of a Bragg-vector map:
-/// polish drive 2026-10-01; owner card Q3 a, 2026-10-04).
-///
 /// One step of the scan position, by name: the accessibility twin of a click on the scan image (the marker handle in the
 /// real-space pane and the navigator inset both offer it; `AppState.scrubTo` clamps to the scan).
 nonisolated enum ScanMove: CaseIterable {

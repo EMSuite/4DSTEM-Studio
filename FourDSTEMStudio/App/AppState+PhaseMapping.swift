@@ -514,7 +514,7 @@ extension AppState {
             applyPhaseSetup(setup, of: record)
             // The map itself follows when the session holds it (`restoreWorkingMaps`).
             activityLog.record("Phases restored from the session: "
-                + ListFormatter.localizedString(byJoining: setup.phases.map(\.model.displayName)) + "."
+                + SentenceList.and(setup.phases.map(\.model.displayName)) + "."
                 + (sessionInventory.workingMaps.contains(.phase) ? "" : " Run Map Phases to work with the map."))
         }
     }

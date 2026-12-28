@@ -444,6 +444,7 @@ mac4dstem_sources() {
           "$core/Data/BraggVectorEMDWriter.swift"
           "$core/Data/SessionSidecarReading.swift"
           "$core/Data/SessionSidecarWriting.swift"
+          "$core/Data/WorkingMapStore.swift"
           "$core/Data/CalibratedDataCubeWriter.swift"
         )
         ;;

@@ -173,6 +173,26 @@ final class BraggPeakGridRoundTripTests: XCTestCase {
         XCTAssertEqual(grid.vectors.detectionProvenance, provenance)
     }
 
+    /// #569: how many positions the detection failed at travels with the disks, also through a save that carries them along; a file that
+    /// does not say reads as none, and a count that cannot be true (more than the positions without disks) is not repeated.
+    /// Mutations: the count not written, not read, dropped on the carry, or taken as it is.
+    func testTheFailedPositionsTravelWithTheDisks() throws {
+        let some = PeakRestoreFixture.vectors(scanWidth: 4, scanHeight: 4, provenance: [:])
+        let empty = some.peaks.filter(\.isEmpty).count
+        XCTAssertGreaterThan(empty, 2, "precondition")
+        func vectors(failed: Int) -> BraggVectors {
+            BraggVectors(scanWidth: 4, scanHeight: 4, peaks: some.peaks, detectionProvenance: [:], failedPatternCount: failed)
+        }
+        func read(_ url: URL) throws -> Int? { try BraggVectorEMDWriter.loadPeakGrid(from: url)?.vectors.failedPatternCount }
+        for (failed, expected) in [(0, 0), (2, 2), (empty, empty), (empty + 1, 0)] {
+            let url = try temporaryURL()
+            try BraggVectorEMDWriter.write(vectors: vectors(failed: failed), qWidth: 24, qHeight: 24, calibration: PixelCalibration(), to: url)
+            XCTAssertEqual(try read(url), expected, "\(failed) failed")
+            try BraggVectorEMDWriter.mergeCalibration(PixelCalibration(), qWidth: 24, qHeight: 24, to: url)
+            XCTAssertEqual(try read(url), expected, "\(failed) failed, carried")
+        }
+    }
+
     private let cropA = LoadSpecification(scanCrop: AxisCrop(yOffset: 0, xOffset: 0, height: 4, width: 4))
     private let cropB = LoadSpecification(scanCrop: AxisCrop(yOffset: 2, xOffset: 2, height: 4, width: 4))
 

@@ -81,7 +81,7 @@ extension AppState {
         }
         guard epoch == datasetSession.epoch, !restored.isEmpty else { return }
         activityLog.record("Restored from the session, ready to work with: "
-            + ListFormatter.localizedString(byJoining: restored.map { "the \($0.name)" }) + ".")
+            + SentenceList.and(restored.map { "the \($0.name)" }) + ".")
         refreshPrecipitateJoins()
     }
 

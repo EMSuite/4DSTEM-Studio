@@ -20,9 +20,10 @@ extension AppState {
     // MARK: - What is not saved yet
 
     /// The results of a run that this window holds and its session file does not. A map of a region is a trial and never counts; a
-    /// result that another one has replaced is gone and is not asked about.
+    /// result that another one has replaced is gone and is not asked about. While a dataset loads, the open was already answered for,
+    /// and a second one keeps its own refusal ("Already opening a dataset").
     var unsavedResults: [UnsavedWork.Item] {
-        guard descriptor != nil, !unsavedWork.isWaived else { return [] }
+        guard descriptor != nil, !unsavedWork.isWaived, !openInFlight, !datasetSession.isLoading else { return [] }
         return UnsavedWork.Item.allCases.filter { unsavedWork.isUnsaved($0) && holds($0) }
     }
 
@@ -133,7 +134,7 @@ extension AppState {
         }
     }
 
-    /// Takes one map out of the session file. What the window holds stays, and the next save would write it again.
+    /// Takes one map out of the session file. What the window holds stays, counts as not saved, and the next save would write it again.
     func removeKeptMap(_ kind: StoredWorkingMap.Kind) async {
         guard let descriptor, !isBusy else { return }
         if let refusal = gates.sidecarRewriteRefusal() {
@@ -158,6 +159,7 @@ extension AppState {
             guard isCurrentOperation(token), datasetSession.epoch == epoch else { return }
             sessionSidecar.noteWritten()
             sessionLoadSpecification = specification
+            if holds(UnsavedWork.Item(kind)) { unsavedWork.landed(UnsavedWork.Item(kind)) }
             let inventoryError = await refreshSessionInventory(from: url) {
                 self.isCurrentOperation(token) && self.datasetSession.epoch == epoch
             }
@@ -181,7 +183,7 @@ extension AppState {
             left.append(phaseMapping.lastRun?.orientationSource == .grains ? "the grain map" : "the phase map of a region")
         }
         guard !left.isEmpty else { return }
-        activityLog.record("Not in the session file: " + ListFormatter.localizedString(byJoining: left)
+        activityLog.record("Not in the session file: " + SentenceList.and(left)
             + ". Save Current Result to Session keeps a picture.")
     }
 }

@@ -43,8 +43,10 @@ you see what a choice does while you make it.
 - **Reconstruction**: DPC, iDPC, parallax and single-slice ptychography.
 - **Spectroscopy**: EDS spectrum images, on their own or with the 4D scan. Auto ID suggests the elements, element maps
   and regions show where they are, and quantification gives wt% and at% with an uncertainty on every number.
-- **Results**: review, save and export. Bragg vectors, datacubes and maps are written as EMD files that py4DSTEM reads.
-  An exported phase map picture carries its legend: each phase's name and colour, and "Not indexed".
+- **Results**: review, save and export. Save Session keeps the calibration, the detected disks and the strain, orientation and
+  phase maps with the dataset, ready to work with when you open it again. Bragg vectors, datacubes and maps are written as
+  EMD files that py4DSTEM reads. An exported phase map picture carries its legend: each phase's name and colour, and "Not
+  indexed".
 
 Every quantity keeps its calibration and where it came from through display, export and reopening.
 

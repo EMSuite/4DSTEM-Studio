@@ -13,7 +13,7 @@ The door itself (listener, token, Settings section, window list, MCP endpoint) i
 |---|---|
 | `get_workflow_guide` | how a person works through a scan here and how to judge each step (topics overview, calibration, disks, phase_mapping); read first (#236) |
 | `list_windows` | the open windows: id, file, workspace and task, whether a run is in progress (the door's own tool) |
-| `get_window` | dataset and loaded view, calibration and its verdict, task and its settings, running operation, displayed result with provenance, disk-detection parameters and statistics, saved results, recipe steps |
+| `get_window` | dataset and loaded view, calibration and its verdict, task and its settings, running operation, displayed result with provenance, disk-detection parameters and statistics, saved results, the maps the session file holds and the results it does not, recipe steps |
 | `get_result_image` | the result figure File > Export writes: colour scale (a phase or group map: its legend), scale bar, caption |
 | `get_pattern_image` | the diffraction pattern as its pane shows it; the detector outlined in the Virtual Detector task, the detected disks drawn in the Disks task; `disks` false leaves them off, `crop_x`/`crop_y`/`crop_half` cut and magnify a square of detector pixels (#234) |
 | `get_detected_disks` | the detected disks of the pattern on screen |
@@ -249,6 +249,11 @@ result's display `orientation` (0, 90, 180, 270) and `mirrored` (display only, n
   for the detector's middle. The displayed result carries `quantitative_status` and, in `quantitative_status_reason`,
   why (the badge's own words, null when there is nothing to say), and `statistics` over its valid finite pixels: `count_finite`, `mean`,
   `std` (population, numpy's default ddof 0), `min` and `max`; null for a colour result.
+- **The work stays with the dataset (#576).** `save_session` does what File > Save Session does: the calibration, the detected disks,
+  the strain, orientation and phase maps as maps to work with after a reopen, and the recipe. (`save_to_session` keeps the displayed
+  result for Results, and the maps with it.) `get_window`'s `session` names the maps the file holds (`kept_maps`) and the finished results
+  it does not hold (`unsaved_results`). `open_file` and `open_file_with_options` refuse while there are any, since the open would lose
+  them: call `save_session` first, or pass `discard_unsaved` true. The person's own opens, close and quit ask on the Mac instead.
 - **A fresh start on a file (#330).** `open_file` with `without_session` true opens the file with its saved session left aside,
   as Reopen Without Session does: the session file is neither read nor changed.
 - **Numbers as numbers (#515).** `get_result_values` gives the displayed result's fields (those `export_result` data writes,

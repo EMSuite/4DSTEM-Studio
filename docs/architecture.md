@@ -106,10 +106,20 @@ upsampling → depth sectioning) and a single-slice iterative ptychography
 engine, each memory-bounded, cancellable and source-locked to py4DSTEM.
 
 **Sessions, recipes, export.** A `<source>.mac4dstem.h5` sidecar holds named
-results, calibration, BraggVectors and the replay record; every sidecar
+results, calibration, BraggVectors, the strain, orientation and phase maps
+themselves and the replay record; every sidecar
 names the oldest reader that interprets it without misreading, and the source
 file it belongs to: two sources of one stem (`scan.h5`, `scan.dm4`) never
-share a session, the second keeps its own in `scan.dm4.mac4dstem.h5`. A rehearsal
+share a session, the second keeps its own in `scan.dm4.mac4dstem.h5`.
+File > Save Session (`App/AppState+SaveSession.swift`) writes all of it at once,
+and closing, quitting or opening another file asks first while finished results
+are not in the file (`Session/UnsavedWork.swift`, `App/AppState+RunGuard.swift`).
+A map is stored as columns plus a header that names what it was computed from
+(`Core/Data/WorkingMapStore.swift` holds the file side and no analysis type,
+`Session/WorkingMapCodec.swift` turns a run into columns and back) and reopens as
+a working map only on the view, disks, calibration and structures it was made
+with; anything else is said in words and the stored map stays in the file.
+Earlier versions open such a file, do not read its maps and keep them when they save. A rehearsal
 on a view records a recipe; promote replays it on the full cube,
 re-referencing detector-pixel parameters into the source frame and refusing
 by name what it cannot re-express. Exports: PNG as displayed, Bragg peaks
@@ -382,7 +392,8 @@ deadlock and never held across an `await`. The HDF5, SZ and AEC binaries are For
 - Metal commands cannot be interrupted after submission: Cancel discards the
   cancelled run's result immediately while the in-flight command finishes;
   a streaming pass waits out at most one tile.
-- Session rehydration is pixel and metadata level; transient arrays are not reconstructed.
+- A session keeps the disks and the strain, orientation and phase maps as working data; every other result (parallax, ptychography,
+  EDS, diffraction groups, a map of grains or of a region) as its picture and record only (#306).
 - Origin coarse search deviates from py4DSTEM (binned block-sum argmax); the
   probe-size fallback can look usable where py4DSTEM would return NaN.
 - No non-Metal fallback; `MetalEngine` (EMSuiteUI) fails fatally without a device.

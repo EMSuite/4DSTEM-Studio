@@ -913,7 +913,7 @@ package final class PhaseMappingProduct {
             matrixNamed = true
             return name + " (matrix)"
         }
-        let made = "The session's phase map was made with " + ListFormatter.localizedString(byJoining: listed) + "."
+        let made = "The session's phase map was made with " + SentenceList.and(listed) + "."
         return made + (hasPhases
             ? " The session keeps its picture, not the map behind it: run Map Phases to work with it."
             : " The session keeps its picture, not the phases: add them again and run Map Phases to work with it.")

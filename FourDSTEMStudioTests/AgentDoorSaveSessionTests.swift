@@ -1,0 +1,128 @@
+//
+//  AgentDoorSaveSessionTests.swift
+//  #576 through the agent door: save_session keeps the maps as File > Save Session does and says how it ended, get_window names what the
+//  file holds and what it does not, and an open that would lose results is refused until the agent saves or discards them.
+//
+
+import XCTest
+import DSTEMCore
+import DSTEMSession
+import ShellAgentDoor
+@testable import FourDSTEMStudio
+
+@MainActor
+final class AgentDoorSaveSessionTests: XCTestCase {
+    private var door: AgentDoor!
+    private var defaultsSuite = ""
+    private var root: URL!
+    private let session = URLSession(configuration: .ephemeral)
+
+    override func setUp() async throws {
+        root = FileManager.default.temporaryDirectory.appendingPathComponent("agent-session-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defaultsSuite = "agent-door-session-tests-\(UUID().uuidString)"
+        door = AgentDoor(appName: "mac4DSTEM", appVersion: "test", preferredPort: 0, defaults: try XCTUnwrap(UserDefaults(suiteName: defaultsSuite)))
+        door.register(Mac4DSTEMAgentDoor.allTools)
+        door.setEnabled(true)
+        for _ in 0..<250 where door.status == .starting { try await Task.sleep(for: .milliseconds(20)) }
+        guard case .listening = door.status else { return XCTFail("the door did not open: \(String(describing: door.status))") }
+        door.runsAllowed = true
+        Mac4DSTEMAgentDoor.folder.use(folder: root)
+    }
+
+    override func tearDown() async throws {
+        Mac4DSTEMAgentDoor.folder.use(folder: nil)
+        door?.setEnabled(false)
+        door = nil
+        UserDefaults().removePersistentDomain(forName: defaultsSuite)
+        if let root { try? FileManager.default.removeItem(at: root) }
+    }
+
+    private func call(_ name: String, _ arguments: [String: Any] = [:]) async throws -> (refused: Bool, text: String) {
+        guard case .listening(let port) = door.status else { throw XCTSkip("door not open") }
+        var request = URLRequest(url: try XCTUnwrap(URL(string: "http://127.0.0.1:\(port)/mcp")))
+        request.httpMethod = "POST"
+        request.setValue("Bearer \(door.token)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONSerialization.data(withJSONObject: [
+            "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": ["name": name, "arguments": arguments],
+        ])
+        let (data, _) = try await session.data(for: request)
+        let answer = try XCTUnwrap(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let result = try XCTUnwrap(answer["result"] as? [String: Any])
+        let text = ((result["content"] as? [[String: Any]])?.first?["text"] as? String) ?? ""
+        return (result["isError"] as? Bool ?? true, text)
+    }
+
+    /// A window with a strain map that no file holds; its session file goes to `place`.
+    private func window(place: String) throws -> AppState {
+        let suite = "mac4dstem.tests.\(UUID().uuidString)"
+        let locator = SessionSidecarLocator(defaults: try XCTUnwrap(UserDefaults(suiteName: suite)))
+        addTeardownBlock { UserDefaults().removePersistentDomain(forName: suite) }
+        let state = AppState(sessionSidecar: locator)
+        state.recoveryRecord = nil
+        let descriptor = DatasetDescriptor(filePath: "/data/scan.h5", datasetPath: "/data", shape: [2, 3, 16, 16],
+                                           dtypeDescription: "float32", chunkShape: nil)
+        state.descriptor = descriptor
+        locator.adopt(root.appendingPathComponent(place), for: descriptor)
+        state.strain.publish(try XCTUnwrap(StrainFrameTests.syntheticStrainMap()))
+        state.unsavedWork.landed(.strain)
+        door.enroll(state) { [weak state] in state?.agentSummary() ?? [:] }
+        return state
+    }
+
+    private func sessionPart(_ state: AppState, _ key: String) throws -> [String] {
+        let part = try XCTUnwrap(state.agentSnapshot()["session"] as? [String: Any])
+        return try XCTUnwrap(part[key] as? [String], "\(part)")
+    }
+
+    private func finishedRun(_ state: AppState) async throws -> AgentRunRecord {
+        for _ in 0..<500 where state.agentLastRun?.finished != true { try await Task.sleep(for: .milliseconds(20)) }
+        let record = try XCTUnwrap(state.agentLastRun)
+        XCTAssertTrue(record.finished, "the save did not end")
+        return record
+    }
+
+    /// Mutations: save_session answering without writing; the lists of get_window read from the wrong side.
+    func testSaveSessionKeepsTheMaps() async throws {
+        let state = try window(place: "scan.mac4dstem.h5")
+        XCTAssertEqual(try sessionPart(state, "unsaved_results"), ["strain"])
+        XCTAssertEqual(try sessionPart(state, "kept_maps"), [])
+        let answer = try await call("save_session")
+        XCTAssertFalse(answer.refused, answer.text)
+        XCTAssertTrue(answer.text.contains("run_id"), answer.text)
+        let record = try await finishedRun(state)
+        XCTAssertNil(record.error)
+        XCTAssertEqual(try sessionPart(state, "unsaved_results"), [])
+        XCTAssertEqual(try sessionPart(state, "kept_maps"), ["strain"])
+        XCTAssertEqual(try BraggVectorEMDWriter.loadWorkingMaps(from: root.appendingPathComponent("scan.mac4dstem.h5")).count, 1)
+        withExtendedLifetime(state) {}
+    }
+
+    /// Mutation: a save that failed reported as finished without an error.
+    func testAFailedSaveSaysSo() async throws {
+        let state = try window(place: "no/such/folder/scan.mac4dstem.h5")
+        _ = try await call("save_session")
+        let record = try await finishedRun(state)
+        XCTAssertNotNil(record.error)
+        XCTAssertEqual(try sessionPart(state, "unsaved_results"), ["strain"])
+        withExtendedLifetime(state) {}
+    }
+
+    /// An open that would lose the map is refused in words, for both tools, and discard_unsaved lets it through to the next check (here a
+    /// file that is not there). Mutations: one tool without the check; the flag not read; the refusal raising the window's question.
+    func testAnOpenThatWouldLoseResultsIsRefused() async throws {
+        let state = try window(place: "scan.mac4dstem.h5")
+        for tool in ["open_file", "open_file_with_options"] {
+            let refused = try await call(tool, ["path": "missing.h5"])
+            XCTAssertTrue(refused.refused, tool)
+            XCTAssertTrue(refused.text.contains("strain map") && refused.text.contains("save_session"), "\(tool): \(refused.text)")
+            let discarded = try await call(tool, ["path": "missing.h5", "discard_unsaved": true])
+            XCTAssertTrue(discarded.refused, tool)
+            XCTAssertFalse(discarded.text.contains("strain map"), "\(tool): \(discarded.text)")
+        }
+        XCTAssertNil(state.pendingRunInterruption, "an agent does not raise the person's question")
+        XCTAssertEqual(try sessionPart(state, "unsaved_results"), ["strain"], "nothing was opened, nothing was lost")
+        withExtendedLifetime(state) {}
+    }
+}

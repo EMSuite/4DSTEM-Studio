@@ -82,6 +82,16 @@ package final class UnsavedWork {
 
     /// "the strain map and the phase map".
     package static func list(_ items: [Item]) -> String {
-        ListFormatter.localizedString(byJoining: items.map(\.name))
+        SentenceList.and(items.map(\.name))
+    }
+}
+
+/// "a, b, and c" for the app's English sentences, on a Mac of any language: `ListFormatter.localizedString` writes the "and" in the
+/// Mac's own.
+package nonisolated enum SentenceList {
+    package static func and(_ parts: [String]) -> String {
+        let formatter = ListFormatter()
+        formatter.locale = Locale(identifier: "en_US")
+        return formatter.string(from: parts) ?? parts.joined(separator: ", ")
     }
 }

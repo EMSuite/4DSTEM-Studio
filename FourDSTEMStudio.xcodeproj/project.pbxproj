@@ -1650,12 +1650,8 @@
 
 /* Begin XCRemoteSwiftPackageReference section */
 		300000000000000000000009 /* XCRemoteSwiftPackageReference "SpectroKit" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/EMSuite/SpectroKit";
-			requirement = {
-				kind = upToNextMajorVersion;
-				minimumVersion = 0.18.1;
-			};
+			isa = XCLocalSwiftPackageReference;
+			relativePath = "../ipadexp-kits/SpectroKit";
 		};
 		30000000000000000000000C /* XCRemoteSwiftPackageReference "DiffractoKit" */ = {
 			isa = XCRemoteSwiftPackageReference;
@@ -1690,12 +1686,8 @@
 			};
 		};
 		300000000000000000000040 /* XCRemoteSwiftPackageReference "EMSuiteUI" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/EMSuite/EMSuiteUI";
-			requirement = {
-				kind = upToNextMajorVersion;
-				minimumVersion = 0.26.0;
-			};
+			isa = XCLocalSwiftPackageReference;
+			relativePath = "../ipadexp-kits/EMSuiteUI";
 		};
 /* End XCRemoteSwiftPackageReference section */
 

@@ -1,5 +1,5 @@
 {
-  "originHash" : "f747a226c174927841d456dcb5b0ca8b15b93ae825dee7d6f6e1e5818b355391",
+  "originHash" : "9d836b19143b1510fae263a5fb025aac567de7109d76a12d40b594c48bd7a310",
   "pins" : [
     {
       "identity" : "cubokit",
@@ -20,15 +20,6 @@
       }
     },
     {
-      "identity" : "emsuiteui",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/EMSuite/EMSuiteUI",
-      "state" : {
-        "revision" : "eb91d06e932c6947d54996f5d463ca8f79cc0243",
-        "version" : "0.26.0"
-      }
-    },
-    {
       "identity" : "formatokit",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/EMSuite/FormatoKit",
@@ -44,15 +35,6 @@
       "state" : {
         "revision" : "ef3a9ca67ff0f851c7a7eec44d68ec9d3f93368e",
         "version" : "0.12.0"
-      }
-    },
-    {
-      "identity" : "spectrokit",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/EMSuite/SpectroKit",
-      "state" : {
-        "revision" : "cff0a231b45d5501daa42dea74db16f54145247d",
-        "version" : "0.18.1"
       }
     }
   ],

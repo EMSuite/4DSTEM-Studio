@@ -340,10 +340,15 @@ inventory() {
   # Since 2026-10-15 the app embeds none of its own: libhdf5, libsz and libaec are FormatoKit's. Since FormatoKit 0.4.0 they ship as
   # the frameworks FormatoLibHDF5, FormatoLibSZ and FormatoLibAEC (the same three files with install names and load commands rewritten),
   # so the files whose hashes NOTICE states are the pinned checkout's vendored originals (`swift package resolve` puts it in .build/checkouts).
-  local dl sum hd="$ROOT/.build/checkouts/FormatoKit/tools/xcframework/vendored"
-  [[ -d "$hd" ]] || { echo "  NOT CHECKED  no FormatoKit checkout ($hd); run swift package resolve"; rc=1; }
-  for dl in "$hd"/*.dylib(N); do
-    dl="${dl:t}"; sum="$(shasum -a 256 "$hd/$dl" | cut -d' ' -f1)"
+  # Since EMSuite/FormatoKit#214 libhdf5 is the framework itself, committed in the kit's Frameworks folder: NOTICE then names FormatoLibHDF5 and
+  # the hash of its Mac binary.
+  local dl sum file kit="$ROOT/.build/checkouts/FormatoKit"
+  local framework="$kit/Frameworks/FormatoLibHDF5.xcframework/macos-arm64/FormatoLibHDF5.framework/Versions/A/FormatoLibHDF5"
+  [[ -f "$framework" || -f "$kit/tools/xcframework/vendored/libhdf5.dylib" ]] \
+    || { echo "  NOT CHECKED  no libhdf5 in a FormatoKit checkout ($kit); run swift package resolve"; rc=1; }
+  local -a redistributed=("$kit"/tools/xcframework/vendored/*.dylib(N) "$framework"(N))
+  for file in "${redistributed[@]}"; do
+    dl="${file:t}"; sum="$(shasum -a 256 "$file" | cut -d' ' -f1)"
     if ! grep -q "$dl" "$ROOT/NOTICE"; then
       echo "  UNNAMED   $dl is redistributed and NOTICE does not name it"; rc=1
     elif ! grep -q "$sum" "$ROOT/NOTICE"; then
@@ -355,7 +360,7 @@ inventory() {
     # bundle. `tools/release/README.md` claimed these were "free of Homebrew paths";
     # they are free of them HERE, and nowhere else — libhdf5 still carries the
     # Homebrew build stamp as a string (2026-09-09).
-    if otool -L "$hd/$dl" | tail -n +2 | grep -qE '^\s+/(opt|usr/local|Users)/'; then
+    if otool -L "$file" | tail -n +2 | grep -qE '^\s+/(opt|usr/local|Users)/'; then
       echo "  ABSPATH   $dl links against an absolute path; a relocated bundle will not load it"; rc=1
     fi
   done

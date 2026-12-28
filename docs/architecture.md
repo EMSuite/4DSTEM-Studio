@@ -347,7 +347,7 @@ only under `all`; `inventory` fails on any directory not classified.
 Most harnesses are zsh `run.sh` scripts that compile a handful of production
 `Core/` sources with `xcrun swiftc`, sourcing `tools/lib/sources.manifest`
 first for a dependency-closed file list per named group (see "Project
-structure", above). One needing libhdf5 (FormatoKit's three frameworks, assembled side by side from the SwiftPM artifacts by `tools/lib/hdf5-dir.sh`, ad-hoc
+structure", above). One needing libhdf5 (FormatoKit's three frameworks, assembled side by side from FormatoKit's checkout and the SwiftPM artifacts by `tools/lib/hdf5-dir.sh`, ad-hoc
 signed already) points `FORMATO_HDF5_PATH` at `FormatoLibHDF5.framework/FormatoLibHDF5` there; one needing GPU kernels takes them
 from EMSuiteUI's `ShellMetal`. `tools/harnesses/package-test/run.sh` runs a full
 `xcodebuild -configuration Release` at the release archive's own

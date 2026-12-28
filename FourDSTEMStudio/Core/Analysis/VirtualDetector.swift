@@ -401,7 +401,7 @@ package nonisolated enum VirtualDetector {
 
     /// The iterated-window origin map of `source`, started at the maximum of the smoothed pattern
     /// (`OriginCalibration.originEstimator`). The kit has that start on the CPU only. On 4 Linux cores a 256 × 256 pattern takes
-    /// 0.06 to 0.07 ms at every radius from 4 px, two to three times the passes alone (CuboKit#134).
+    /// 0.06 to 0.07 ms at every radius from 4 px (0.18 at 3 px), two to three times the former start (CuboKit#134).
     package static func measureIteratedWindow(
         _ source: some CubeSource, radius: Float, scale: Float, tiling: ScanTiling,
         progress: (@Sendable (Double) -> Void)? = nil

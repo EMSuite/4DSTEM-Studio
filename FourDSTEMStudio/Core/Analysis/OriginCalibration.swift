@@ -59,7 +59,7 @@ package enum OriginCalibrationError: LocalizedError, Equatable {
 
 /// How per-position beam origins are measured before the smooth fit. // v3.1
 package nonisolated enum OriginMethod: String, Sendable, CaseIterable, Codable {
-    /// The classical centre-of-mass measurement on the GPU (py4DSTEM
+    /// The classical centre-of-mass measurement (py4DSTEM
     /// `get_origin`). Fast, the default, and what every existing calibration used.
     case centreOfMass
     /// Friedel-symmetry self-correlation (py4DSTEM `get_origin_friedel`) with an
@@ -630,7 +630,8 @@ package nonisolated enum OriginCalibration {
     /// Where the refine starts: the maximum of the pattern filtered with a Gaussian of the probe radius, as py4DSTEM's
     /// `get_origin` does, but with nothing outside the detector, where py4DSTEM repeats the edge and lets a Bragg disk there win.
     /// The kit's default, the brightest square of a fixed grid, loses a beam that lies across four squares to a weaker Bragg disk
-    /// that fills one, on every pattern alike, so that no residual shows it (#608).
+    /// that fills one, on every pattern alike, so that no residual shows it (#608). A beam whose own middle lies within about
+    /// half a radius of the detector's edge can still lose to a strong Bragg disk.
     package static let originStart = IteratedWindowSeed.smoothedPeak
     package static let originEstimator = OriginEstimator.iteratedWindow(
         passes: originRefinePasses, minimumMargin: Double(originRefineMargin), seed: originStart)
@@ -661,7 +662,7 @@ package nonisolated enum OriginCalibration {
     ///   being convex in `f`, the mean understates their average a little;
     /// - structure inside the window that is not centred on the beam (a ring cut by the window, the S14-D bullseye) is a
     ///   different bias this does not see: the ringed fixture of `OriginWindowSensitivityTests` read 0 here with its
-    ///   fit 4 px off, before the refine started in the middle of the ring (#608).
+    ///   fit 4 px off, before the refine started near the middle of the ring (#608).
     /// A window that covers the whole detector has no outside to read a background from: nil, so unknown, not refused.
     ///
     /// `f` is read on the MEAN pattern: the window centred on the mean fitted origin, intensities clamped at 0, the
@@ -671,8 +672,8 @@ package nonisolated enum OriginCalibration {
     /// right for the bias because it is centred on the beam. The window, sized from the maximum pattern, holds the
     /// descan spread of the beam (the maximum pattern is the union over it).
     ///
-    /// Measured 2026-12-28 (`NoisyOriginTests`): bound 6.5 px at 3 counts per pixel (fit 0.33 px off), 7.2 px at 1
-    /// (0.52 off), 1.84 px at 5 (0.14 off), 0.072 px at 10 (0.033 off), below 0.001 px on the demo cubes.
+    /// Measured 2026-12-28 (`NoisyOriginTests`): bound 6.5 px at 3 counts per pixel (fit 0.40 px off), 7.3 px at 1
+    /// (0.39 off), 1.84 px at 5 (0.16 off), 0.072 px at 10 (0.028 off), below 0.001 px on the demo cubes.
     /// nil when there is no window pixel, no pixel outside it to read a background from, or no counts in it.
     package nonisolated static func windowPull(
         meanDP: [Float], qy: Int, qx: Int, centre: (x: Float, y: Float), windowRadius w: Float,
@@ -720,8 +721,8 @@ package nonisolated enum OriginCalibration {
     /// bullseye) that window cuts the ring, the true centre is an unstable fixed
     /// point, and the answer walks — 3.87 px between k = 1.2 and 2 on
     /// bullseye_sim, against ≤ 0.03 px on six compact cubes, from the kit's default
-    /// start. From `originStart` the answer stays near the centre in both windows
-    /// (0.11 px on the ringed fixture, 2.93 px before). nil when it cannot be measured.
+    /// start. From `originStart` the answer stays much nearer the centre in both
+    /// windows (0.11 px on the ringed fixture, 2.93 px before). nil when it cannot be measured.
     package nonisolated static func windowSensitivityPixels(
         data: FourDArray,
         descriptor d: DatasetDescriptor,

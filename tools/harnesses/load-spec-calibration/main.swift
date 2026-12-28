@@ -21,17 +21,14 @@
 //  detector pixel it no longer holds.
 //
 //  WHY "MEASURE IT AGAIN ON THE CROP" IS NOT THE WHOLE ARBITER, and this is the
-//  finding that shaped the harness. the estimator is FRAME-DEPENDENT by
-//  construction: its coarse step takes an argmax over blocks of side
-//  `bin = round(probeRadius)` tiled from pixel (0, 0), so a crop offset that is
-//  not a multiple of `bin` slides that block grid under the disk and moves the
-//  coarse centre, and with it the windowed centre of mass. Measured here
-//  2026-08-18 on this fixture (bin = 4): a crop at offset (8, 4) — both
-//  multiples of 4 — reproduces the full-frame origin EXACTLY, while (6, 4)
-//  differs by 0.68 px and (8, 5) by 1.13 px. That is the estimator moving, not
-//  the re-reference. py4DSTEM's own coarse step, `argmax(gaussian_filter(dp,
-//  sigma=r))`, is translation-equivariant and would not do this; the binned-block
-//  substitution is the DELIBERATE DEVIATION recorded in CuboKit's `IteratedWindowOrigin.swift` (the former OriginMeasure.metal).
+//  finding that shaped the harness. Until #608 the estimator was FRAME-DEPENDENT:
+//  its coarse step took an argmax over blocks of side `bin = round(probeRadius)`
+//  tiled from pixel (0, 0), so a crop offset that is not a multiple of `bin` slid
+//  that block grid under the disk. Measured 2026-08-18 on this fixture (bin = 4):
+//  a crop at offset (8, 4) reproduced the full-frame origin EXACTLY, while (6, 4)
+//  differed by 0.68 px and (8, 5) by 1.13 px. That was the estimator moving, not
+//  the re-reference. Since #608 it starts at the maximum of the smoothed pattern,
+//  which moves with the disk, on blocks of a quarter of the radius.
 //
 //  So the claim is checked two ways, neither of which is the arithmetic under
 //  test:
@@ -170,7 +167,7 @@ func windowedCenterOfMass(
 }
 
 /// Measure the beam origin at every scan position of `view`, through the real
-/// reader crop and the production estimator (CuboKit, Metal).
+/// reader crop and the production estimator (CuboKit).
 func measuredOrigins(_ reader: DiskCubeSource, view: LoadView) async throws -> OriginMaps {
     let data = FourDArray(reader: reader, view: view)
     let interleaved = try await VirtualDetector.tiledMeasuredOrigins(

@@ -36,8 +36,8 @@ import DSTEMCore
 /// | 3, 0.5    | 15.12 | 0.226 | 6.5 px   | 0.40 px  | refused |
 /// | 1, 0.2    | 14.82 | 0.201 | 7.3 px   | 0.39 px  | refused |
 ///
-/// Window sensitivity reads 0.09 px on the in-app demo cube (Bragg spots inside the wide window, fit 0.002 px off), where the
-/// pull bound reads below 0.001 px.
+/// Window sensitivity reads 0.04 px on the in-app demo cube (Bragg spots inside the wide window, fit 0.002 px off; 0.54 px
+/// before), where the pull bound reads below 0.001 px.
 final class NoisyOriginTests: XCTestCase {
 
     private struct Run {
@@ -108,8 +108,8 @@ final class NoisyOriginTests: XCTestCase {
     }
 
     /// The in-app demo cube: Bragg spots at 17 and 24.5 px around a 4.5 px disk. The wide window of the sensitivity
-    /// reaches the spots (0.09 px), the shipped window does not, and the fit is 0.002 px off; the pull bound reads below
-    /// 0.001 px.
+    /// reaches the spots, evenly around the beam (0.04 px; 0.54 px from the brightest square), and the fit is 0.002 px off; the
+    /// pull bound reads below 0.001 px.
     func testTheDemoCubeIsTrusted() async throws {
         let source = DemoFourDDataSource(includesCalibration: false)
         let d = try await source.discoverPrimaryDataset()
@@ -119,7 +119,7 @@ final class NoisyOriginTests: XCTestCase {
         calibration.origin = fit.origin
         calibration.probeRadius = fit.meanProbeRadius
         XCTAssertLessThan(try XCTUnwrap(fit.origin.windowPullBoundPixels), 0.01)
-        XCTAssertGreaterThan(try XCTUnwrap(fit.windowSensitivityPixels), 0.05, "fixture: the wide window sees the spots")
+        XCTAssertLessThan(try XCTUnwrap(fit.windowSensitivityPixels), 0.1)
         XCTAssertTrue(calibration.originFitIsSane)
         XCTAssertNil(calibration.originFitRefusal)
     }

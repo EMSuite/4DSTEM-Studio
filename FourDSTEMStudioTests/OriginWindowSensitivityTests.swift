@@ -7,7 +7,7 @@ import DSTEMCore
 /// window (k = 1.2) and at a wide one (k = 2.5), on a strided sample.
 ///
 /// A QUANTITY, never a verdict: no test here asserts a gate, because none
-/// exists. What is pinned is that the number tells the two probe shapes apart
+/// exists. What is pinned is that the number tells these two probes apart
 /// — the S14-D mechanism:
 /// a probe with a ring outside its core is moved a little by the window,
 /// a compact one is not moved at all.

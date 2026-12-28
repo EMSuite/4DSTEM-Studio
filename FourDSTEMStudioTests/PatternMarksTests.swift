@@ -77,6 +77,39 @@ final class PatternMarksTests: XCTestCase {
         XCTAssertGreaterThan(picture.at(CGPoint(x: place.point(60, 12).x + 10, y: place.point(60, 12).y)).blue, 150, "the ring, at the probe radius")
     }
 
+    /// The fitted origin and the detector's centre can stand a pixel apart, and so can the fitted ellipse and the detector's edge: what the
+    /// calibration found is white, the detector yellow, its centre too, and the annulus of the ellipse fit adds no third cross. Mutation: the
+    /// centre's handle white again, the ellipse yellow, or the cross back in the annulus - red.
+    func testTheDetectorIsYellowAndTheCalibrationWhite() throws {
+        let place = placement()
+        let detector = try Pixels(ApertureOverlay(aperture: Aperture(centerX: 40, centerY: 32, inner: 8, outer: 20), shape: .annulus,
+                                                  patternWidth: 80, patternHeight: 64, onEdited: { _ in }, onCommit: {}), size: box)
+        let arm = CGPoint(x: place.point(40, 32).x, y: place.point(40, 32).y - 6)
+        XCTAssertGreaterThan(detector.at(arm).red, 200); XCTAssertLessThan(detector.at(arm).blue, 90, "the centre's cross is the detector's own yellow")
+
+        let ring = (0...72).map { step -> FitOverlays.Marker in
+            let angle = Float(step) / 72 * 2 * .pi
+            return FitOverlays.Marker(x: 40 + 20 * cos(angle), y: 32 + 20 * sin(angle), weight: 1)
+        }
+        let found = try Pixels(PatternFitOverlay(strain: nil, template: nil, originPoint: (x: 40, y: 32), ellipse: ring, measuredPeaks: [],
+                                                 probeRadius: nil, placement: place), size: box)
+        XCTAssertGreaterThan(found.at(arm).blue, 200, "the fitted origin")
+        XCTAssertGreaterThan(found.at(place.point(60, 32)).blue, 200, "the fitted ellipse")
+
+        let metrics = try XCTUnwrap(EllipseFitAnnulus.metrics(centerX: 40, centerY: 32, inner: 8, outer: 20, patternWidth: 80, patternHeight: 64, box: box))
+        let fit = try Pixels(EllipseFitAnnulusOverlay(metrics: metrics, placement: place, spoken: ""), size: box)
+        XCTAssertLessThan(fit.at(arm).blue, 30, "where the fit looks has no cross of its own")
+    }
+
+    /// The centre's drag disc is its cross and no more, so it ends before the parked inner handle begins. Mutation: a handle's diameter for its
+    /// radius again - red.
+    func testTheCentresDragDiscLeavesTheRadiusHandlesFree() {
+        let one = ApertureOutline.Strokes(zoom: 1)
+        XCTAssertEqual(one.centre, PatternMarks.centreReach)
+        XCTAssertEqual(ApertureOutline.Strokes(zoom: 4).centre * 4, one.centre, accuracy: 1e-9, "the same on screen at any zoom")
+        XCTAssertLessThan(one.centre, ApertureHandleRules.parkingDiameters * one.handle - one.handle / 2)
+    }
+
     /// The claim of a phase map is the one place where the app decides that nothing explains a disk, and it takes the suite's mark for it.
     func testOnlyAClaimCallsADiskUnexplained() {
         let mark = ClaimMark.mark(for: .unexplained, matrixPhaseIndex: 0)

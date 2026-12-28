@@ -54,9 +54,10 @@ nonisolated enum EllipseFitAnnulus {
     }
 }
 
-/// Two dashed circles and a centre mark, laid out in screen points so they stay as thin at any zoom. White and dashed: this is where the fit
-/// looks, not what it found, which is the solid yellow ellipse (`PatternFitOverlay`). At full strength, not as faint as a guide, while the
-/// reader sets the two radii. The outer circle's dashes are long and the inner's short so they tell apart.
+/// Two dashed circles, laid out in screen points so they stay as thin at any zoom. Dashed: this is where the fit looks, not what it found,
+/// which is the solid ellipse (`PatternFitOverlay`). At full strength, not as faint as a guide, while the reader sets the two radii. The
+/// outer circle's dashes are long and the inner's short so they tell apart. Their centre has no cross: beside the fitted origin's it was a
+/// second one a few pixels away, with nothing to say which is which.
 struct EllipseFitAnnulusOverlay: View {
     let metrics: EllipseFitAnnulus.Metrics
     let placement: PatternPlacement
@@ -72,7 +73,6 @@ struct EllipseFitAnnulusOverlay: View {
                 context.strokeOnPicture(PatternMarks.outline(at: [middle], radius: radius * placement.zoom),
                                         with: .white.opacity(PatternMarks.editedOpacity), dash: dash)
             }
-            context.drawPoint(at: middle, color: .white, reach: PatternMarks.originReach)
         }
         .pictureMarks()
         .allowsHitTesting(false)

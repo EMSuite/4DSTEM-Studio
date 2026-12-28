@@ -85,10 +85,13 @@ enum ApertureOutline {
         /// `strokedOnPicture(zoom:)`.
         let line: CGFloat
         let handle: CGFloat
+        /// The radius of the disc that takes the centre's drag: the reach of its cross, and so clear of the parked inner handle.
+        let centre: CGFloat
         init(zoom: CGFloat) {
             let z = zoom.isFinite && zoom > 0 ? zoom : 1
             line = 1 / z
             handle = ApertureOutline.handleDiameter / z
+            centre = PatternMarks.centreReach / z
         }
     }
 }
@@ -203,14 +206,16 @@ struct ApertureOverlay: View, Equatable {
         edge(Circle(), halfWidth: outer, center: center)
         edge(Circle(), halfWidth: inner, center: center, dash: ApertureOutline.innerDash)
             .opacity(aperture.inner > 0 ? 1 : 0.35)
+        // Under the radius handles: over them the disc that takes its drag
+        // covered the outer handle of a small detector.
+        centerHandle(center: center, scaleX: scaleX, scaleY: scaleY)
         handle(color: ApertureOutline.color)
             .position(x: center.x + outer, y: center.y)
             .gesture(radiusDrag(center: center, scale: radiusScale, isInner: false))
         // The inner handle at radius 0 sat exactly on the centre handle and
         // took its drag (drive 2A, 2026-09-30). It is parked 1.5 handle
         // diameters out while the radius is smaller (still draggable, so the
-        // radius can be raised again) and the centre handle is drawn last, so
-        // it stays on top where the two meet.
+        // radius can be raised again), clear of the centre's disc.
         let parked = CGFloat(ApertureHandleRules.innerHandleOffset(
             inner: aperture.inner,
             minimum: ApertureHandleRules.parkedMinimum(
@@ -218,7 +223,6 @@ struct ApertureOverlay: View, Equatable {
         handle(color: ApertureOutline.color)
             .position(x: center.x + parked, y: center.y)
             .gesture(radiusDrag(center: center, scale: radiusScale, isInner: true))
-        centerHandle(center: center, scaleX: scaleX, scaleY: scaleY)
     }
 
     @ViewBuilder
@@ -245,19 +249,19 @@ struct ApertureOverlay: View, Equatable {
     @ViewBuilder
     private func point(center: CGPoint, scaleX: CGFloat, scaleY: CGFloat) -> some View {
         // The cross of a reading marks the single detector pixel, which stays in sight in its free middle, and is its own handle.
-        centerHandle(center: center, scaleX: scaleX, scaleY: scaleY, color: ApertureOutline.color)
+        centerHandle(center: center, scaleX: scaleX, scaleY: scaleY)
     }
 
     // MARK: Handles
 
-    /// The centre is the cross every centre on a pattern has, with a free middle: a filled handle covered the direct beam it is set on. The
-    /// disc round it takes the drag.
-    private func centerHandle(center: CGPoint, scaleX: CGFloat, scaleY: CGFloat, color: Color = .white) -> some View {
+    /// The centre is the cross every centre on a pattern has, with a free middle: a filled handle covered the direct beam it is set on. It has
+    /// the detector's own colour, so it is never taken for the fitted origin, which is white. The disc round it takes the drag.
+    private func centerHandle(center: CGPoint, scaleX: CGFloat, scaleY: CGFloat) -> some View {
         PatternMarks.outline(at: [.zero], radius: nil)
             .applying(CGAffineTransform(translationX: center.x, y: center.y).scaledBy(x: strokes.line, y: strokes.line))
-            .strokedOnPicture(color, zoom: zoom)
-            .contentShape(Path(ellipseIn: CGRect(x: center.x - strokes.handle, y: center.y - strokes.handle,
-                                                 width: 2 * strokes.handle, height: 2 * strokes.handle)))
+            .strokedOnPicture(ApertureOutline.color, zoom: zoom)
+            .contentShape(Path(ellipseIn: CGRect(x: center.x - strokes.centre, y: center.y - strokes.centre,
+                                                 width: 2 * strokes.centre, height: 2 * strokes.centre)))
             .gesture(
                 DragGesture(coordinateSpace: .local)
                     .onChanged { value in

@@ -27,7 +27,7 @@ import DSTEMSession
 ///   yellow arrow      = fitted local lattice vector
 ///   pale broad band   = reference lattice vector, under the fitted one
 ///   white open cross  = the origin
-///   yellow line       = fitted ellipse
+///   white line        = fitted ellipse
 ///
 /// So a ring with its dot is a disk the fit explains, a ring alone one it does not reach, and a dot alone a disk that was not found. That is
 /// what the reader checks here, so both marks are drawn even where they coincide. A ring alone is NOT called unexplained: the strain
@@ -87,11 +87,11 @@ struct PatternFitOverlay: View {
     private func drawEllipse(_ context: GraphicsContext) {
         guard ellipse.count > 2 else { return }
         let line = Path { $0.addLines(ellipse.map { placement.point($0.x, $0.y) }) }
-        context.strokeOnPicture(line, with: MarkInk.measure.color)
+        context.strokeOnPicture(line, with: PatternMarks.calibrationInk)
     }
 
     private func drawOrigin(at point: CGPoint, _ context: GraphicsContext) {
-        context.drawPoint(at: point, color: .white, reach: PatternMarks.originReach)
+        context.drawPoint(at: point, color: PatternMarks.calibrationInk, reach: PatternMarks.originReach)
     }
 
     // MARK: - Key

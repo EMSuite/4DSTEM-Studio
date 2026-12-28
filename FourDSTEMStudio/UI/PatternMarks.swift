@@ -55,6 +55,9 @@ nonisolated enum PatternMarks {
     static let centreReach: CGFloat = 8
     /// The fitted or the measured origin.
     static let originReach: CGFloat = 9
+    /// What the calibration found, the origin and the ellipse: white, because the yellow is the detector's, whose own centre and circle can
+    /// stand on the same place.
+    static let calibrationInk = Color.white
     /// The reference lattice: a broad pale band the fitted arrow lies on, so that a strain or a rotation of a few per cent shows beside it.
     static let referenceWidth: CGFloat = 5
     static let referenceOpacity = 0.5
@@ -268,8 +271,9 @@ private struct PatternKeySample: View {
             case .fittedVector: context.drawFittedVector(from: low, to: high, head: 6)
             case .referenceVector: context.drawReferenceVector(from: low, to: high)
             case .ellipse:
-                context.strokeOnPicture(Path(ellipseIn: CGRect(x: 2, y: 4, width: size.width - 4, height: size.height - 8)), with: MarkInk.measure.color)
-            case .origin: context.drawPoint(at: middle, color: .white, reach: 7)
+                context.strokeOnPicture(Path(ellipseIn: CGRect(x: 2, y: 4, width: size.width - 4, height: size.height - 8)),
+                                        with: PatternMarks.calibrationInk)
+            case .origin: context.drawPoint(at: middle, color: PatternMarks.calibrationInk, reach: 7)
             case .claim(let mark): context.drawClaim(mark, at: [middle], radius: 5.5)
             }
         }

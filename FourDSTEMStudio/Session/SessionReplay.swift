@@ -59,6 +59,15 @@ package final class SessionReplay {
         producedStep[kind] = nil
     }
 
+    /// A map brought back from the session file belongs to the run that made it (#576), when the adopted record still holds that run:
+    /// the record then says whether the map is still current, as it does for a map made in this window. False when it does not.
+    @discardableResult
+    package func creditRestoredProduct(kind: String, step: String?) -> Bool {
+        guard let step, let node = lineage.node(id: step), node.kind == kind, node.source != "v1" else { return false }
+        producedStep[kind] = step
+        return true
+    }
+
     /// The kinds outside the recipe whose run still leaves a product in memory
     /// (a phase map and its distance companion, the object table, the group
     /// map), so they are credited like the recipe kinds. Calibrations are not:

@@ -40,12 +40,17 @@ extension AppState {
     /// driving the demo cube, 2026-09-23).
     func phaseDefinitions() -> [PhaseDefinition]? {
         guard phaseMapping.runRefusal == nil else { return nil }
-        let names = phaseMapping.phases.map(\.model.displayName)
-        let ids = phaseMapping.phases.map(\.model.id)
+        return Self.phaseDefinitions(of: phaseMapping.phases)
+    }
+
+    /// The same for any phase list: a map restored from the session brings its own (#576).
+    static func phaseDefinitions(of slots: [PhaseMappingSlot]) -> [PhaseDefinition] {
+        let names = slots.map(\.model.displayName)
+        let ids = slots.map(\.model.id)
         // A typed relationship stands for its variants in the matrix (#342): one pair as a paper writes it, the rest from the
         // matrix's symmetry about its zone axis.
-        let matrixSlot = phaseMapping.phases.first { $0.isMatrix }
-        return phaseMapping.phases.map { slot in
+        let matrixSlot = slots.first { $0.isMatrix }
+        return slots.map { slot in
             let typed = slot.isMatrix ? [] : slot.orientationRelationships
             let relationships = matrixSlot.map {
                 OrientationRelationshipVariants.expanded(typed, matrix: $0.model.structure, matrixZone: $0.zoneAxis)
@@ -191,6 +196,7 @@ extension AppState {
         let referenceSettings = phaseMapping.reference
         let matchSettings = phaseMapping.matching
         let phaseSignature = phaseMapping.phaseSignature
+        let setup = phaseMappingSetupRecord   // the list may be edited while the matcher runs
 
         let calibrated = calibratedBraggVectors(rawVectors, descriptor: descriptor)
         let origin = calibrated.origin.point
@@ -302,7 +308,7 @@ extension AppState {
             excitationSlabs: definitions.filter { $0.role == .candidate }.map {
                 "\($0.displayName): " + String(format: "%.3g", $0.excitationSlabInvAngstrom ?? referenceSettings.excitationSlabInvAngstrom)
             }
-        ), library: library)
+        ), library: library, setup: setup)
 
         // Recorded BEFORE the map is published, so the map names this run
         // (`lineage_step`, ADR 047 R2) — `publishProduct` reads it.
@@ -354,7 +360,8 @@ extension AppState {
     /// archived `docs/v3-features.md#precipitate-classification` §2 steps 5–6.
     /// `PrecipitateClassificationProduct` adds no method of its own beyond the
     /// phase map's.
-    func publishPrecipitateClassificationFromPhaseMap() async {
+    /// `records` is false for a map restored from the session: its objects are not a new run (#576).
+    func publishPrecipitateClassificationFromPhaseMap(records: Bool = true) async {
         guard let map = phaseMapping.map else { return }
         // Objects cut by the region's edge and a density over part of the scan would read as the scan's own (#332).
         guard phaseMapping.lastRun?.region == nil else {
@@ -387,7 +394,7 @@ extension AppState {
         if precipitateClassification.publish(objects, ifCurrent: token) {
             refreshPrecipitateJoins()
             // Lineage node (ADR 047): consumes the phase map just recorded.
-            recordLineageRun(kind: "precipitate_objects", parameters: objectsRunParameters)
+            if records { recordLineageRun(kind: "precipitate_objects", parameters: objectsRunParameters) }
         }
     }
 
@@ -401,7 +408,7 @@ extension AppState {
     }
 
     /// What the objects run records: the connectivity and the reader's minimum size.
-    private var objectsRunParameters: [String: String] {
+    var objectsRunParameters: [String: String] {
         var p = ["connectivity": "8", "minimum_object_area_px": String(precipitateClassification.minimumObjectAreaPx)]
         if let t = precipitateThickness, t.isUsable { p.merge(t.parameters) { $1 } }
         if let v = precipitateVariantSettings { p.merge(v.parameters) { $1 } }
@@ -466,10 +473,7 @@ extension AppState {
         var parameters = phaseProvenance(map: map, run: run)
             .filter { !$0.key.hasPrefix("count_") }
         // The setup itself, so a reopened session has its phases and settings back (#128).
-        parameters[PhaseSetupRecord.lineageKey] = PhaseSetupRecord(
-            phases: phaseMapping.phases, reference: phaseMapping.reference, matching: phaseMapping.matching,
-            cifSources: acomSession.importedCIFSources, orientationSource: phaseMapping.orientationSource,
-            fitsMatrixDistortion: phaseMapping.fitsMatrixDistortion).jsonString
+        parameters[PhaseSetupRecord.lineageKey] = (phaseMapping.lastSetup ?? phaseMappingSetupRecord).jsonString
         let imported = phaseMapping.phases
             .filter { $0.model.source == .imported }
             .map { SessionLineage.External(name: $0.model.id,
@@ -506,24 +510,33 @@ extension AppState {
         case .failure(let refusal):
             activityLog.record(refusal.description)
         case .success(let setup):
-            for entry in setup.imported {
-                if let index = acomSession.importedCrystalModels.firstIndex(where: { $0.id == entry.model.id }) {
-                    acomSession.importedCrystalModels[index] = entry.model
-                } else {
-                    acomSession.importedCrystalModels.append(entry.model)
-                }
-                acomSession.importedCIFSources[entry.model.id] = entry.cif
-            }
-            for model in setup.phases.map(\.model) { holdLibraryPhase(id: model.id) }
-            phaseMapping.phases = setup.phases
-            phaseMapping.reference = setup.reference
-            phaseMapping.matching = setup.matching
-            phaseMapping.orientationSource = record.restoredOrientationSource
-            phaseMapping.fitsMatrixDistortion = record.fitsMatrixDistortion ?? false
+            applyPhaseSetup(setup, of: record)
+            // The map itself follows when the session holds it (`restoreWorkingMaps`).
             activityLog.record("Phases restored from the session: "
-                + ListFormatter.localizedString(byJoining: setup.phases.map(\.model.displayName))
-                + ". Run Map Phases to work with the map.")
+                + ListFormatter.localizedString(byJoining: setup.phases.map(\.model.displayName)) + "."
+                + (sessionInventory.workingMaps.contains(.phase) ? "" : " Run Map Phases to work with the map."))
         }
+    }
+
+    /// The phase list and settings of a stored run into the room's controls, its imported structures into the window.
+    func applyPhaseSetup(_ setup: PhaseSetupRecord.Restored, of record: PhaseSetupRecord) {
+        for entry in setup.imported {
+            holdCrystalModel(entry.model)
+            acomSession.importedCIFSources[entry.model.id] = entry.cif
+        }
+        for model in setup.phases.map(\.model) { holdLibraryPhase(id: model.id) }
+        phaseMapping.phases = setup.phases
+        phaseMapping.reference = setup.reference
+        phaseMapping.matching = setup.matching
+        phaseMapping.orientationSource = record.restoredOrientationSource
+        phaseMapping.fitsMatrixDistortion = record.fitsMatrixDistortion ?? false
+    }
+
+    /// The phase list and settings as they stand, with the text of the imported CIFs.
+    var phaseMappingSetupRecord: PhaseSetupRecord {
+        PhaseSetupRecord(phases: phaseMapping.phases, reference: phaseMapping.reference, matching: phaseMapping.matching,
+                         cifSources: acomSession.importedCIFSources, orientationSource: phaseMapping.orientationSource,
+                         fitsMatrixDistortion: phaseMapping.fitsMatrixDistortion)
     }
 
     /// The object table for what the reader has now: the retained objects,

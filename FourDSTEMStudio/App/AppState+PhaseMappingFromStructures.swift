@@ -44,6 +44,17 @@ extension AppState {
                       + "so compare with a run without the fit", pixels, SpotDistortionFit.largestResidualOfferedPixels)
     }
 
+    /// The phases of a list as the kit takes them: the matrix, and the candidates with their slabs, each phase's own or the one default
+    /// (`structuresExcitationSlabDefault`). For a run, and for a run restored from the session (#576).
+    func structurePhases(_ slots: [PhaseMappingSlot], matrixSlot: Int,
+                         candidateSlots: [Int]) -> (matrix: StructurePhase, candidates: [StructurePhase], slabs: [Double]) {
+        let slabs = candidateSlots.map { slots[$0].excitationSlabInvAngstrom ?? PhaseMappingProduct.structuresExcitationSlabDefault }
+        let candidates = zip(candidateSlots, slabs).map { index, slab in
+            StructurePhase(name: slots[index].model.displayName, crystal: slots[index].model.structure, excitationSlabInvAngstrom: slab)
+        }
+        return (StructurePhase(name: slots[matrixSlot].model.displayName, crystal: slots[matrixSlot].model.structure), candidates, slabs)
+    }
+
     /// Map Phases, orientations from the structures. Called by `runPhaseMapping` after its refusals (stale disks, the
     /// list's own refusal, no disks, no physical Q scale), so none of them is repeated here.
     ///
@@ -61,6 +72,7 @@ extension AppState {
         let referenceSettings = phaseMapping.reference
         let matchSettings = phaseMapping.matching
         let phaseSignature = phaseMapping.phaseSignature
+        let setup = phaseMappingSetupRecord   // the list may be edited during the run
         let calibrated = calibratedBraggVectors(rawVectors, descriptor: descriptor)
         let origin = calibrated.origin.point
         // The reach is the typed path's library reach (the nearest detector edge, at most Max |q|), and the peaks are cut
@@ -74,12 +86,7 @@ extension AppState {
             residualCutoffInvAngstrom: matchSettings.residualCutoffInvAngstrom,
             directBeamRadiusInvAngstrom: matchSettings.directBeamRadiusInvAngstrom,
             usesFittedMatrixDistortion: phaseMapping.fitsMatrixDistortion)
-        let matrix = StructurePhase(name: slots[matrixSlot].model.displayName, crystal: slots[matrixSlot].model.structure)
-        // A phase's own excitation slab, or the one default (`structuresExcitationSlabDefault`).
-        let slabs = candidateSlots.map { slots[$0].excitationSlabInvAngstrom ?? PhaseMappingProduct.structuresExcitationSlabDefault }
-        let candidates = zip(candidateSlots, slabs).map { index, slab in
-            StructurePhase(name: slots[index].model.displayName, crystal: slots[index].model.structure, excitationSlabInvAngstrom: slab)
-        }
+        let (matrix, candidates, slabs) = structurePhases(slots, matrixSlot: matrixSlot, candidateSlots: candidateSlots)
 
         let scan = calibrated.vectors.phaseScan
         let scanWidth = calibrated.vectors.scanWidth, scanHeight = calibrated.vectors.scanHeight
@@ -168,7 +175,7 @@ extension AppState {
             region: region,
             fitsMatrixDistortion: settings.usesFittedMatrixDistortion,
             matrixDistortion: distortion
-        ), structureRun: found)
+        ), structureRun: found, setup: setup)
 
         // What the run found beyond its map goes to the Output pane (control placement, rule 9).
         for line in learned { activityLog.record("Map Phases: " + line) }

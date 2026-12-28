@@ -315,7 +315,8 @@ nonisolated extension BraggVectorEMDWriter {
             hasBraggVectors: file.exists("\(rootPath)/braggvectors"),
             hasCalibration: calibration != nil,
             results: results,
-            currentResultID: currentID
+            currentResultID: currentID,
+            workingMaps: storedWorkingMapKinds(file)
         )
         // The stamp is read like the minimum-reader marker: garbage is absent.
         let schemaText: String? = (try? file.stringAttribute(schemaAttribute, at: rootPath)) ?? nil

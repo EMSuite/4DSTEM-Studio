@@ -273,9 +273,7 @@ package final class SessionGates {
         _ reread: SessionSidecarInventory, keepingInView inView: String?
     ) -> SessionSidecarInventory {
         guard let inView, reread.results.contains(where: { $0.id == inView }) else { return reread }
-        return SessionSidecarInventory(
-            hasSidecar: reread.hasSidecar, hasBraggVectors: reread.hasBraggVectors,
-            hasCalibration: reread.hasCalibration, results: reread.results, currentResultID: inView)
+        return reread.viewing(inView)
     }
 
     // MARK: - Would a rewrite relabel results saved on another view?

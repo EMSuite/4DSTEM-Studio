@@ -463,6 +463,9 @@ package final class PhaseMappingProduct {
     /// What a grains run found (#252): every position's best phase, its reliability and orientation. The map is read from it at
     /// `grainsReliableAbove`. nil for the other sources; it dies with the run.
     package private(set) var lastGrainsRun: GrainsPhaseRun?
+    /// The phase list and settings of the run behind `map`, with the text of its CIFs, whatever the controls say now: what the session
+    /// file keeps beside the map (#576).
+    @ObservationIgnored package private(set) var lastSetup: PhaseSetupRecord?
     /// The phase whose orientation map "Show Orientation" draws (an index into the phase list); nil is the first candidate.
     /// A display choice, not a setting of the run: it is not part of the run's identity and survives a new run while the
     /// phase stays in the list.
@@ -802,8 +805,10 @@ package final class PhaseMappingProduct {
     @ObservationIgnored package var onChange: (@MainActor () -> Void)?
 
     package func publish(_ newMap: PhaseMap, ranWith record: RunRecord,
-                         library: PhaseReferenceLibrary? = nil, structureRun: StructurePhaseMapping? = nil) {
+                         library: PhaseReferenceLibrary? = nil, structureRun: StructurePhaseMapping? = nil,
+                         setup: PhaseSetupRecord? = nil) {
         map = newMap
+        lastSetup = setup
         lastRun = record
         lastLibrary = library
         lastStructureRun = structureRun
@@ -815,6 +820,7 @@ package final class PhaseMappingProduct {
     /// A grains run (#252): its map is read at the current `grainsReliableAbove`.
     package func publish(grains run: GrainsPhaseRun, ranWith record: RunRecord) {
         map = run.phaseMap(reliableAbove: grainsReliableAbove)
+        lastSetup = nil
         lastRun = record
         lastLibrary = nil
         lastStructureRun = nil
@@ -920,6 +926,7 @@ package final class PhaseMappingProduct {
     package func clear() {
         let hadMap = map != nil
         map = nil
+        lastSetup = nil
         lastRun = nil
         lastLibrary = nil
         lastStructureRun = nil

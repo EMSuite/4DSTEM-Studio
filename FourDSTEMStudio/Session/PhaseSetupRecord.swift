@@ -215,15 +215,17 @@ package nonisolated struct PhaseSetupRecord: Codable, Equatable, Sendable {
         /// The settings name a classification rule this build does not know.
         case unknownSettings
 
-        package var description: String {
+        /// In a sentence's second half.
+        package var reason: String {
             switch self {
-            case .structureMissing(let name):
-                "The saved phase list is not restored: the structure of \"\(name)\" is not in the session file. Add the phases again in Phases."
-            case .structureChanged(let name):
-                "The saved phase list is not restored: \"\(name)\" does not rebuild as the structure the saved run used. Add the phases again in Phases."
-            case .unknownSettings:
-                "The saved phase list is not restored: its settings were saved by a newer \(AppName.display)."
+            case .structureMissing(let name): "the structure of \"\(name)\" is not in the session file"
+            case .structureChanged(let name): "\"\(name)\" does not rebuild as the structure the saved run used"
+            case .unknownSettings: "its settings were saved by a newer \(AppName.display)"
             }
+        }
+
+        package var description: String {
+            "The saved phase list is not restored: \(reason)." + (self == .unknownSettings ? "" : " Add the phases again in Phases.")
         }
     }
 

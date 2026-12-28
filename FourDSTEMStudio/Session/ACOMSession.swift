@@ -101,6 +101,8 @@ package final class ACOMSession {
     package var lastRunScope: ACOMRunScope?
     package var lastRunQuality: ACOMQualityPreset?
     package var lastRunSemantics: ACOMRunSemantics?
+    /// The origin and ellipse the map was matched with, for the session file (#576).
+    @ObservationIgnored package var lastRunCalibration: PhaseMappingProduct.CalibrationStamp?
     package var lastMatchedPositionCount: Int?
     package var lastPositionsPerSecond: Double?
     package var lastEndToEndDuration: TimeInterval?
@@ -259,6 +261,7 @@ package final class ACOMSession {
         lastRunScope = nil
         lastRunQuality = nil
         lastRunSemantics = nil
+        lastRunCalibration = nil
         lastMatchedPositionCount = nil
         lastPositionsPerSecond = nil
         lastEndToEndDuration = nil
@@ -288,6 +291,7 @@ package final class ACOMSession {
         lastRunScope = nil
         lastRunQuality = nil
         lastRunSemantics = nil
+        lastRunCalibration = nil
         lastMatchedPositionCount = nil
         onResultInvalidated?()
     }

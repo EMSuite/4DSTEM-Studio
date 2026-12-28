@@ -50,6 +50,7 @@ extension AppState {
         let referenceMask = strain.referenceMode == .selectedRegion
             ? realSpaceRegionMask(descriptor) : nil
         let initialBasis = strain.manualInitialBasis
+        let calibrationStamp = PhaseMappingProduct.CalibrationStamp(calibration: calibrationSession.calibration, referenceOrigin: origin)
         let epoch = datasetSession.epoch
         let (map, kitRefusal) = await Task.detached(priority: .userInitiated) { () -> (StrainMap?, String?) in
             var refusal: String?
@@ -116,7 +117,7 @@ extension AppState {
         // reading them at export time let them describe a different one.
         strain.publish(map, originProvenance: originFitProvenance,
                        withoutEllipse: !calibrationSession.calibration.hasEllipse,
-                       qualityReasons: qualityReasons)
+                       qualityReasons: qualityReasons, calibration: calibrationStamp, inputBasis: initialBasis)
         refreshPrecipitateJoins()
         // Recipe step (v2 S5): the run's modes plus the RESOLVED basis — an
         // automatic basis re-derived on a different view can legitimately

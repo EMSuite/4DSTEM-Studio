@@ -323,6 +323,8 @@ extension AppState {
             originProvenance: originFitProvenance,
             qualityReasons: braggQualityReasons(originKind: origin.kind)
         )
+        let calibrationStamp = PhaseMappingProduct.CalibrationStamp(
+            calibration: calibrationSession.calibration, referenceOrigin: origin.point)
         let modelRevision = model.revisionID
         let backend = acomSession.effectiveBackend
         let refinesInPlane = acomSession.refinesInPlaneAngle
@@ -378,6 +380,7 @@ extension AppState {
         acomSession.lastRunScope = scope
         acomSession.lastRunQuality = quality
         acomSession.lastRunSemantics = runSemantics
+        acomSession.lastRunCalibration = calibrationStamp
         acomSession.lastMatchedPositionCount = workCount
         let elapsed = max(Date().timeIntervalSince(actionStarted), 0.001)
         acomSession.lastEndToEndDuration = elapsed

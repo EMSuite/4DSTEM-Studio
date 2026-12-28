@@ -35,8 +35,8 @@ enum FigureOverlay {
     /// The active virtual detector, outlined as the pane draws it (no drag handles: they are controls, not part of a figure). The marks'
     /// inks have one value in both appearances (`MarkInk`); the scheme resolves any system colour among them.
     case detector(Aperture, VirtualShapeMode, ColorScheme)
-    /// The detected Bragg disks of the pattern, as the Disks task draws them (`DetectedDisksOverlay`): a ring at the probe radius, or a
-    /// cross at the centre when no probe kernel gives a radius. Drawn for an agent's look at the pattern (`agentPatternImage`).
+    /// The detected Bragg disks of the pattern: a ring at the probe radius however small it is, or a cross at the centre when no probe
+    /// kernel gives a radius. Drawn for an agent's look at the pattern (`agentPatternImage`).
     case peaks([BraggPeak], probeRadius: Float?, ColorScheme)
 }
 
@@ -228,12 +228,13 @@ enum FigureRendering {
 
     // MARK: Detected disks
 
-    /// The detected disks the Disks task draws, stroked in `box` (view points, y down) with the pane's own outline and policy
-    /// (`PatternMarks`): one ring per disk at the probe radius, or a cross with a free middle when there is no radius to draw.
+    /// The detected disks the Disks task draws, stroked in `box` (view points, y down) with the pane's own outline (`PatternMarks`): one ring
+    /// per disk at the probe radius, or a cross with a free middle when there is no radius to draw. Unlike the pane, which has no room for a
+    /// ring of under 3 points and can be zoomed, it draws every ring: whoever asks for this picture judges the radius by it.
     static func drawPeaks(_ peaks: [BraggPeak], probeRadius: Float?, scheme: ColorScheme, patternWidth: Int, patternHeight: Int,
                           box: CGSize, in ctx: CGContext) {
         let placement = PatternPlacement(patternWidth: patternWidth, patternHeight: patternHeight, box: box)
-        let marks = PatternMarks.outline(at: peaks.map { placement.point($0.x, $0.y) }, radius: PatternMarks.ring(placement.radius(probeRadius)))
+        let marks = PatternMarks.outline(at: peaks.map { placement.point($0.x, $0.y) }, radius: placement.radius(probeRadius))
         ctx.strokeOnPicture(marks.cgPath, with: SpotMark.found.ink.color.cgColor(scheme: scheme), cap: .round)
     }
 

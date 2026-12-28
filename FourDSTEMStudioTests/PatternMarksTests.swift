@@ -110,6 +110,22 @@ final class PatternMarksTests: XCTestCase {
         XCTAssertLessThan(one.centre, ApertureHandleRules.parkingDiameters * one.handle - one.handle / 2)
     }
 
+    /// An agent judges the probe radius by the circles it sees, so its picture draws every one at its size, the smallest too. Mutation: the
+    /// pane's limit of 3 points back in the picture (a cross 16 points wide) - red.
+    func testTheAgentsPictureRingsASmallDiskToo() throws {
+        func inked(_ probeRadius: Float?) throws -> CGRect {
+            let context = try XCTUnwrap(CGContext(data: nil, width: 320, height: 256, bitsPerComponent: 8, bytesPerRow: 0,
+                                                  space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            context.translateBy(x: 0, y: 256); context.scaleBy(x: 1, y: -1)
+            FigureRendering.drawPeaks([BraggPeak(x: 40, y: 32, intensity: 1)], probeRadius: probeRadius, scheme: .dark,
+                                      patternWidth: 80, patternHeight: 64, box: box, in: context)
+            return try Pixels(XCTUnwrap(context.makeImage()), scale: 1).inked(minimum: 120)
+        }
+        XCTAssertLessThan(try inked(0.6).width, 9, "2.4 points of radius: a ring")
+        XCTAssertGreaterThan(try inked(nil).width, 13, "no probe kernel: a cross at the centre")
+        XCTAssertEqual(try inked(5).width, 41, accuracy: 3, "20 points of radius")
+    }
+
     /// The claim of a phase map is the one place where the app decides that nothing explains a disk. Its mark has no phase's colour: the suite's
     /// orange for it is nearly the first phase's. Mutation: `SpotMark.unexplained`'s ink back - red.
     func testOnlyAClaimCallsADiskUnexplained() {

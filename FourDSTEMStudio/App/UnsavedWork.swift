@@ -1,8 +1,9 @@
 //
 //  UnsavedWork.swift
 //  Role: Which results of this window took a run to get and go when another dataset takes its place, so that opening one, closing
-//        the window or quitting can ask first (#583). They are the detected disks and the strain, orientation and phase maps, each
-//        up to hours of work on a large scan. A preview or a map of a region is a trial and does not count.
+//        the window or quitting can ask first (#583). They are the detected disks, the strain, orientation and phase maps and the
+//        parallax and ptychography reconstructions, each up to hours of work on a large scan. A preview or a map of a region is a
+//        trial and does not count, nor does what one pass over the patterns gives again (virtual images, DPC, groups).
 //
 //  Whether the result is still held is the window's to say (`AppState.unsavedResults`). A saved session gives the disks back, so a
 //  save settles them. It keeps a picture of a map with its values, not the map the analyses work on, so no save settles a map.
@@ -12,7 +13,7 @@ import Foundation
 
 final class UnsavedWork {
     enum Item: String, CaseIterable {
-        case disks, strain, orientation, phase
+        case disks, strain, orientation, phase, parallax, ptychography
 
         /// The result in a sentence.
         var name: String {
@@ -21,6 +22,8 @@ final class UnsavedWork {
             case .strain: "the strain map"
             case .orientation: "the orientation map"
             case .phase: "the phase map"
+            case .parallax: "the parallax reconstruction"
+            case .ptychography: "the ptychography reconstruction"
             }
         }
     }

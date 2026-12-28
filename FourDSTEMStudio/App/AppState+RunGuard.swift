@@ -38,6 +38,8 @@ extension AppState {
         case .strain: strain.map != nil
         case .orientation: acomSession.orientationMap != nil && acomSession.lastRunScope == .fullScan
         case .phase: phaseMapping.map != nil && phaseMapping.lastRun?.region == nil
+        case .parallax: phaseContrast.parallaxAlignment != nil
+        case .ptychography: phaseContrast.singleslicePtychography != nil
         }
     }
 

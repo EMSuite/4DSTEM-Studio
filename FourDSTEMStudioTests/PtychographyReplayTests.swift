@@ -172,7 +172,8 @@ final class PtychographyReplayTests: XCTestCase {
 
     /// #587: a measured radius far from the one the convergence angle, voltage and Q scale give is named, and that one is offered
     /// for this task only. 200 kV, 1 mrad and 0.01 Å⁻¹/px give 3.99 px. Red before: the run took 2.6 px without a word.
-    /// Mutation: the comparison turned round (used and expected), or the offer written to the calibration - red.
+    /// More than half the detector is said and not offered. Mutation: the comparison turned round (used and expected), or the offer
+    /// made past the limit the run refuses - red.
     func testARadiusFarFromTheOpticsIsNamedAndTheirsOffered() throws {
         let state = AppState()
         let session = state.calibrationSession
@@ -184,12 +185,16 @@ final class PtychographyReplayTests: XCTestCase {
         session.convergenceSemiAngleMrad = 1
 
         let offer = try XCTUnwrap(state.ptychographyExpectedRadiusOffer(locale: Locale(identifier: "en_US_POSIX")))
-        XCTAssertEqual(offer.radius, 3.987, accuracy: 0.002)
+        let optics = try XCTUnwrap(offer.radius)
+        XCTAssertEqual(optics, 3.987, accuracy: 0.002)
         XCTAssertEqual(offer.note, "This radius is 35\u{00A0}% below the 3.99\u{00A0}px that the convergence angle, voltage and Q scale "
             + "give. A disk of uneven brightness can measure too small.")
         XCTAssertEqual(state.ptychographyProbeRadius, 2.6, "the measured radius stays until the person takes the other")
-        state.ptychography.typedProbeRadiusPixels = offer.radius
-        XCTAssertEqual(state.ptychographyProbeRadius, offer.radius)
+        session.provenance.probe = .manual
+        XCTAssertFalse(try XCTUnwrap(state.ptychographyExpectedRadiusOffer()).note.contains("uneven"), "2.6 px typed in Prepare")
+        session.provenance.probe = nil
+        state.ptychography.typedProbeRadiusPixels = optics
+        XCTAssertEqual(state.ptychographyProbeRadius, optics)
         XCTAssertEqual(session.calibration.probeRadius, 2.6, "the calibration is not touched")
         XCTAssertNil(state.ptychographyExpectedRadiusOffer())
 
@@ -201,7 +206,14 @@ final class PtychographyReplayTests: XCTestCase {
         session.calibration.probeRadius = 4.4
         XCTAssertNil(state.ptychographyExpectedRadiusOffer(), "10 % off is within the tolerance")
         session.calibration.probeRadius = nil
-        XCTAssertEqual(try XCTUnwrap(state.ptychographyExpectedRadiusOffer()).radius, offer.radius, "none measured")
+        XCTAssertEqual(try XCTUnwrap(state.ptychographyExpectedRadiusOffer()).radius, optics, "none measured")
+        // 20 mrad here is 79.7 px, more than half of 128: the field and the run refuse it, so it is said and not offered.
+        state.descriptor = DatasetDescriptor(filePath: "/synthetic/radius.h5", datasetPath: "/data", shape: [2, 2, 128, 128],
+                                             dtypeDescription: "uint16", chunkShape: nil)
+        session.convergenceSemiAngleMrad = 20
+        let tooLarge = try XCTUnwrap(state.ptychographyExpectedRadiusOffer())
+        XCTAssertNil(tooLarge.radius)
+        XCTAssertTrue(tooLarge.note.contains("more than half the detector"), tooLarge.note)
     }
 
     /// A rewind to an earlier ptychography run puts its controls and its probe

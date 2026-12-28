@@ -14,5 +14,5 @@ New:
 • Precipitate outlines and labels stay sharp at any zoom. An exported phase map image carries its legend.
 • Settings go back to their defaults when you open another dataset, and Cancel stops a long load at once.
 • A strain map's badge also names the detector axes while the R–Q rotation is not calibrated, and the share of positions indexed.
-• Opening another dataset, closing the window or quitting asks first when detected disks or a strain, orientation or phase map would be lost.
+• Opening another dataset, closing the window or quitting asks first when detected disks, a strain, orientation or phase map or a reconstruction would be lost.
 • Agents: give each one its own access that expires or can be revoked, let it map part of a scan to try a setting, and let it run a whole recipe as one job.

@@ -1477,6 +1477,8 @@ extension AppState {
         ].reduce(into: []) { if let kind = $1 { $0.insert(kind) } }
         let held = Self.clearedCalibrationKinds.filter { active.contains($0) || present.contains($0) }
         clearCalibration()
+        // The strain map stays, along the detector's axes again: its rotation just went, as for DPC (`clearCalibration`).
+        if let shown = resultPresentation.product, shown.origin == .computed, shown.kind.hasPrefix("strain_") { applyStrainDisplay() }
         recordCalibrationClearedRuns(kinds: held)
     }
 

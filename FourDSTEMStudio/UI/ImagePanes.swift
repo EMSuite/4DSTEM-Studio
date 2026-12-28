@@ -903,6 +903,7 @@ struct RealSpacePane: View {
 
     private var cursorReadout: some View {
         CursorReadout(model: cursor)
+            .layoutPriority(1)   // the value under the pointer stands whole; the title and a long badge share the rest
     }
 
     private var compactHeader: some View {
@@ -1001,13 +1002,12 @@ struct RealSpacePane: View {
                 .accessibilityIdentifier("result.statusBadge")
         } else if let status = appState.displayedProduct?.quantitativeStatus {
             let note = appState.displayedStatusNote
-            // The strain notes make it long: it cuts off before it pushes the header wider than a narrow pane, and its tooltip has all.
+            // The strain notes make it long: in a narrow pane it cuts off, and its tooltip has all.
             let text = ([status.rawValue.capitalized] + appState.strainBadgeNotes).joined(separator: " · ")
             Text(text)
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(statusColor(status))
                 .lineLimit(1)
-                .layoutPriority(1)
                 .help([text, note ?? "Interpretation status of the displayed result"].joined(separator: "\n"))
                 .accessibilityLabel("Interpretation status: \(text)" + (note.map { ". " + $0 } ?? ""))
                 .accessibilityIdentifier("result.statusBadge")

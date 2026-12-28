@@ -91,12 +91,38 @@ final class ProductKindModeSwitchTests: XCTestCase {
         XCTAssertTrue(state.displayedStatusNote?.contains("rotation is not calibrated") == true, state.displayedStatusNote ?? "nil")
         state.strain.component = .residual
         XCTAssertFalse(state.strainBadgeNotes.contains("detector axes"), "a residual has no axes")
+        state.strain.component = .theta
+        XCTAssertTrue(state.strainAlongDetectorAxesNote?.contains("sign") == true, state.strainAlongDetectorAxesNote ?? "nil")
         state.strain.component = .exx
         state.calibrationSession.calibration.rotationRad = 0.2
         XCTAssertFalse(state.strainBadgeNotes.contains("detector axes"), "\(state.strainBadgeNotes)")
         XCTAssertNil(state.strainAlongDetectorAxesNote)
         state.resultPresentation.publish(product("dpc_color"))
         XCTAssertEqual(state.strainBadgeNotes, [], "another task's result carries none of it")
+    }
+
+    /// Clear Calibration turns the shown strain map back to the detector's axes, and a saved strain result shown from the session
+    /// file carries none of the notes of the map in memory. Mutation: no re-derivation in the clear, or the notes asking only
+    /// whether a map is held - red.
+    func testTheStrainNotesDescribeThePictureShown() {
+        let state = AppState()
+        state.calibrationSession.calibration.rotationRad = 0.2
+        state.strain.publish(strainMap(indexedFraction: 0.54), withoutEllipse: true)
+        state.changeMode(.strain)
+        XCTAssertEqual(state.displayedProduct?.provenance["strain_frame"], "scan", "precondition")
+        XCTAssertEqual(state.strainBadgeNotes, ["no ellipse", "54% indexed"])
+        state.clearCalibrationAndRecord()
+        XCTAssertEqual(state.displayedProduct?.provenance["strain_frame"], "detector")
+        XCTAssertEqual(state.strainBadgeNotes, ["no ellipse", "detector axes", "54% indexed"])
+
+        state.publishRestoredProduct(
+            kind: "strain_exx", displayName: "Strain · εxx", valueUnits: "strain",
+            payload: .scalar(FloatImage(width: 2, height: 2, pixels: [0, 0, 0, 0])),
+            pixelSizeRow: nil, pixelSizeColumn: nil, pixelUnits: nil,
+            provenance: ["quantitative_status": "quantitative", "strain_frame": "scan"])
+        XCTAssertEqual(state.displayedResultKind, "strain_exx", "precondition: the saved result is shown")
+        XCTAssertEqual(state.strainBadgeNotes, [])
+        XCTAssertNil(state.displayedStatusNote)
     }
 
     /// The share of positions indexed stands in the badge when it is not all of them. Mutation: the share left out - red.

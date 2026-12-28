@@ -184,14 +184,16 @@ struct SingleslicePtychographySection: View {
                         .accessibilityHidden(true)   // the sentence beside it says the same
                 }
                 .accessibilityIdentifier("ptychography.radiusNote")
-                InspectorActionRow {
-                    InspectorAdaptiveButton(
-                        "Use \(CalibrationUnitConversion.displayNumber(Double(offer.radius), digits: 3)) px", systemImage: "circle.dashed",
-                        help: "Takes the radius that the convergence angle, voltage and Q scale give, for this task only, as py4DSTEM's ptychography takes the convergence semi-angle."
-                    ) {
-                        ptychography.typedProbeRadiusPixels = offer.radius
+                if let radius = offer.radius {
+                    InspectorActionRow {
+                        InspectorAdaptiveButton(
+                            "Use \(CalibrationUnitConversion.displayNumber(Double(radius), digits: 3)) px", systemImage: "circle.dashed",
+                            help: "Takes the radius that the convergence angle, voltage and Q scale give, for this task only, as py4DSTEM's ptychography takes the convergence semi-angle."
+                        ) {
+                            ptychography.typedProbeRadiusPixels = radius
+                        }
+                        .accessibilityIdentifier("ptychography.useExpectedRadius")
                     }
-                    .accessibilityIdentifier("ptychography.useExpectedRadius")
                 }
             }
             if ptychography.typedProbeRadiusPixels != nil, appState.calibrationSession.calibration.probeRadius != nil {

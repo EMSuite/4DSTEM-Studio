@@ -66,7 +66,7 @@ final class QCalibrationOriginGateTests: XCTestCase {
     ///
     /// The dimensions must match the scan exactly. `BraggVectors.calibrated`
     /// gates re-centring on `origins.width == scanWidth && origins.height ==
-    /// scanHeight` (`DiskDetection.swift:417`), and an uncalibrated demo has no
+    /// scanHeight` (`DiskDetectionResults.swift`), and an uncalibrated demo has no
     /// ellipse either, so a mismatched map is *silently discarded* and the
     /// vectors pass through untransformed. An earlier version of this file used
     /// `width: 8, height: 1` against the 12×12 demo and did exactly that: the

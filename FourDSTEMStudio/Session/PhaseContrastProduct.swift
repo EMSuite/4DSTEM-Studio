@@ -8,7 +8,7 @@
 //  Every property stays a plain `package var` (not `private(set)`), unlike
 //  `StrainProduct`'s `private(set)` + publish-method encapsulation:
 //  `App/AppState+PhaseContrast.swift` and other call sites
-//  (`App/AppState+Calibration.swift`, `Support/ResultExport.swift`) assign
+//  (`App/AppState+Calibration.swift`, `Support/SavedResults.swift`) assign
 //  or clear these directly with ad hoc multi-property resets (e.g.
 //  `parallaxPreprocess = nil; parallaxAlignment = nil`). Wrapping them in
 //  reset/publish methods would change every one of those call sites — a

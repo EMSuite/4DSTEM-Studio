@@ -357,10 +357,12 @@ extension AppState {
     /// R–Q rotation calibration: find the rotation (and detector transpose)
     /// that makes the CoM field curl-free. Runs origin calibration first if
     /// needed — the solver wants the descan-corrected field.
+    /// A centre set by hand stays (#584, as #364): one centre for the whole scan
+    /// is a constant offset of the field, which its curl does not see.
     func calibrateRotation(maximizeDivergence: Bool = false) async {
         guard let descriptor else { return }
 
-        if !calibrationSession.calibration.hasFittedOrigin {
+        if !calibrationSession.calibration.hasFittedOrigin, calibrationSession.calibration.originProvenance != .manual {
             await calibrateOrigin()
             guard calibrationSession.calibration.hasFittedOrigin else { return }
         }

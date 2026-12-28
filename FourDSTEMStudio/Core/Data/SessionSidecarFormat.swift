@@ -102,6 +102,11 @@ package nonisolated enum SessionSidecarFormat {
     /// ("centreOfMass" or "friedel"; `OriginMaps.measuredByFriedel`). A Friedel run faces the 1 px residual limit.
     /// Additive: absent reads as unknown.
     package static let originMethodAttribute = "mac4dstem_origin_method"
+
+    /// Root attribute carrying the scan positions the same maps were fitted over when the user chose a region, as text: run lengths,
+    /// outside first (`PixelOriginMaps.runs`; `OriginMaps.fitRegion`, #452). Additive: absent reads as the whole scan. An older
+    /// reader ignores it and judges the residual over the whole scan, which can only be stricter.
+    package static let originFitRegionAttribute = "mac4dstem_origin_fit_region"
     // (The min-reader VALUE for a given specification is computed by
     //  `BraggVectorEMDWriter.minimumReaderSchema(for:)` — this file stays
     //  constants-only so harnesses can compile it without `LoadSpecification`.)

@@ -272,6 +272,7 @@ extension AppState {
         // How the origin in force was measured and how well its per-position fit holds (#330): the status line's "fit RMS"
         // as a number, so a script reads it without parsing text.
         out["origin_fit_rms_px"] = AgentJSON.number(calibration.origin?.rmsResidual)
+        if let region = calibration.origin?.fitRegionCount { out["origin_fit_region_positions"] = region }
         out["origin_method"] = agentOriginMethod
         return out
     }

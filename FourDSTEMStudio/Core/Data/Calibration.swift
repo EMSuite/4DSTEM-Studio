@@ -362,7 +362,7 @@ package nonisolated struct Calibration: Sendable {
         guard !originResidualIsAcceptable, let residual = judgedOriginResidual else { return nil }
         let excluded = origin?.excludedFraction
         let scope = (excluded ?? 0) > Self.excludedFractionDisclosureFloor
-            ? String(format: " over all scan positions, %.0f%% of them left out of the fit as outliers,",
+            ? String(format: " over all scan positions\(origin?.fitRegion == nil ? "" : " of the chosen region"), %.0f%% of them left out of the fit as outliers,",
                      Double(excluded ?? 0) * 100)
             : ""
         return String(

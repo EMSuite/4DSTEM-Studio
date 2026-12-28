@@ -57,11 +57,24 @@ extension AppState {
         }
     }
 
+    /// The region the origin is fitted over, as a scan mask and as the words the run records; nil for the whole scan. Refuses a point:
+    /// one position fixes no surface, and it is what the scan shows before a region is chosen.
+    func originFitRegion(_ d: DatasetDescriptor) throws -> (mask: [Bool], text: String)? {
+        guard calibrationSession.originFitScope == .selectedRegion else { return nil }
+        guard realSpaceShape != .point else {
+            throw OriginFitRefusal("The origin is set to be fitted over the real-space ROI, but the scan shows a single point. "
+                + "Choose a rectangle or a circle, or fit over the whole scan.")
+        }
+        return (realSpaceRegionMask(d), "\(realSpaceShape.rawValue.lowercased()) x \(selectedScan.x) y \(selectedScan.y) r \(Int(realSpaceRadius.rounded()))")
+    }
+
     /// Origin calibration (py4DSTEM get_origin + fit_origin): max pattern →
     /// probe size → per-pattern beam position → smooth fit. Also fills the
     /// mean/max pattern display modes as a side effect.
     func calibrateOrigin() async {
         guard let fourD = datasetSession.fourD, let descriptor else { return }
+        let region: (mask: [Bool], text: String)?
+        do { region = try originFitRegion(descriptor) } catch { presentComputeFailure(error); return }
         let signpost = Signposts.begin("prepare.origin"); defer { Signposts.end(signpost) }
         let cancellation = beginCancellableOperation(
             "Origin calibration", status: "Calibrating origin…",
@@ -95,7 +108,7 @@ extension AppState {
             }
             // `tiledRun` is `@concurrent`: it runs off the main actor by its own declaration.
             let result = try await OriginCalibration.tiledRun(
-                data: data, descriptor: d, fitFunction: fitFn, originMethod: method,
+                data: data, descriptor: d, fitFunction: fitFn, fitRegion: region?.mask, originMethod: method,
                 probeSource: probeSource,
                 cancellation: cancellation, progress: progress
             )
@@ -150,11 +163,11 @@ extension AppState {
             } else if scattered {
                 statusText = "Origin ✓  fit RMS \(Num.fixed(Double(rms), 3)) px, scattered: on a spot pattern try Origin from Bragg Peaks (Prepare)"
             } else {
-                statusText = "Origin ✓  r ≈ \(Num.fixed(radius, 1)) px, fit RMS \(Num.fixed(Double(rms), 3)) px (\(fitFn.rawValue))"
+                statusText = "Origin ✓  r ≈ \(Num.fixed(radius, 1)) px, fit RMS \(Num.fixed(Double(rms), 3)) px (\(fitFn.rawValue)\(region == nil ? "" : " over the ROI"))"
             }
             // The lineage node (ADR 047): what the next disk detection, DPC and
             // strain run will name as their calibration input.
-            recordOriginCalibrationRun(fitFunction: fitFn, method: method, probeSource: probeSource,
+            recordOriginCalibrationRun(fitFunction: fitFn, fitRegion: region?.text, method: method, probeSource: probeSource,
                                        probeRadius: result.probeRadius,
                                        meanProbeRadius: result.meanProbeRadius,
                                        rmsResidual: result.origin.rmsResidual)
@@ -199,6 +212,9 @@ extension AppState {
             return
         }
         let fitFn = calibrationSession.originFitFunction
+        let region: (mask: [Bool], text: String)?
+        do { region = try originFitRegion(d) } catch { presentComputeFailure(error); return }
+        let mask = region?.mask
         let cancellation = beginCancellableOperation("Origin from Bragg peaks", status: "Finding the direct beam in the detected disks…")
         defer { finishCancellableOperation(cancellation) }
         let epoch = datasetSession.epoch
@@ -206,7 +222,7 @@ extension AppState {
         do {
             // Off the main thread: it reads every detected peak of the scan (#575).
             maps = try await Task.detached(priority: .userInitiated) {
-                try OriginCalibration.fromBraggPeaks(vectors, qy: d.qy, qx: d.qx, fitFunction: fitFn)
+                try OriginCalibration.fromBraggPeaks(vectors, qy: d.qy, qx: d.qx, fitFunction: fitFn, region: mask)
             }.value
         } catch {
             guard epoch == datasetSession.epoch else { return }
@@ -234,7 +250,7 @@ extension AppState {
             calibrationSession.calibration.originProvenance = .fitted
         }
         let rms = maps.rmsResidual ?? 0
-        statusText = "Origin from Bragg peaks ✓  fit RMS \(Num.fixed(Double(rms), 3)) px (\(fitFn.rawValue))"
+        statusText = "Origin from Bragg peaks ✓  fit RMS \(Num.fixed(Double(rms), 3)) px (\(fitFn.rawValue)\(region == nil ? "" : " over the ROI"))"
         var parameters = ["fit_function": fitFn.rawValue, "method": "bragg_peaks",
                           OriginCalibration.ProbeRadiusSource.lineageKey: "unknown"]
         if let origin = calibrationSession.calibration.meanOrigin {
@@ -242,6 +258,7 @@ extension AppState {
             parameters["origin_y_px"] = String(origin.y)
         }
         if let r = maps.rmsResidual { parameters["fit_rms_px"] = String(r) }
+        if let region { parameters["fit_region"] = region.text }
         recordLineageRun(kind: "calibration_origin", parameters: parameters)
         if navigation.analysisMode == .disks { showBraggMap(vectors, descriptor: d) }
     }

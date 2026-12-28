@@ -1,8 +1,8 @@
 //
 //  PaneOverlays.swift
-//  Drawn on or beside a scientific image: the scale bar, the colour strip in the footer, the origin's outliers, detected disks and
-//  labelled disk centres. The virtual detector is in `ApertureOverlay.swift`, the fit marks in `PatternFitOverlay.swift`, the
-//  legends of orientation and phase maps in `MapLegends.swift`.
+//  Drawn on or beside a scientific image: the scale bar, the colour strip in the footer and the origin's outliers. The virtual detector
+//  is in `ApertureOverlay.swift`, the marks on a pattern in `PatternMarks.swift` and `PatternFitOverlay.swift`, the legends of
+//  orientation and phase maps in `MapLegends.swift`.
 //
 //  In these four files custom drawing is expected. Every number in them is drawing geometry, not layout: the length of a scale
 //  bar, the size of the colour strip or of a legend's triangle, a drag handle, a cross arm. Layout numbers are in `LayoutPolicy`.
@@ -17,8 +17,6 @@ import ShellLayout
 import ShellMetal
 import SwiftUI
 #if canImport(DSTEMCore)   // absent when a tools/ harness compiles this file into one module
-import DiffractoCore
-import DiffractoOrientation
 import DSTEMCore
 import DSTEMSession
 #endif
@@ -272,89 +270,5 @@ struct PaneColormapChip<Chip: View>: View {
 private extension Binding where Value == Float {
     var asDouble: Binding<Double> {
         Binding<Double>(get: { Double(wrappedValue) }, set: { wrappedValue = Float($0) })
-    }
-}
-
-// MARK: - Bragg-disk overlay
-
-/// Circles at the detected disk positions, sized to the probe radius. Lifted
-/// verbatim out of the old `DiffractionView.peakOverlay(box:qx:qy:)`, which
-/// is where this drawing lived; the caller passes the peaks and the drawn box
-/// so the overlay never reaches into `AppState` itself.
-struct PeakOverlay: View {
-    let peaks: [BraggPeak]
-    /// nil when no probe kernel exists: peaks are then marked, not circled.
-    let probeRadius: Float?
-    let patternWidth: Int
-    let patternHeight: Int
-    let box: CGSize
-
-    /// Half-size of the marker drawn without a kernel, in view points — a
-    /// screen-space cross, so it cannot be read as a disk radius.
-    static let markerHalfSize: CGFloat = 4
-    /// The stroke of a disk's circle or cross: the pane and the drawn copy (`FigureRendering.drawPeaks`) take the same two.
-    static let color = MarkInk.spot.color
-    static let lineWidth = PictureLook.markWidth
-
-    var body: some View {
-        let r = PeakOverlayGeometry.radius(
-            probeRadius: probeRadius,
-            patternWidth: patternWidth,
-            patternHeight: patternHeight,
-            box: box
-        )
-        // One path for all disks, not a view for each: a pattern can hold hundreds (#304).
-        Path { path in
-            for p in peaks {
-                let center = PeakOverlayGeometry.center(
-                    x: p.x, y: p.y,
-                    patternWidth: patternWidth, patternHeight: patternHeight, box: box
-                )
-                if let r {
-                    path.addEllipse(in: CGRect(x: center.x - r, y: center.y - r, width: 2 * r, height: 2 * r))
-                } else {
-                    let h = Self.markerHalfSize
-                    path.move(to: CGPoint(x: center.x - h, y: center.y))
-                    path.addLine(to: CGPoint(x: center.x + h, y: center.y))
-                    path.move(to: CGPoint(x: center.x, y: center.y - h))
-                    path.addLine(to: CGPoint(x: center.x, y: center.y + h))
-                }
-            }
-        }
-        .strokedOnPicture(Self.color, width: Self.lineWidth)
-        .accessibilityLabel(r == nil
-            ? "\(peaks.count) detected peaks, marked at their centres; no probe kernel, so no disk radius is drawn"
-            : "\(peaks.count) detected disks at the probe radius")
-    }
-}
-
-/// Hand-clicked disk-centre labels: one yellow cross per centre, the mark of a place a person points at, beside the blue rings of
-/// `PeakOverlay` for what was found, so the two are never mistaken for each other. Uses the same
-/// `PeakOverlayGeometry` box map as `PeakOverlay`; centres are stored as
-/// (row, col) = (y, x) in detector pixels.
-struct CentreLabelOverlay: View {
-    let centres: [DiskCentreLabelStore.Centre]
-    let patternWidth: Int
-    let patternHeight: Int
-    let box: CGSize
-
-    private static let halfSize: CGFloat = 5
-
-    var body: some View {
-        Path { path in
-            for c in centres {
-                let center = PeakOverlayGeometry.center(
-                    x: c.col, y: c.row,
-                    patternWidth: patternWidth, patternHeight: patternHeight, box: box
-                )
-                let h = Self.halfSize
-                path.move(to: CGPoint(x: center.x - h, y: center.y))
-                path.addLine(to: CGPoint(x: center.x + h, y: center.y))
-                path.move(to: CGPoint(x: center.x, y: center.y - h))
-                path.addLine(to: CGPoint(x: center.x, y: center.y + h))
-            }
-        }
-        .strokedOnPicture(MarkInk.measure.color)
-        .accessibilityLabel("\(centres.count) hand-clicked disk-centre labels at this scan position")
     }
 }

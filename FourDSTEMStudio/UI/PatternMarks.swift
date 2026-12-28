@@ -140,6 +140,7 @@ struct DetectedDisksOverlay: View {
         }
         .pictureMarks()
         .allowsHitTesting(false)
+        .accessibilityElement(children: .ignore)
         .accessibilityLabel(PatternMarks.spokenDisks(count: peaks.count, hasProbe: radius != nil, ringed: ring != nil))
     }
 }
@@ -157,6 +158,7 @@ struct DiskLabelOverlay: View {
         }
         .pictureMarks()
         .allowsHitTesting(false)
+        .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(centres.count) hand-clicked disk-centre labels at this scan position")
     }
 }

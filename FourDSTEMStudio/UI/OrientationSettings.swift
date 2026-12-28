@@ -92,7 +92,7 @@ private struct ACOMScopeControls: View {
                 .accessibilityLabel("Half-size")
                 .accessibilityValue(RoomAccessibilityText.pixels(Double(appState.acomSession.regionRadius)))
             }
-            InspectorNote("The orange square is matched at full spatial resolution.")
+            InspectorNote("The square on the map is matched at full spatial resolution.")
         } else if appState.acomSession.scope == .preview {
             InspectorNote("Samples at most 32 × 32 positions, then expands coarse blocks for a rapid whole-field check.")
         }

@@ -333,8 +333,12 @@ extension AppState {
     /// Beside the bar of a quantity: how many points lie outside its window. Nil for an image, whose few hot pixels nobody reads off, and
     /// while every value has its colour.
     var resultBeyondWindowText: String? {
-        guard !showsACOMRegionReference, resultPresentation.look.family != .intensity else { return nil }
-        return ResultLook.beyondText(resultPresentation.shareBeyondWindow)
+        resultMayHaveValuesBeyond ? ResultLook.beyondText(resultPresentation.shareBeyondWindow) : nil
+    }
+
+    /// Whether a contrast window can leave points out that the bar has to name: the line's place beside the bar is kept for these.
+    var resultMayHaveValuesBeyond: Bool {
+        !showsACOMRegionReference && resultPresentation.look.family != .intensity && !resultPresentation.resultColormap.isCyclic
     }
 
     /// Which ends of the window have values beyond them. An exported bar says it itself, for images too: it travels without the app.

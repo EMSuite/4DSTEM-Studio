@@ -46,7 +46,7 @@ extension RealSpacePane {
                 paneSize: box, imageBox: imageBox, zoom: effZoom, offset: zp.effectiveOffset,
                 rotationDegrees: orientation.degrees, mirrored: mirrored)
 
-            let keysAt = MapKeysPlacement(pane: size, picture: box, keys: keysSize)
+            let keysAt = MapKeysPlacement(pane: size, picture: box, keys: keysRoom.size)
 
             ZStack {
                 // Image + overlays share ONE scaled container, so the marker,
@@ -150,15 +150,17 @@ extension RealSpacePane {
                 .border(Color.primary.opacity(0.08))
                 .zoomPan(zoomModel, box: box)
 
+                // The bar and the keys stand in the pane's free strip where it holds them, so they do not cover the map. They are one view
+                // in one place of the tree wherever they stand: as two, the bar's open popover closed when they changed sides.
                 footer(dims: dims, box: box, orientation: orientation, effZoom: effZoom) {
-                    if keysAt.place == .over { measuredKeys(qualityField: qualityField, trim: trim) }
+                    let over = keysAt.place == .over
+                    measuredKeys(qualityField: qualityField, trim: trim, under: keysAt.place == .under)
+                        .fixedSize()
+                        .frame(width: over ? nil : 0, height: over ? nil : 0, alignment: .bottomTrailing)
+                        .offset(keysAt.fromFooter)
                 }
             }
             .frame(width: box.width, height: box.height)
-            // The bar and the keys stand in the pane's free strip where it holds them, so they do not cover the map.
-            .overlay(alignment: .bottomTrailing) {
-                if keysAt.place != .over { measuredKeys(qualityField: qualityField, trim: trim).fixedSize().offset(keysAt.keys) }
-            }
             .offset(keysAt.picture)
             // Centred, as Preview centres a photo. Top-pinning was tried
             // first (a review note about the header sitting far from the
@@ -229,13 +231,37 @@ extension RealSpacePane {
     }
 
     /// The keys with their size read back: `MapKeysPlacement` needs it to find them a place.
-    private func measuredKeys(qualityField: ProductQualityField?, trim: FitOverlays.OriginTrimOverlay?) -> some View {
-        keys(qualityField: qualityField, trim: trim)
-            .onGeometryChange(for: CGSize.self) { $0.size } action: { keysSize = $0 }
+    private func measuredKeys(qualityField: ProductQualityField?, trim: FitOverlays.OriginTrimOverlay?, under: Bool) -> some View {
+        // Only a bar's numbers change under a person's hand; a legend is as large as it is, for each result anew.
+        let hasBar = appState.displayedResultImage != nil && appState.displayedResultKind != "diffraction_groups"
+        let subject = [appState.displayedResultKind, qualityField?.name ?? "", trim?.legend ?? "",
+                       hasBar ? "" : String(appState.displayedResultVersion)].joined(separator: "|")
+        return keys(qualityField: qualityField, trim: trim, under: under)
+            .onGeometryChange(for: MapKeysRoom.Reading.self) { MapKeysRoom.Reading(subject: subject, size: $0.size) } action: { keysRoom.take($0) }
+    }
+
+    /// How many points lie beyond the bar's ends. The line keeps its place while none does: the map stays where it is when a contrast
+    /// handle leaves the first point out.
+    @ViewBuilder
+    private var beyondLine: some View {
+        if appState.resultMayHaveValuesBeyond {
+            Text(ResultLook.longestBeyondText)
+                .pictureLabelPlate()
+                .hidden()
+                .overlay(alignment: .trailing) {
+                    if let beyond = appState.resultBeyondWindowText {
+                        Text(beyond)
+                            .fixedSize()
+                            .pictureLabelPlate()
+                            .help("The bar's ends stand for every value beyond them. Click the bar for the whole range.")
+                            .accessibilityIdentifier("result.beyondWindow")
+                    }
+                }
+        }
     }
 
     /// What the map's colours mean: a legend, or the colour bar, which is the button that opens the colour choice.
-    private func keys(qualityField: ProductQualityField?, trim: FitOverlays.OriginTrimOverlay?) -> some View {
+    private func keys(qualityField: ProductQualityField?, trim: FitOverlays.OriginTrimOverlay?, under: Bool) -> some View {
             // Order preserved from the separate overlays this replaced. **At
             // most one of these three ever renders**, and the stack claims no
             // benefit from that: `displayedResultKind` is one String, so it
@@ -323,12 +349,8 @@ extension RealSpacePane {
                     .allowsHitTesting(false)   // plain chip: no control behind it
                 } else if groupRows == nil, appState.displayedResultImage != nil,
                           let range = appState.resultDisplayedValueRange {
-                    if let beyond = appState.resultBeyondWindowText {
-                        Text(beyond)
-                            .pictureLabelPlate()
-                            .help("The bar's ends stand for every value beyond them. Click the bar for the whole range.")
-                            .accessibilityIdentifier("result.beyondWindow")
-                    }
+                    // Its empty place is on the side away from the map.
+                    if !under { beyondLine }
                     // The chip IS the colormap control — click it. (The
                     // quality-field chip above stays plain: its map is fixed
                     // by design.)
@@ -343,6 +365,7 @@ extension RealSpacePane {
                             showsMasked: appState.displayedResultHasMaskedPixels()
                         )
                     }
+                    if under { beyondLine }
                 }
             }
     }

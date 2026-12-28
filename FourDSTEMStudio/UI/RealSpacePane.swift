@@ -35,8 +35,8 @@ struct RealSpacePane: View {
     @Environment(PrecipitateTableSelection.self) var tableSelection: PrecipitateTableSelection?
     /// The pane's zoom, a reference so View > Zoom can act on it (`ZoomCommands`); `zp` is its state.
     @State var zoomModel = PaneZoomModel()
-    /// The size of the colour bar and the keys, read back so they find a place beside the map (`MapKeysPlacement`).
-    @State var keysSize = CGSize.zero
+    /// The room of the colour bar and the keys, read back so they find a place beside the map (`MapKeysPlacement`).
+    @State var keysRoom = MapKeysRoom()
     @State var phaseKey = PhaseKeyRows()
     var zp: ZoomPan { zoomModel.state }
     /// The pointer's sample lives in a reference holder that THIS view never

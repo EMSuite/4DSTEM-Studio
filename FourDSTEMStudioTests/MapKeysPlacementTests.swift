@@ -33,4 +33,31 @@ final class MapKeysPlacementTests: XCTestCase {
         XCTAssertEqual(wide.picture, .zero); XCTAssertEqual(wide.place, .beside)
         XCTAssertEqual(MapKeysPlacement(pane: CGSize(width: 1_000, height: 600), picture: CGSize(width: 600, height: 600), keys: .zero).place, .over)
     }
+
+    /// The map stands still while the numbers on its bar change under a dragged contrast handle; another result starts afresh. Mutation:
+    /// the size as it was last read - red.
+    func testTheMapStandsStillWhileTheBarsNumbersChange() {
+        let pane = CGSize(width: 760, height: 600), box = CGSize(width: 600, height: 600)
+        var room = MapKeysRoom()
+        room.take(MapKeysRoom.Reading(subject: "strain", size: CGSize(width: 140, height: 44)))
+        room.take(MapKeysRoom.Reading(subject: "strain", size: CGSize(width: 131, height: 62)))
+        let widest = MapKeysPlacement(pane: pane, picture: box, keys: room.size)
+        XCTAssertEqual(widest.place, .beside); XCTAssertNotEqual(widest.picture, .zero)
+        for size in [CGSize(width: 128, height: 44), CGSize(width: 139, height: 62), CGSize(width: 131, height: 44)] {
+            room.take(MapKeysRoom.Reading(subject: "strain", size: size))
+            XCTAssertEqual(MapKeysPlacement(pane: pane, picture: box, keys: room.size), widest, "\(size)")
+        }
+        room.take(MapKeysRoom.Reading(subject: "score", size: CGSize(width: 120, height: 44)))
+        XCTAssertEqual(room.size, CGSize(width: 120, height: 44))
+    }
+
+    /// The keys are built in the picture's footer, 8 pt inside its corner, wherever they stand. Mutation: the inset left out - red.
+    func testTheKeysStandWhereThePlacementSaysFromTheFooterToo() {
+        for pane in [CGSize(width: 900, height: 600), CGSize(width: 600, height: 700)] {
+            let at = MapKeysPlacement(pane: pane, picture: CGSize(width: 600, height: 600), keys: bar)
+            XCTAssertNotEqual(at.place, .over)
+            XCTAssertEqual(at.fromFooter, CGSize(width: at.keys.width + 8, height: at.keys.height + 8))
+        }
+        XCTAssertEqual(MapKeysPlacement(pane: CGSize(width: 610, height: 610), picture: CGSize(width: 610, height: 610), keys: bar).fromFooter, .zero)
+    }
 }

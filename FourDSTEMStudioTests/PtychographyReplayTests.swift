@@ -110,12 +110,24 @@ final class PtychographyReplayTests: XCTestCase {
                                      "the run recorded no step")
         let parsed = try plan(from: recorded.parameters)
         XCTAssertEqual(parsed.settings, state.ptychography.replaySettings)
-        XCTAssertEqual(parsed.probeRadiusPixels, state.aperture.outer)
+        XCTAssertEqual(parsed.probeRadiusPixels, state.calibrationSession.calibration.probeRadius, "the calibrated probe's")
+        XCTAssertNotEqual(parsed.probeRadiusPixels, state.aperture.outer, "not the virtual detector's")
         XCTAssertNil(state.replayPtychographyCalibrationRefusal(parsed), "the session's own calibration agrees")
 
         XCTAssertEqual(ProductWorkflow.stalenessVerdict(
             recordedStep: state.recordedReplayStep(for: .singleslicePtychography),
             currentSignature: state.currentReplaySignature(for: .singleslicePtychography), hasProduct: true), .current)
+        // #574: another virtual detector changes nothing here. Red before: its outer radius was the probe's.
+        state.aperture.outer += 3
+        XCTAssertEqual(ProductWorkflow.stalenessVerdict(
+            recordedStep: state.recordedReplayStep(for: .singleslicePtychography),
+            currentSignature: state.currentReplaySignature(for: .singleslicePtychography), hasProduct: true), .current)
+        state.ptychography.typedProbeRadiusPixels = 6
+        XCTAssertEqual(ProductWorkflow.stalenessVerdict(
+            recordedStep: state.recordedReplayStep(for: .singleslicePtychography),
+            currentSignature: state.currentReplaySignature(for: .singleslicePtychography), hasProduct: true),
+            .stale(changedKeys: ["probe_radius_px"]))
+        state.ptychography.typedProbeRadiusPixels = nil
         state.ptychography.iterations = 2
         XCTAssertEqual(ProductWorkflow.stalenessVerdict(
             recordedStep: state.recordedReplayStep(for: .singleslicePtychography),
@@ -132,6 +144,30 @@ final class PtychographyReplayTests: XCTestCase {
         let replayed = await state.runSingleslicePtychography(replaying: true)
         XCTAssertEqual(replayed, .published, state.statusText)
         XCTAssertEqual(state.replay.record, before, "a replayed run records nothing")
+    }
+
+    /// #574: without a radius the run says what is missing and starts nothing; one typed in the task is what the run takes, and
+    /// the calibration stays without one. Mutation: the run falls back to the virtual detector's radius - red.
+    func testTheRunNeedsAProbeRadiusAndTakesTheTypedOne() async throws {
+        let state = AppState()
+        await state.openDemoFixture(calibrated: true)
+        if state.calibrationSession.acceleratingVoltage == nil { state.calibrationSession.acceleratingVoltage = 80 }
+        if state.calibrationSession.calibration.rotationRad == nil { state.calibrationSession.calibration.rotationRad = 0 }
+        state.changeMode(.singleslicePtychography)
+        state.ptychography.iterations = 1
+        state.calibrationSession.calibration.probeRadius = nil
+        guard case .failed(let reason) = await state.runSingleslicePtychography() else { return XCTFail(state.statusText) }
+        XCTAssertTrue(reason.contains("needs the probe radius"), reason)
+        XCTAssertNil(state.phaseContrast.singleslicePtychography)
+        XCTAssertFalse(ProductWorkflow.mayRun(.singleslicePtychography, readiness: state.productWorkflowReadiness, isBusy: false))
+
+        state.ptychography.typedProbeRadiusPixels = 5
+        XCTAssertTrue(ProductWorkflow.mayRun(.singleslicePtychography, readiness: state.productWorkflowReadiness, isBusy: false))
+        let outcome = await state.runSingleslicePtychography()
+        XCTAssertEqual(outcome, .published, state.statusText)
+        let recorded = try XCTUnwrap(state.replay.record.steps.first { $0.kind == "ptychography" })
+        XCTAssertEqual(recorded.parameters["probe_radius_px"], "5.0")
+        XCTAssertNil(state.calibrationSession.calibration.probeRadius)
     }
 
     /// A rewind to an earlier ptychography run puts its controls and its probe
@@ -162,7 +198,8 @@ final class PtychographyReplayTests: XCTestCase {
         let refusal = await state.rewindLineage(to: p1)
         XCTAssertNil(refusal, state.statusText)
         XCTAssertEqual(state.ptychography.replaySettings, settings, "every control is the earlier run's")
-        XCTAssertEqual(state.aperture.outer, 9, "and so is the probe radius")
+        XCTAssertEqual(state.ptychographyProbeRadius, 9, "and so is the probe radius")
+        XCTAssertEqual(state.aperture.outer, 12, "the virtual detector is another task's")
         // The reconstruction in memory is the later run's (p2 made it): judged by p2's settings against the
         // restored controls, it reads stale, as a strain map does after a rewind.
         XCTAssertNotEqual(ProductWorkflow.stalenessVerdict(

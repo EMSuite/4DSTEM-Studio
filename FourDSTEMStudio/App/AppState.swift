@@ -1175,6 +1175,7 @@ final class AppState {
             hasOriginProbe: readyKinds.contains(.originProbe),
             hasOrigin: calibrationSession.calibration.originProvenance.readinessProvenance != nil
                 && calibrationSession.calibration.originFitIsSane,
+            hasTypedPtychographyProbeRadius: ptychography.typedProbeRadiusPixels != nil,
             hasRotation: readyKinds.contains(.rotation),
             hasQScale: readyKinds.contains(.qScale),
             hasRScale: readyKinds.contains(.rScale),
@@ -1209,7 +1210,7 @@ final class AppState {
             diskParams: diskDetection.diskParams, learnedDetectorParameters: learnedDetection.replayParameters(for: learnedDetection.detectorClass),
             strainSignature: strain.currentReplaySignature, acomSignature: acomSignature,
             diskPeaksProvenance: resultPresentation.braggVectors?.detectionProvenance,
-            ptychographySettings: ptychography.replaySettings,
+            ptychographySettings: ptychography.replaySettings, ptychographyProbeRadius: ptychographyProbeRadius,
             parallaxSignature: phaseContrast.parallaxCurrentSignature)
     }
 

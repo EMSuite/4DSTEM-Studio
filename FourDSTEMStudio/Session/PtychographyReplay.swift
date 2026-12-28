@@ -9,8 +9,8 @@
 //
 //  What the reconstruction reads, and so what the step carries: the run's
 //  options (iterations, step size, the constraints), the probe it started from
-//  (defocus and the two astigmatism numbers), the probe radius (the aperture's
-//  outer radius, detector pixels) and the physical calibration `resolve` built
+//  (defocus and the two astigmatism numbers), the probe radius (detector
+//  pixels) and the physical calibration `resolve` built
 //  (scan and reciprocal sampling, energy, diffraction origin, R–Q rotation and
 //  transpose). The options and the probe are controls, so the replay puts them
 //  back. The calibration is not a control of this task: the replay checks that
@@ -138,7 +138,7 @@ extension ReplayStepPlan {
         }
 
         package var settings: Settings
-        /// The aperture's outer radius the probe was built with, detector pixels.
+        /// The radius the probe was built with, detector pixels. Before 5.6.0 it was the virtual detector's outer radius (#574).
         package var probeRadiusPixels: Float
         package var calibration: Calibration
 

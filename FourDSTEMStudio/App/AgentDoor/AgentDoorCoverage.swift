@@ -106,6 +106,8 @@ enum AgentDoorCoverage {
         "disk.resetParameters": .tool("reset_disk_detection"),
         "disk.useRingRadius": .tool("set_probe_radius"),
         "dpc.openPrepare": .tool("select_task"),
+        "ptychography.probeRadius": .tool("set_reconstruction"),
+        "ptychography.useCalibratedRadius": .tool("set_reconstruction"),
         "groups.binnedSize": .tool("set_diffraction_groups"),
         "groups.components": .tool("set_diffraction_groups"),
         "groups.emptyHint": .seen,

@@ -540,11 +540,9 @@ extension AppState {
                 acomSession.scope = acomPlan.scope
                 acomSession.quality = acomPlan.quality
             case .ptychography(let ptychographyPlan):
-                // The task's controls and the probe radius (the aperture's outer radius), as the replay puts them back
-                // (`executeReplay`). The calibration it ran with is not a control and stays as it is now.
+                // The task's controls and the probe radius, as the replay puts them back (`executeReplay`). The calibration it ran with is not a control and stays as it is now.
                 ptychography.apply(ptychographyPlan.settings)
-                aperture.outer = ptychographyPlan.probeRadiusPixels
-                aperture.inner = min(aperture.inner, aperture.outer)
+                restorePtychographyProbeRadius(ptychographyPlan.probeRadiusPixels)
             case .ellipse(let a, let b, let thetaDegrees, let provenance):
                 calibrationSession.calibration.ellipseA = a
                 calibrationSession.calibration.ellipseB = b

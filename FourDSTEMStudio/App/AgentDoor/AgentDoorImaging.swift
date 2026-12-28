@@ -60,6 +60,14 @@ extension Mac4DSTEMAgentDoor {
                                     apply: { text, state in
                                         if let mode = named(text, DPCDisplayMode.self) { state.dpc.dpcDisplay = mode }
                                     }),
+                ReconstructionField(parameter: AgentParameter("ptycho_probe_radius_px", .number(0...10_000),
+                                                              summary: "Ptychography: the starting probe's radius, detector pixels, for "
+                                                                  + "this task only; 0 goes back to the calibrated radius."),
+                                    read: { $0.ptychographyProbeRadius.map { Double($0) as Any } ?? NSNull() },
+                                    apply: { text, state in
+                                        guard let v = Float(text) else { return }
+                                        state.ptychography.typedProbeRadiusPixels = v > 0 ? v : nil
+                                    }),
                 number("ptycho_defocus_angstrom", -1e6...1e6, "Ptychography: the probe's defocus, Å (py4DSTEM's defocus; C10 = -defocus).", p, \.defocusAngstrom),
                 number("ptycho_c12a_angstrom", -1e6...1e6, "Ptychography: astigmatism C12a, Å.", p, \.c12aAngstrom),
                 number("ptycho_c12b_angstrom", -1e6...1e6, "Ptychography: astigmatism C12b, Å.", p, \.c12bAngstrom),

@@ -644,20 +644,13 @@ package actor H5Reader: FourDDataSource {
         if out.rSize == nil || out.qSize == nil {
             let parent = "/" + components.dropLast().joined(separator: "/")
             let (rIndex, qIndex) = lastStoredRank == 3 ? (0, 2) : (1, 3)
-            func axis(_ i: Int) -> (size: Double, units: String)? {
+            func axis(_ i: Int, isScan: Bool) -> (size: Double, units: String)? {
                 let path = parent + "/axis-\(i)"
-                guard let scale = readDoubleAttribute("scale", onObjectPath: path), scale.isFinite, scale > 0,
-                      let units = stringAttribute("units", onPath: path) else { return nil }
-                return (scale, Self.hyperSpyUnit(units))
+                guard let scale = readDoubleAttribute("scale", onObjectPath: path), let units = stringAttribute("units", onPath: path) else { return nil }
+                return Self.hyperSpyPixel(scale: scale, units: units, isScan: isScan)
             }
-            if out.rSize == nil, let a = axis(rIndex),
-               CalibrationUnitConversion.canonicalEditableRealUnit(a.units) != nil
-                || ["µm", "um", "micron"].contains(a.units.lowercased()) {
-                out.rSize = a.size; out.rUnits = a.units
-            }
-            if out.qSize == nil, let a = axis(qIndex), CalibrationUnitConversion.canonicalEditableReciprocalUnit(a.units) != nil {
-                out.qSize = a.size; out.qUnits = a.units
-            }
+            if out.rSize == nil, let a = axis(rIndex, isScan: true) { out.rSize = a.size; out.rUnits = a.units }
+            if out.qSize == nil, let a = axis(qIndex, isScan: false) { out.qSize = a.size; out.qUnits = a.units }
         }
 
         let hasCalibration = out.rSize != nil || out.qSize != nil
@@ -666,6 +659,15 @@ package actor H5Reader: FourDDataSource {
             || out.qrRotationRad != nil || out.probeSemiangle != nil
             || out.originMaps != nil
         return hasCalibration ? out : nil
+    }
+
+    /// The pixel size a HyperSpy axis states, for an axis of the scan or of the detector; nil with a unit this app does not know. A
+    /// negative scale is an axis that counts backwards (HyperSpy writes it for a flipped scan): its size is as good.
+    package nonisolated static func hyperSpyPixel(scale: Double, units: String, isScan: Bool) -> (size: Double, units: String)? {
+        let units = hyperSpyUnit(units)
+        let isKnown = isScan ? CalibrationUnitConversion.canonicalEditableRealUnit(units) != nil || ["µm", "um", "micron"].contains(units.lowercased())
+            : CalibrationUnitConversion.canonicalEditableReciprocalUnit(units) != nil
+        return isKnown && scale.isFinite && scale != 0 ? (abs(scale), units) : nil
     }
 
     /// A HyperSpy axis unit without its LaTeX markup: "$A^{-1}$" is "A^-1". Nothing else changes.

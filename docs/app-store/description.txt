@@ -5,7 +5,7 @@ Move a detector and the virtual image follows. Change a calibration or a fit set
 Try it without data of your own: Try Demo Data in the welcome window opens a built-in dataset.
 
 OPEN YOUR FILES
-py4DSTEM and other EMD/HDF5 files, Gatan DM3 and DM4, DECTRIS ARINA scans, NanoMEGAS blockfiles, and Merlin MIB and EMPAD RAW (experimental). Crop, bin or filter hot pixels without touching the source file. Quick Look shows Finder thumbnails and spacebar previews of 4D-STEM HDF5 files.
+py4DSTEM and other EMD/HDF5 files, HyperSpy .hspy and .zspy, Gatan DM3 and DM4, DECTRIS ARINA scans, NanoMEGAS blockfiles, NumPy .npy arrays, and Merlin MIB and EMPAD RAW (experimental). Crop, bin or filter hot pixels without touching the source file. Quick Look shows Finder thumbnails and spacebar previews of 4D-STEM HDF5 files.
 
 WORKSPACES
 • Prepare: inspect the dataset and calibrate the probe and origin (also from the Bragg peaks, for crystals with strong disks), elliptical distortion, the rotation between real and reciprocal space, and the reciprocal pixel size from a known crystal.

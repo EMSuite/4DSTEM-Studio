@@ -112,7 +112,7 @@ final class AgentFolder {
     }
 
     /// One page of the files in the folder and its subfolders (hidden ones and packages' insides left out), sorted by path:
-    /// relative path, size in bytes and modification date (ISO 8601). `under` keeps one subfolder; `pattern` is a shell glob
+    /// relative path, size in bytes (null for a dataset that is a folder) and modification date (ISO 8601). `under` keeps one subfolder; `pattern` is a shell glob
     /// (`*.h5`, `maps/*_strain.*`) matched against the file name, or against the whole relative path when it holds a `/`
     /// (#515). `offset` and `limit` page through the sorted list; `total` counts every match, so a script knows when it has all.
     func listing(under: String? = nil, pattern: String? = nil, offset: Int = 0,
@@ -136,7 +136,9 @@ final class AgentFolder {
         var found: [(path: String, values: URLResourceValues)] = []
         var truncated = false
         for case let file as URL in walk {
-            guard let values = try? file.resourceValues(forKeys: Set(keys)), values.isRegularFile == true else { continue }
+            let isDataset = FileRouting.isFolderDataset(file)
+            if isDataset { walk.skipDescendants() }                      // thousands of chunks
+            guard let values = try? file.resourceValues(forKeys: Set(keys)), isDataset || values.isRegularFile == true else { continue }
             let inside = Self.canonical(file)
             guard contains(inside) else { continue }   // a link that leads out is not listed
             let path = relativePath(of: inside)
@@ -150,7 +152,7 @@ final class AgentFolder {
         found.sort { $0.path < $1.path }
         let dates = ISO8601DateFormatter()
         let page = found.dropFirst(max(offset, 0)).prefix(max(limit, 0)).map { item -> [String: Any] in
-            var entry: [String: Any] = ["path": item.path, "bytes": item.values.fileSize ?? 0]
+            var entry: [String: Any] = ["path": item.path, "bytes": item.values.isRegularFile == true ? item.values.fileSize ?? 0 : NSNull()]
             if let date = item.values.contentModificationDate { entry["modified"] = dates.string(from: date) }
             return entry
         }

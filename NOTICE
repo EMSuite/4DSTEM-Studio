@@ -50,7 +50,8 @@ FormatoKit (a Swift package the app is built with)
 
 The app links FormatoKit (https://github.com/EMSuite/FormatoKit, tag 0.21.0, commit
 346385f7a5812b6d0b388db804fa771ecc70e0e9), Copyright (C) 2026 Paul Lobpreis, GPL-3.0-only,
-for its file readers (HDF5 and EMD, DM3/DM4, Velox EMD, Merlin MIB, EMPAD RAW, DECTRIS ARINA, NanoMEGAS blockfiles),
+for its file readers (HDF5 and EMD, DM3/DM4, Velox EMD, Merlin MIB, EMPAD RAW, DECTRIS ARINA, NanoMEGAS blockfiles,
+NumPy arrays, HyperSpy's .hspy and .zspy),
 its HDF5 layer and lock (`HDF5Serial`), and the HDF5, libaec and libsz frameworks listed under Bundled third-party
 libraries below. Its own third-party notices (eXSpy and RosettaSciIO, whose rules its readers port, among them) are in
 its NOTICE.

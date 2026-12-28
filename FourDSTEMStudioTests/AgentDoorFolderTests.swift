@@ -103,6 +103,21 @@ final class AgentDoorFolderTests: XCTestCase {
         XCTAssertTrue(out.refused, out.text)
     }
 
+    /// HyperSpy's .zspy is a folder of many files: one entry, and a path that open_file takes, unlike any other folder.
+    /// Mutation: list its parts, or refuse it as a folder - red.
+    func testAZspyFolderIsOneFile() async throws {
+        Mac4DSTEMAgentDoor.folder.use(folder: root)
+        let store = root.appendingPathComponent("sub/scan.zspy/Experiments")
+        try FileManager.default.createDirectory(at: store, withIntermediateDirectories: true)
+        try Data("0".utf8).write(to: store.appendingPathComponent("0"))
+        let listed = try await call("list_agent_folder", ["path": "sub"])
+        let files = try XCTUnwrap((try JSONSerialization.jsonObject(with: Data(listed.text.utf8)) as? [String: Any])?["files"] as? [[String: Any]])
+        XCTAssertEqual(files.compactMap { $0["path"] as? String }, ["sub/b.h5", "sub/scan.zspy"])
+        XCTAssertTrue(files.last?["bytes"] is NSNull, "\(files)")
+        XCTAssertTrue(FileRouting.isFolderDataset(root.appendingPathComponent("sub/scan.zspy")))
+        XCTAssertFalse(FileRouting.isFolderDataset(root.appendingPathComponent("sub")))
+    }
+
     /// #515: a save may name sub-folders inside the Agent folder; they are made, and one that leads out by a link is refused.
     /// Mutation: the target's folder not checked after it is made - red at the link.
     func testSavesMayNameSubFoldersInsideTheFolder() throws {

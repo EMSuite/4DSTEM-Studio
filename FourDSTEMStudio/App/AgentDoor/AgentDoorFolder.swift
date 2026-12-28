@@ -39,7 +39,8 @@ extension Mac4DSTEMAgentDoor {
                   summary: "The files in the Agent folder the person chose in Settings > Agents (and its subfolders): path relative to "
                       + "the folder, size in bytes, modification date, sorted by path, and the folder's absolute path. path keeps one "
                       + "subfolder, pattern a shell glob (*.h5; with a / it matches the whole path), offset and limit page through "
-                      + "the list: total counts every match. open_file opens one; the save tools save into the folder.",
+                      + "the list: total counts every match. A HyperSpy .zspy that is a folder is one entry, its bytes null. open_file opens "
+                      + "one; the save tools save into the folder.",
                   input: .noWindow,
                   parameters: [
                       AgentParameter("path", .text, summary: "A subfolder, relative to the Agent folder; leave out for all of it."),
@@ -83,7 +84,8 @@ extension Mac4DSTEMAgentDoor {
             case .failure(let refusal): return .refusal(status: 404, message: refusal.message)
             }
             var isFolder: ObjCBool = false
-            guard FileManager.default.fileExists(atPath: file.path, isDirectory: &isFolder), !isFolder.boolValue else {
+            guard FileManager.default.fileExists(atPath: file.path, isDirectory: &isFolder),
+                  !isFolder.boolValue || FileRouting.isFolderDataset(file) else {
                 return .refusal(status: 404, message: noFileMessage(file))
             }
             // Busy from this answer on, not from the moment the open's own loading stage begins (#266: about a second later): the

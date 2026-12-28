@@ -74,9 +74,9 @@ final class DetectorScanReaderTests: XCTestCase {
         XCTAssertGreaterThan(stored.max() ?? 0, 100)
 
         let halted = try await DetectorScanReader(arinaMaster: fixture("halted_master.h5")).discoverPrimaryDataset()
-        XCTAssertEqual(halted.shape, [4, 6, 16, 16])
-        XCTAssertEqual(halted.openingNote, "The file does not state the scan's shape: it was read as 4 lines of 6, one line for each trigger of the detector. "
-            + "The scan was stopped after 9 of its 24 patterns: the missing ones read as 0.")
+        XCTAssertEqual(halted.shape, [2, 6, 16, 16], "the lines it began: the detector can wait for more triggers than the scan has lines")
+        XCTAssertEqual(halted.openingNote, "The file does not state the scan's shape: it was read as 2 lines of 6, one line for each trigger of the detector. "
+            + "The scan was stopped after 9 of its 12 patterns: the missing ones read as 0.")
     }
 
     /// The counts planted in wide, but for 0 in pixel (3, 5), which holds "no count" in the file.

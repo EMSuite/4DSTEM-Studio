@@ -1,9 +1,9 @@
 //
 //  DetectorScanReader.swift
-//  Role: DECTRIS ARINA scans (a `_master.h5` and its data files) and NanoMEGAS blockfiles (`.blo`) as a `FourDDataSource`. FormatoKit's
-//        `ArinaReader` and `BlockfileReader` read the files; this keeps the app's side: the descriptor, the LoadView crops and binning,
-//        the refusals, and the note an open shows. One actor for both: each is a kit array of scan rows, scan columns, detector rows,
-//        detector columns at its stored counts.
+//  Role: DECTRIS ARINA scans (a `_master.h5` and its data files), NanoMEGAS blockfiles (`.blo`), NumPy arrays (`.npy`) and HyperSpy's
+//        `.zspy` stores as a `FourDDataSource`. FormatoKit's readers read the files; this keeps the app's side: the descriptor, the
+//        LoadView crops and binning, the refusals, and the note an open shows. One actor for all: each is a kit array of scan rows,
+//        scan columns, detector rows, detector columns at its stored type.
 //        DEVIATION from RosettaSciIO, which gives them as stored: a pixel the ARINA's own mask marks and that holds the "no count"
 //        value (every bit set) reads as 0, what the detector writes itself when it applies its mask. Left in, three such pixels of a
 //        public scan (Zenodo 24444990) outweigh the rest of each pattern.
@@ -14,11 +14,15 @@ import FormatoArina
 import FormatoBlockfile
 import FormatoCore
 import FormatoHDF5
+import FormatoHSPY
+import FormatoNPY
 
 package actor DetectorScanReader: FourDDataSource {
     private let path: String
     private let descriptor: DatasetDescriptor
     private let array: any FormatoLazyArray
+    /// False for a line of patterns, whose array has one scan axis.
+    private let hasScanRows: Bool
     private let calibration: PixelCalibration?
     private let kilovolts: Double?
     /// Pixels the detector masks, as row times columns plus column.
@@ -71,29 +75,88 @@ package actor DetectorScanReader: FourDDataSource {
                   chunkShape: nil, maskedPixels: [], liveness: watch, notes: notes)
     }
 
+    /// A NumPy array of four dimensions, or a stack of patterns. It states its dimensions and nothing else.
+    package init(numpy path: String, liveness injected: MappingLiveness? = nil) throws {
+        let watch = try injected ?? vendorLiveness(path: path)
+        var scan: NPYReader, notes: [String] = []
+        do {
+            scan = try NPYReader(path: path)
+            if scan.signal.array.shape.count == 3 {
+                let patterns = scan.signal.array.shape[0], side = Int(Double(patterns).squareRoot().rounded())
+                let isSquare = side * side == patterns
+                scan = try NPYReader(path: path, scanShape: isSquare ? (side, side) : (1, patterns))
+                notes.append("The file does not state the scan's shape: its \(patterns) patterns were read as "
+                    + (isSquare ? "a square of \(side) x \(side)." : "one line."))
+            }
+        } catch { throw Self.refusal(error, path: path) }
+        let shape = scan.signal.array.shape
+        guard shape.count == 4 else {
+            throw VendorRawError.refused("\(displayFileName(path)) holds \(shape.count == 2 ? "one image" : "an array of \(shape.count) dimensions"), not a 4D dataset.")
+        }
+        if scan.isTransposed {
+            notes.append("The file is in Fortran order: its dimensions \(Self.sizes(scan.storedShape)) were read in reverse, the scan first.")
+        }
+        self.init(path: path, files: [path], signal: scan.signal, datasetPath: "/numpy/npy", format: "NumPy",
+                  chunkShape: nil, maskedPixels: [], liveness: watch, notes: notes, pixel: { _, _ in nil })
+    }
+
+    /// HyperSpy's `.zspy` store, a zip archive or a folder: its first 4D signal, or its first line of patterns.
+    package init(hyperSpyStore path: String, liveness injected: MappingLiveness? = nil) throws {
+        let watch = try injected ?? vendorLiveness(path: path)
+        let url = URL(fileURLWithPath: path)
+        let signal: FormatoLazySignal, name: String
+        var notes: [String] = []
+        do {
+            let listed = try HSPYReader.experiments(url: url)
+            // HyperSpy says which axes are the scan's.
+            let scans = listed.filter { [[true, true, false, false], [true, false, false]].contains($0.axes.map(\.navigate)) }
+            guard let chosen = scans.first(where: { $0.shape.count == 4 }) ?? scans.first else {
+                if let refusal = listed.compactMap(\.refusal).first { throw refusal }
+                throw VendorRawError.refused("\(displayFileName(path)) holds no scan of diffraction patterns, only signals of "
+                    + listed.map { Self.sizes($0.shape) }.joined(separator: ", ") + " values.")
+            }
+            if listed.count > 1 { notes.append("The file holds \(listed.count) signals: \"\(chosen.name)\" was opened.") }
+            signal = try HSPYReader.read(url: url, experiment: chosen.name)
+            name = chosen.name
+        } catch { throw Self.refusal(error, path: path) }
+        self.init(path: path, files: FileRouting.isFolderDataset(url) ? [] : [path], signal: signal, datasetPath: "/Experiments/\(name)/data",
+                  format: "HyperSpy", chunkShape: nil, maskedPixels: [], liveness: watch, notes: notes,
+                  pixel: { H5Reader.hyperSpyPixel(scale: $0.scale, units: $0.units, isScan: $1) })
+    }
+
+    /// `pixel` is what an axis states of the size of a pixel; its second argument is true for an axis of the scan. Without it the scan
+    /// step only: the detector's pixel is in nobody's reciprocal unit (a blockfile states centimetres on the camera).
     private init(path: String, files: [String], signal: FormatoLazySignal, datasetPath: String, format: String, chunkShape: [Int]?,
-                 maskedPixels: [Int], liveness: MappingLiveness, notes: [String]) {
+                 maskedPixels: [Int], liveness: MappingLiveness, notes: [String],
+                 pixel: (FormatoAxis, Bool) -> (size: Double, units: String)? = { axis, isScan in
+                     isScan && !axis.units.isEmpty && axis.scale.isFinite && axis.scale > 0 ? (axis.scale, axis.units) : nil
+                 }) {
         self.path = path
         let sizes = files.map { (try? FileManager.default.attributesOfItem(atPath: $0)[.size]) as? NSNumber }
-        fileByteCount = sizes.contains(nil) ? nil : sizes.reduce(0) { $0 + ($1?.intValue ?? 0) }
+        fileByteCount = sizes.isEmpty || sizes.contains(nil) ? nil : sizes.reduce(0) { $0 + ($1?.intValue ?? 0) }
         array = signal.array
+        hasScanRows = signal.array.shape.count == 4
         self.maskedPixels = maskedPixels
         self.liveness = liveness
         // 0 is a field nobody filled in.
         kilovolts = signal.metadata["Acquisition_instrument.TEM.beam_energy"]?.value.number.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
-        // The scan step only: the detector's pixel is in nobody's reciprocal unit (a blockfile states centimetres on the camera).
-        let y = signal.axes[0], x = signal.axes[1]
         var notes = notes
-        if x.units.isEmpty || !(x.scale.isFinite && x.scale > 0 && y.scale.isFinite && y.scale > 0) {
-            calibration = nil
-        } else if abs(x.scale - y.scale) > 0.001 * x.scale {
-            calibration = nil
-            let steps = [x, y].map { String(format: "%.4g", $0.scale) }
-            notes.append("The scan steps differ (\(steps[0]) \(x.units) along x, \(steps[1]) \(x.units) along y): no scan step was taken from the file.")
-        } else {
-            calibration = PixelCalibration(rSize: x.scale, rUnits: x.units)
+        /// The size both axes state. One each cannot be used. Units are compared by their label: a public scan says "1 / nm" on one
+        /// axis and "nm^-1" on the other.
+        func shared(_ axes: ArraySlice<FormatoAxis>, isScan: Bool, _ differ: String, _ untaken: String) -> (size: Double, units: String)? {
+            guard let last = axes.last, let first = axes.first, let x = pixel(last, isScan), let y = pixel(first, isScan) else { return nil }
+            guard CalibrationUnitConversion.displayLabel(x.units) == CalibrationUnitConversion.displayLabel(y.units), abs(x.size - y.size) <= 0.001 * x.size else {
+                let steps = [x, y].map { String(format: "%.4g", $0.size) + " " + $0.units }
+                notes.append("\(differ) (\(steps[0]) along x, \(steps[1]) along y): \(untaken) was taken from the file.")
+                return nil
+            }
+            return x
         }
-        descriptor = DatasetDescriptor(filePath: path, datasetPath: datasetPath, shape: signal.array.shape,
+        let step = shared(signal.axes.dropLast(2), isScan: true, "The scan steps differ", "no scan step")
+        let detector = shared(signal.axes.suffix(2), isScan: false, "The detector's pixel sizes differ", "no detector pixel size")
+        calibration = step == nil && detector == nil ? nil
+            : PixelCalibration(rSize: step?.size, rUnits: step?.units, qSize: detector?.size, qUnits: detector?.units)
+        descriptor = DatasetDescriptor(filePath: path, datasetPath: datasetPath, shape: (hasScanRows ? [] : [1]) + signal.array.shape,
                                        dtypeDescription: "\(signal.array.dataType.rawValue) (\(format))", chunkShape: chunkShape,
                                        openingNote: notes.isEmpty ? nil : notes.joined(separator: " "))
     }
@@ -115,9 +178,12 @@ package actor DetectorScanReader: FourDDataSource {
         }
     }
 
+    /// "3 x 4 x 16 x 16"
+    private static func sizes(_ shape: [Int]) -> String { shape.map(String.init).joined(separator: " x ") }
+
     package func discoverPrimaryDataset() throws -> DatasetDescriptor { descriptor }
 
-    /// One pattern is one unit in both formats: a scan crop skips patterns, a detector crop is cut out of a pattern read whole.
+    /// One pattern is one unit: a scan crop skips patterns, a detector crop is cut out of a pattern read whole.
     package nonisolated func loadPushdown(for view: LoadView) -> LoadPushdown { .scanOnly }
 
     /// One check per public read; latches on the first failure.
@@ -139,13 +205,13 @@ package actor DetectorScanReader: FourDDataSource {
     private func stored(_ view: LoadView, viewRows: Range<Int>, viewColumns: Range<Int>) throws -> FormatoArray {
         try requireDiskAlive()
         let slab = try vendorStoredSlab(array, view: view, viewRows: viewRows, viewColumns: viewColumns,
-                                        detector: (descriptor.qy, descriptor.qx), path: path, refusal: Self.refusal(_:path:))
+                                        detector: (descriptor.qy, descriptor.qx), hasScanY: hasScanRows, path: path, refusal: Self.refusal(_:path:))
         return try withoutFlags(slab, crop: view.readDetectorCrop)
     }
 
     /// The slab with 0 in the masked pixels that hold no count.
     private func withoutFlags(_ slab: FormatoArray, crop: AxisCrop?) throws -> FormatoArray {
-        let height = slab.shape[2], width = slab.shape[3], size = slab.dataType.byteSize
+        let width = slab.shape[slab.shape.count - 1], height = slab.shape[slab.shape.count - 2], size = slab.dataType.byteSize
         guard [.uint8, .uint16, .uint32].contains(slab.dataType) else { return slab }
         let inside = maskedPixels.compactMap { pixel -> Int? in
             let row = pixel / descriptor.qx - (crop?.yOffset ?? 0), column = pixel % descriptor.qx - (crop?.xOffset ?? 0)

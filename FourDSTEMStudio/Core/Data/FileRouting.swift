@@ -12,6 +12,7 @@ import FormatoCore
 import FormatoEMD
 import FormatoMSA
 import SpectroCore
+import UniformTypeIdentifiers
 
 /// Where an Open goes.
 package nonisolated enum OpenRoute: Equatable, Sendable {
@@ -23,7 +24,11 @@ package nonisolated enum OpenRoute: Equatable, Sendable {
     case arina
     /// A NanoMEGAS blockfile (`.blo`): `DetectorScanReader`.
     case blockfile
-    /// HDF5 (py4DSTEM, EMD, Velox with a cube): `H5Reader`.
+    /// A NumPy array (`.npy`): `DetectorScanReader`.
+    case numpy
+    /// HyperSpy's `.zspy`, a Zarr store as a zip archive or a folder: `DetectorScanReader`.
+    case hyperSpyStore
+    /// HDF5 (py4DSTEM, EMD, HyperSpy's .hspy, Velox with a cube): `H5Reader`.
     case hdf5
     /// A single spectrum (`.msa`): the Spectroscopy room as a one-pixel spectrum image.
     case singleSpectrum
@@ -34,7 +39,19 @@ package nonisolated enum OpenRoute: Equatable, Sendable {
 package nonisolated enum FileRouting {
     /// The extensions File › Open and the other dataset pickers offer. HyperSpy's .hspy is HDF5 and routes by its first bytes
     /// like .h5 (#458); it was missing here, so the panel greyed it out.
-    package static let openPanelExtensions = ["h5", "hdf5", "hspy", "emd", "dm4", "dm3", "mib", "raw", "xml", "blo"]
+    package static let openPanelExtensions = ["h5", "hdf5", "hspy", "emd", "dm4", "dm3", "mib", "raw", "xml", "blo", "npy", "zspy"]
+
+    /// Those extensions as types for a file picker. A .zspy can also be a folder: Info.plist declares it as a package, so a picker and
+    /// the Finder show it as one item, and it has a type of its own.
+    package static var openPanelTypes: [UTType] {
+        (openPanelExtensions.map { UTType(filenameExtension: $0) } + [UTType(filenameExtension: "zspy", conformingTo: .package)]).compactMap { $0 }
+    }
+
+    /// Whether `url` is a dataset that is a folder: HyperSpy writes a .zspy as one unless it is told otherwise.
+    package static func isFolderDataset(_ url: URL) -> Bool {
+        var isFolder: ObjCBool = false
+        return url.pathExtension.lowercased() == "zspy" && FileManager.default.fileExists(atPath: url.path, isDirectory: &isFolder) && isFolder.boolValue
+    }
 
     /// The route for `path`. `.raw` is EMPAD's data file (the kit names only its `.xml`); a file whose extension the kit does not
     /// know but whose first bytes are HDF5 still goes to the HDF5 reader, as every unknown extension did before.
@@ -45,6 +62,8 @@ package nonisolated enum FileRouting {
         case .digitalMicrograph: return .digitalMicrograph
         case .merlinMIB: return .merlinMIB
         case .empad: return .empad
+        case .npy: return .numpy
+        case .hyperSpy where ext == "zspy": return .hyperSpyStore
         // FormatoKit 0.19 names HyperSpy's .hspy (it sniffed as unknown and reached the HDF5 reader by its signature): the same route.
         case .hdf5, .veloxEMD, .hyperSpy:
             if let master = arinaMaster(ofDataFile: path) {

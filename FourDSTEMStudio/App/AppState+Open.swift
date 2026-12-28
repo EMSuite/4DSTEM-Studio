@@ -266,6 +266,8 @@ extension AppState {
         case .empad: return try EMPADReader(path: url.path)
         case .arina: return try DetectorScanReader(arinaMaster: url.path)
         case .blockfile: return try DetectorScanReader(blockfile: url.path)
+        case .numpy: return try DetectorScanReader(numpy: url.path)
+        case .hyperSpyStore: return try DetectorScanReader(hyperSpyStore: url.path)
         case .hdf5: return try H5Reader(path: url.path)
         case .singleSpectrum:
             throw SimpleError("\(url.lastPathComponent) is a single spectrum: it opens in the Spectroscopy room, not as a 4D dataset.")

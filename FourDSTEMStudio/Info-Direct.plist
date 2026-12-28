@@ -43,6 +43,42 @@
 				</array>
 			</dict>
 		</dict>
+		<!-- HyperSpy's .zspy is a folder of small files, or the same packed in one zip archive. The folder is a package: the Finder and
+		     the open panel then show it as one item (a right click still shows its contents). -->
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>org.hyperspy.zspy</string>
+			<key>UTTypeDescription</key>
+			<string>HyperSpy signal</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>zspy</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>org.hyperspy.zspy-folder</string>
+			<key>UTTypeDescription</key>
+			<string>HyperSpy signal</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>com.apple.package</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>zspy</string>
+				</array>
+			</dict>
+		</dict>
 	</array>
 	<key>CFBundleDocumentTypes</key>
 	<array>
@@ -63,6 +99,20 @@
 				<string>dm3</string>
 				<string>mib</string>
 				<string>blo</string>
+				<string>npy</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>HyperSpy signal</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>org.hyperspy.zspy</string>
+				<string>org.hyperspy.zspy-folder</string>
 			</array>
 		</dict>
 		<!-- Companion files (mac4DSTEM#120): a .mib's .hdr, an EMPAD .xml/.raw pair. NSIsRelatedItemType lets the sandboxed

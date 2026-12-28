@@ -63,7 +63,7 @@ that lead out (`..`, links) are refused.
 
 | Tool | Does |
 |---|---|
-| `list_agent_folder` | the files in the folder and its subfolders (looks only) |
+| `list_agent_folder` | the files in the folder and its subfolders (looks only); a HyperSpy `.zspy` that is a folder is one entry, its `bytes` null |
 | `open_file` | opens one in the window, as File > Open does (needs "Let agents run analyses"); as there, a spectrum image opened in a window that holds a 4D scan, or a 4D file in a window that holds only a spectrum image, opens in a new window, which `list_windows` then names (#323) |
 | `save_result_image` | saves the displayed result there as File > Export > Result Image does, with its provenance; needs "Let agents save results there" too, off by default; a name that exists is refused, so no file is ever replaced |
 

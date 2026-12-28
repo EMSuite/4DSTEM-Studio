@@ -134,14 +134,14 @@ extension AppState {
             return
         }
         calibrationSession.provenance.ellipse = .measuredInApp
-        calibrationSession.calibration.qPixelSize = fit.invAngstromPerPixel
-        calibrationSession.calibration.qPixelUnits = "Å⁻¹"
-        calibrationSession.provenance.qScale = .measuredInApp
+        acceptMeasuredQ(fit.invAngstromPerPixel, caveat: nil)
         spotDistortion.clear()
         if navigation.analysisMode == .disks, let vectors = resultPresentation.braggVectors, let descriptor {
             showBraggMap(vectors, descriptor: descriptor)
         }
         statusText = fit.appliedLine()
         recordEllipseCalibrationRun()
+        recordQCalibrationRun(details: ["method": "spot_distortion"])
+        rederiveDisplayedDPCForScaleChange()
     }
 }

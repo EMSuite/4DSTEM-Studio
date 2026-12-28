@@ -282,7 +282,7 @@ extension AppState {
         switch run {
         case OriginMethod.centreOfMass.rawValue?: return "centre_of_mass"
         case OriginMethod.friedel.rawValue?: return "friedel"
-        case "bragg_peaks"?, "manual"?, "restored"?: return run!
+        case "bragg_peaks"?, "manual"?: return run!
         default:
             switch calibrationSession.calibration.originProvenance {
             case .geometricDefault: return NSNull()
@@ -348,9 +348,14 @@ extension AppState {
     /// select_scan_position answers before the pattern loads and the live detection runs.
     var agentPatternReady: Bool {
         let patternIn = patternDisplayMode != .current || currentPatternScan == selectedScan
+        return patternIn && agentDisksReady
+    }
+
+    /// The disk half: in the Disks task with a kernel, the detection on the pattern shown has finished with the settings in force.
+    /// A tool that changes a setting waits for this alone (#573): it loads no pattern, so it must not wait for one.
+    var agentDisksReady: Bool {
         let detecting = diskDetection.liveDetectionInFlight || diskDetection.liveDetectionPending
-        let disksIn = navigation.analysisMode != .disks || probeKernel == nil || detectedPatternScan == currentPatternScan
-        return patternIn && !detecting && disksIn
+        return !detecting && (navigation.analysisMode != .disks || probeKernel == nil || detectedPatternScan == currentPatternScan)
     }
 
     private var agentPattern: Any {
@@ -400,8 +405,8 @@ extension AppState {
                 "failure": AgentJSON.orNull(diagnostics.detectionFailure),
             ] as [String: Any]
         }
-        out["scan_summary"] = NSNull()   // said, not left out: no whole-scan detection has finished, or the last was cancelled (#266)
-        if let summary = completedDiskSummary {
+        out["scan_summary"] = NSNull()   // said, not left out: this window holds no whole-scan detection (#266)
+        if let summary = completedDiskSummary ?? restoredDiskSummary {
             out["scan_summary"] = [
                 "positions": summary.positionCount,
                 "total_disks": summary.totalPeakCount,
@@ -410,7 +415,7 @@ extension AppState {
                 "maximum_per_position": summary.maximumPeakCount,
                 "positions_without_disks": summary.zeroPeakPositionCount,
                 "positions_at_the_maximum": summary.atMaximumPositionCount,
-                "positions_failed": summary.failedPositionCount,
+                "positions_failed": completedDiskSummary == nil ? NSNull() as Any : summary.failedPositionCount as Any,   // not saved (#569)
                 "warnings": summary.warnings,
             ] as [String: Any]
         }

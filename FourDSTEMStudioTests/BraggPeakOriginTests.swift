@@ -57,6 +57,35 @@ final class BraggPeakOriginTests: XCTestCase {
         XCTAssertEqual(maps.fittedY[20], want.y, accuracy: 1e-3)
     }
 
+    /// #575: the mean origin and the fit residual of a large scan are sums of a million numbers. Red before: summed in Float32,
+    /// they drift with the scan's size.
+    func testTheMeanOriginOfALargeScanKeepsItsDecimals() throws {
+        let side = 1024, count = side * side
+        var calibration = Calibration()
+        calibration.origin = OriginMaps(width: side, height: side,
+                                        measuredX: [Float](repeating: 127.4, count: count), measuredY: [Float](repeating: 126.7, count: count),
+                                        fittedX: [Float](repeating: 127.3, count: count), fittedY: [Float](repeating: 126.7, count: count))
+        let mean = try XCTUnwrap(calibration.meanOrigin)
+        XCTAssertEqual(mean.x, 127.3, accuracy: 1e-4)
+        XCTAssertEqual(mean.y, 126.7, accuracy: 1e-4)
+        XCTAssertEqual(try XCTUnwrap(calibration.origin?.rmsResidual), 0.1, accuracy: 1e-4)
+    }
+
+    /// #575: the residual counts every position, the ones the robust fit left out too, and both texts say so.
+    /// Red before: "over 73% of positions".
+    func testTheResidualSaysItCoversAllPositions() throws {
+        var calibration = Calibration()
+        calibration.origin = OriginMaps(width: 2, height: 1, measuredX: [40, 48], measuredY: [32, 32], fittedX: [32, 32], fittedY: [32, 32],
+                                        excludedFraction: 0.27)
+        calibration.originProvenance = .fitted
+        calibration.probeRadius = 4
+        let judgement = try XCTUnwrap(calibration.originFitJudgement)
+        XCTAssertTrue(judgement.contains("over all scan positions, 27% of them left out of the fit"), judgement)
+        let report = CalibrationReadinessReport.make(calibration: calibration, provenance: CalibrationProvenance())
+        let row = try XCTUnwrap(report.items.first { $0.kind == .originProbe })
+        XCTAssertTrue(row.detail.contains("over all positions (27% of them left out of the fit as outliers)"), row.detail)
+    }
+
     func testNoPeaksIsRefusedWithASentence() {
         let empty = BraggVectors(scanWidth: 2, scanHeight: 1, peaks: [[], []])
         XCTAssertThrowsError(try OriginCalibration.fromBraggPeaks(empty, qy: 32, qx: 32)) { error in

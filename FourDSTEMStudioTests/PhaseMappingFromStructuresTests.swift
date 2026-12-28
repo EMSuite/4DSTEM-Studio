@@ -158,4 +158,15 @@ final class PhaseMappingFromStructuresTests: XCTestCase {
                        + insideAGrain.prefix(12).map { "(\($0 % width),\($0 / width))" }.joined(separator: " ") + "; \(state.statusText)")
         XCTAssertLessThanOrEqual(outside.count, 48, "more than two grain boundary columns called a phase (DiffractoKit#103); \(state.statusText)")
     }
+
+    /// #568. Mutation: the warning dropped, or said under Prepare's own limit - red.
+    func testADistortionFitThatLeavesMoreThanHalfAPixelIsSaid() {
+        XCTAssertNil(AppState.distortionResidualWarning(pixels: 0.49))
+        XCTAssertTrue(AppState.distortionResidualWarning(pixels: 1.27)?.contains("1.27 px left over") == true)
+    }
+
+    /// #568. Mutation: the phases that learned nothing left unnamed - red.
+    func testThePhasesTheRankingLeavesOutAreNamed() {
+        XCTAssertEqual(PhaseVariantRequest.unranked(["T1", "S", "theta"], relationshipCounts: [2, 0, 0]), ["S", "theta"])
+    }
 }

@@ -555,6 +555,8 @@ final class AppState {
     @ObservationIgnored var detectedPatternScan: ScanPos?
     var currentDiskDiagnostics: DiskDetectionPatternDiagnostics?
     var completedDiskSummary: DiskDetectionScanSummary?
+    /// The same for disks restored from a session, until a detection runs.
+    var restoredDiskSummary: DiskDetectionScanSummary?
     @ObservationIgnored var liveDetectionRequest: UInt64 = 0
     /// Seam 3: the disk-detection run controls'
     /// one owner. Every reader goes there directly; there are no forwarding
@@ -903,7 +905,7 @@ final class AppState {
     func braggQualityReasons(originKind: DSTEMCore.Calibration.ReferenceOriginKind) -> [String] {
         gates.originReasons(kind: originKind, calibration: calibrationSession.calibration,
                             provenance: calibrationSession.provenance)
-            + (completedDiskSummary?.warnings ?? []).map { "Disk detection: " + $0 }
+            + ((completedDiskSummary ?? restoredDiskSummary)?.warnings ?? []).map { "Disk detection: " + $0 }
     }
 
     /// Why the displayed result's badge reads as it does: its recorded reasons, and the missing ellipse of a strain map. The
@@ -1137,6 +1139,11 @@ final class AppState {
     @ObservationIgnored var lastPresentedError: String?
     /// `presentedErrorCount` when an agent last selected a scan position: an error since then ends its wait for the pattern.
     @ObservationIgnored var agentErrorsAtSelection = 0
+    /// True while `set_virtual_detector` writes its fields: it computes one image at the end, as a run a job can wait for (#573),
+    /// not one per field.
+    @ObservationIgnored var agentSetsVirtualDetector = false
+    /// The shape that call set and computed; the window's change handler, which comes later, skips it once.
+    @ObservationIgnored var agentRanShape: VirtualShapeMode?
 
     private(set) var openDatasetRequest = 0
     private(set) var preprocessingExportRequest = 0
@@ -1168,6 +1175,7 @@ final class AppState {
             hasOriginProbe: readyKinds.contains(.originProbe),
             hasOrigin: calibrationSession.calibration.originProvenance.readinessProvenance != nil
                 && calibrationSession.calibration.originFitIsSane,
+            hasTypedPtychographyProbeRadius: ptychography.typedProbeRadiusPixels != nil,
             hasRotation: readyKinds.contains(.rotation),
             hasQScale: readyKinds.contains(.qScale),
             hasRScale: readyKinds.contains(.rScale),
@@ -1202,7 +1210,7 @@ final class AppState {
             diskParams: diskDetection.diskParams, learnedDetectorParameters: learnedDetection.replayParameters(for: learnedDetection.detectorClass),
             strainSignature: strain.currentReplaySignature, acomSignature: acomSignature,
             diskPeaksProvenance: resultPresentation.braggVectors?.detectionProvenance,
-            ptychographySettings: ptychography.replaySettings,
+            ptychographySettings: ptychography.replaySettings, ptychographyProbeRadius: ptychographyProbeRadius,
             parallaxSignature: phaseContrast.parallaxCurrentSignature)
     }
 
@@ -1270,9 +1278,12 @@ final class AppState {
         get { operationCenter.progress }
         set { operationCenter.progress = newValue }
     }
-    /// Cooperative: it asks, and the load unwinds at its next checkpoint.
+    /// Cooperative: it asks, and the load unwinds at its next checkpoint. While a dataset opens, the operation in progress is the
+    /// load's own whole-cube pass (`runOpeningAnalysis`), which has a token of its own: without cancelling it too, the app read the
+    /// file to the end after Cancel, minutes on a large scan (#517).
     func cancelDatasetLoad() {
         guard datasetSession.requestCancellation() else { return }
+        _ = operationCenter.cancel()
         noteAgentRunStopped()
         statusText = "Cancelling…"
     }

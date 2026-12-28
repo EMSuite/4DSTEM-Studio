@@ -164,6 +164,28 @@ struct SingleslicePtychographySection: View {
     var body: some View {
         @Bindable var ptychography = appState.ptychography
         InspectorSection("Single-slice ptychography") {
+            InspectorRow("Probe radius") {
+                OptionalNumericField(
+                    title: "Probe radius", value: appState.ptychographyProbeRadius.map(Double.init),
+                    format: .number.precision(.fractionLength(0...2)), unit: "px", prompt: "calibrated"
+                ) { typed in
+                    guard let radius = ProbeRadiusEntry.radius(typed: typed, descriptor: appState.descriptor) else { return }
+                    ptychography.typedProbeRadiusPixels = radius
+                }
+                .accessibilityIdentifier("ptychography.probeRadius")
+            }
+            .help("The bright-field disk's radius the starting probe is built with, as py4DSTEM's convergence semi-angle. It is the calibrated radius until you type another; a typed one is used for this task only.")
+            if ptychography.typedProbeRadiusPixels != nil, appState.calibrationSession.calibration.probeRadius != nil {
+                InspectorActionRow {
+                    InspectorAdaptiveButton(
+                        "Use Calibrated Radius", systemImage: "arrow.uturn.backward",
+                        help: "Forgets the typed radius and uses the one Calibrate Origin measured or the file holds."
+                    ) {
+                        ptychography.typedProbeRadiusPixels = nil
+                    }
+                    .accessibilityIdentifier("ptychography.useCalibratedRadius")
+                }
+            }
             InspectorRow("Defocus") {
                 NumericField(
                     "Defocus",

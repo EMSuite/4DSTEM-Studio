@@ -52,11 +52,15 @@ package final class CalibrationSession {
         package var x: Float
         package var y: Float
         package var provenance: OriginProvenance
+        /// The parameters of the recorded run that measured this centre, when the session has it. The centre set by hand can
+        /// take that run's place in the record, and Restore then writes it back (#568).
+        package var run: [String: String]?
 
-        package init(x: Float, y: Float, provenance: OriginProvenance) {
+        package init(x: Float, y: Float, provenance: OriginProvenance, run: [String: String]? = nil) {
             self.x = x
             self.y = y
             self.provenance = provenance
+            self.run = run
         }
     }
     package var parkedRecordedOrigin: ParkedRecordedOrigin?

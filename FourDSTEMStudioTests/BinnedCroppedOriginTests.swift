@@ -269,9 +269,11 @@ final class ApertureDragParksTheFilesCentreTests: XCTestCase {
         XCTAssertEqual(state.setAsideOriginProvenance, .fileMean)
         XCTAssertNil(state.supersededFittedOrigin, "there were no maps to set aside")
         XCTAssertEqual(state.calibrationSession.calibration.originProvenance, .manual)
-        XCTAssertTrue(state.replay.lineage.nodes.isEmpty, "no fit was displaced, so no lineage node")
+        func method() -> String? { state.replay.lineage.activeNodes().last { $0.kind == "calibration_origin" }?.parameters["method"] }
+        XCTAssertEqual(method(), "manual", "a centre by hand is recorded without a fit to displace too (#568)")
 
         state.restoreFittedOrigin()
+        XCTAssertEqual(method(), "restored", "the record stops saying manual")
         XCTAssertEqual(state.calibrationSession.calibration.recordedOriginX, 31.5)
         XCTAssertEqual(state.calibrationSession.calibration.recordedOriginY, 30.5)
         XCTAssertEqual(state.calibrationSession.calibration.originProvenance, .fileMean)
@@ -280,8 +282,22 @@ final class ApertureDragParksTheFilesCentreTests: XCTestCase {
         XCTAssertFalse(state.canRestoreFittedOrigin)
     }
 
-    /// Control: no recorded centre, nothing parked, nothing to restore (the existing
-    /// `testACentreDragWithNoFitSetAsideRecordsNoNode` contract).
+    /// #568: a centre by hand that came back from a session, parked behind another one and restored, is still by hand in the
+    /// record, or the next reopen would call it measured. Mutation: the restore records "restored" for it - red.
+    func testARestoredCentreByHandStaysByHandInTheRecord() {
+        let state = AppState()
+        state.calibrationSession.calibration.recordedOriginX = 31.5
+        state.calibrationSession.calibration.recordedOriginY = 30.5
+        state.calibrationSession.calibration.originProvenance = .sessionMean
+        state.calibrationSession.provenance.recordedOriginConcern = .setByHand
+        drag(state, to: 40, 41)
+        state.restoreFittedOrigin()
+        let node = state.replay.lineage.activeNodes().last { $0.kind == "calibration_origin" }
+        XCTAssertEqual(node?.parameters["method"], "manual")
+        XCTAssertEqual(node?.parameters["origin_x_px"], "31.5")
+    }
+
+    /// Control: no recorded centre, nothing parked, nothing to restore.
     func testADragWithNoRecordedCentreParksNothing() {
         let state = AppState()
         state.aperture = Aperture(centerX: 60, centerY: 60, inner: 0, outer: 20)

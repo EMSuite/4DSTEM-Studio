@@ -42,7 +42,7 @@ struct ContentView: View {
             try? await Task.sleep(for: .milliseconds(500))
             applyLineageLaunchFlag()
         }
-        .onChange(of: appState.resultPresentation.virtualShape) { appState.commitApertureChange() }
+        .onChange(of: appState.resultPresentation.virtualShape) { appState.commitShapeChange() }
         .onChange(of: appState.realSpaceShape) { appState.updateRealSpaceRegion() }
         .onChange(of: appState.realSpaceRadius) { appState.updateRealSpaceRegion() }
         .onChange(of: appState.openDatasetRequest) { showImporter = true }

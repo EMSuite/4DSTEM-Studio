@@ -87,6 +87,15 @@ final class PhaseLibraryReachTests: XCTestCase {
 
         state.phaseMapping.useAlMgSiPhaseList(precipitate: beta)
         state.navigation.analysisMode = .phaseMapping
+        // A library that cannot be built says why where the button's run reports. Red without the status line in
+        // `runPhaseMapping`'s catch: the line stays at "Building the reference orientations…".
+        state.navigation.workspaceArea = .map
+        let limit = state.phaseMapping.reference.maximumEntries
+        state.phaseMapping.reference.maximumEntries = 1
+        guard case .failed(let reason)? = await state.runPrimaryWorkspaceTask() else { return XCTFail(state.statusText) }
+        XCTAssertTrue(reason.contains("limit of 1"), reason)
+        XCTAssertEqual(state.statusText, reason)
+        state.phaseMapping.reference.maximumEntries = limit
         let outcome = await state.runPhaseMapping()
         XCTAssertEqual(outcome, .published, state.statusText)
         let map = try XCTUnwrap(state.phaseMapping.map)

@@ -125,7 +125,7 @@ Behind "Let agents run analyses", like every tool that acts:
 | Tool | What it does |
 |---|---|
 | `select_task` | moves the window to a task (`Disks`, `Phase mapping`, ...) or a workspace (`prepare`, `braggDisks`, `map`, ...), as the sidebar does; nothing runs; `can_run` says whether the task has a Run |
-| `set_phase_mapping` | Phase mapping's reference-library and matching fields, only the ones given; a new classifier resets the intensity floor, as the picker does; `orientation_source` is `structures` (the default) or `typedZones`, as Advanced > Typed zone axes does (#192); `not_used_now` names a given setting the current source or classifier does not use, and what would make it count (#334) |
+| `set_phase_mapping` | Phase mapping's reference-library and matching fields, only the ones given; a new classifier resets the intensity floor, as the picker does; `orientation_source` is `structures` (the default) or `typedZones`, as Advanced > Typed zone axes does (#192); `not_used_now` names a given setting the current source or classifier does not use, and what would make it count (#334); `fit_matrix_distortion` corrects the disk positions for the detector's stretch and scale, fitted on the matrix disks, before the matrix removal of a structures run (off by default; `last_run.fitted_matrix_distortion` says what was fitted) |
 | `scale_phase_matching_to_detector` | Scale to This Detector: the tolerances to one detector pixel; needs a physical Q pixel size |
 
 `get_window`'s `view.task_settings` now carries Phase mapping's phases, settings, their size in detector pixels and why it
@@ -142,6 +142,7 @@ structure can be in the list twice with typed zone axes.
 | `set_phase` | one phase: `is_matrix` (exactly one is; the matrix moves by marking another), its own `excitation_slab_inv_angstrom` or `clear_excitation_slab` back to the default, and with typed zone axes `zone_axis` and `orientation_relationship` |
 | `remove_phase` | the minus button (Edit > Undo puts it back); removing the matrix makes the first phase the matrix |
 | `map_phases_in_region` | Map Phases on the rectangle `x`, `y`, `width`, `height` of the scan (structures only), to try a setting before `run_task` maps the whole scan; the map on screen is replaced, no precipitate objects are made and a replay does not run it (#332) |
+| `match_pattern` | one scan position of the last structures run against every variant, best first, with the map's score, its lead over the next and the score turned away from its fit (#517), with the phases left out in `phases_not_compared`; it ranks and does not decide |
 
 `phase_mapping` also says the `orientation_source`, the `default_excitation_slab_inv_angstrom` an empty field means, and
 `last_run`: the `region` it covered (null for the whole scan), positions per phase, matrix, indexed, not indexed
@@ -164,7 +165,7 @@ Behind "Let agents run analyses", like every tool that acts:
 | Tool | What it does |
 |---|---|
 | `set_calibration` | types the Q pixel size, the R pixel size (each with its unit) and the voltage, as Prepare's fields do; recorded as manual |
-| `run_calibration` | starts Calibrate Origin, Origin from Bragg Peaks, Fit Ellipse (in the fit annulus given) or Measure R–Q Rotation |
+| `run_calibration` | starts Calibrate Origin, Origin from Bragg Peaks, Fit Ellipse (in the fit annulus given), Measure R–Q Rotation, Calibrate from Selected Material or, with `zone_axis` and `hidden_radius_px`, Calibrate from Zone Axis (#517), whose answer repeats the axis, the hidden radius and the position used |
 
 Each answers with the calibration as `get_window` shows it, or says the step started. Clear Calibration stays with the person.
 
@@ -232,13 +233,14 @@ result's display `orientation` (0, 90, 180, 270) and `mirrored` (display only, n
   temporary folder and copied into the Agent folder as a new file, so a drive without exclusive renames or file locks (exFAT)
   takes it.
 - **Runs say when they end (#330).** Every tool that starts a run (`run_task`, `run_calibration`, `build_probe_kernel`,
-  `set_probe_radius`, `run_reconstruction_step`, `find_matrix_zone_axis`, `open_file`, `open_demo`, `rewind_lineage`,
+  `set_probe_radius`, `set_virtual_detector` (when the virtual detector is the current task, or with a preset, which switches to it), `run_reconstruction_step`, `find_matrix_zone_axis`, `open_file`, `open_demo`, `rewind_lineage`,
   `reopen_full_extent`, loading saved results to compare) answers a `run_id`. `get_window`'s `operation.finished_run_id`
   reaches that id when the run ends, and `operation.last_run` holds its state (`running`, `finished`, `failed`,
   `cancelled`: someone pressed Stop), its error (a refusal's reason included), the status line it ended on, its length in seconds and `changed_disk_settings`, each disk
   setting it moved with `from` and `to`. A script waits on the id, never on `busy` alone.
   While something runs, `operation.elapsed_s` and `operation.remaining_s` are the status bar's elapsed time and estimate (#517).
-- **The pattern says when it belongs to the position (#330).** `select_scan_position` answers before the pattern loads.
+- **The pattern says when it belongs to the position (#330).** `select_scan_position` answers before the pattern loads, and
+  `set_disk_detection`, `reset_disk_detection` and `set_detector` before the shown pattern is detected again (#573).
   `get_detected_disks` and `get_window`'s `pattern` carry `ready`: true once the pattern on screen is the selected position's
   and, in the Disks task with a kernel, its live detection has finished on it; `pattern_scan_position` names the position the
   disks were found on.
@@ -270,7 +272,8 @@ checked before the first runs. `AgentDoorJobs.swift` tells the door when a step 
 
 - A step that started a run waits for that run (`run_id`), then for what follows it in the window, such as a restored session.
 - `preprocess` waits for its file and, with `open_after`, for the open; `fetch_phase` for the entry; `run_eds` for the EDS room;
-  `select_scan_position` for the pattern and, in the Disks task, its disks.
+  `select_scan_position` for the pattern and, in the Disks task, its disks; `set_disk_detection`, `reset_disk_detection`,
+  `set_detector`, `set_imaging` with `pattern_shown`, `set_probe_radius` and `build_probe_kernel` for the disks of the pattern shown (#573).
 - The job stops, with the reason, when a run fails or is refused, when someone presses Stop in the window, and when a file opens in
   a new window: `list_windows` names that window, and the remaining steps run there as a new job.
 

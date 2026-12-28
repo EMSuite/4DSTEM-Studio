@@ -370,14 +370,12 @@ struct PrepareSettings: View {
                     .accessibilityIdentifier("calibration.probeRadius")
                     .accessibilityValue(String(format: "%.1f", locale: .autoupdatingCurrent, radius))
             }
-            // The residual the GATE judged, which is the robust one
-            // where a robust fit ran — one number for one decision.
+            // The residual the GATE judged, over every scan position — one number for one decision.
             if let residual = calibration.judgedOriginResidual {
                 InspectorValueRow("Fit residual", String(format: "%.3f px RMS", locale: .autoupdatingCurrent, residual))
             }
-            // The excluded fraction, where the reader who sees the number
-            // sees it: "2.19 px over 73% of positions" is a different claim
-            // from "2.19 px over all of them".
+            // The excluded fraction, where the reader who sees the number sees it: the surface was fitted without these positions,
+            // and the residual above still counts them.
             if let origin = calibration.origin,
                let excluded = origin.excludedFraction,
                Self.disclosesExcludedFraction(excluded) {
@@ -397,6 +395,10 @@ struct PrepareSettings: View {
                         + "innermost allowed reflection. With two shells visible the app checks "
                         + "that assumption against the crystal; with one it cannot, and says so "
                         + "rather than passing silently.")
+            }
+            if let estimate = appState.zoneAxisEstimateInForce {
+                InspectorValueRow("Q from zone axis", QCalibrationRun.zoneAxisText(estimate))
+                    .help(estimate.explanation)
             }
             if let rotation = calibration.rotationRad {
                 let transposed = (calibration.transposeQR ?? false) ? " ⊤" : ""

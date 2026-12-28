@@ -1,9 +1,15 @@
-Version 5.5.0
+Version 5.6.0
 
-• Spot patterns: when the centre-of-mass origin scatters, as it does on patterns with bright Bragg disks, the Origin row says Flagged instead of Measured, and Origin from Bragg Peaks fixes it in one step.
-• Clearer origin, probe and help texts throughout the Prepare workspace.
-• Precipitate variants for any material: give any phase and type the orientation relationship as your paper states it. Built-in aluminium-only relationships are gone; old sessions replay with the same numbers.
-• Add Phase opens the shared phase library, the same one Electron Microscopy Studio uses.
-• Exports from the File menu now work on exFAT drives.
-• EDS: the energy-axis refinement starts at 0.6 keV, so carbon and oxygen peaks no longer tilt the gain. Quantification results can change slightly.
-• The agent door reports each run's outcome and numbers, so scripts can wait for results.
+Some results change:
+• EDS: quantification now fits the background with exSpy's sixth-order polynomial. Saved results stay as they are; quantifying again uses the new background unless you choose Al K edge.
+• A result is called Quantitative only when its calibration supports it. Orientation angle maps now read Exploratory.
+• Ptychography starts from the calibrated probe radius, no longer from the virtual detector's outer radius.
+• Fit Distortion from Spots and Find Matrix Zone Axis use improved methods and can give slightly different results.
+
+New:
+• Map Phases says why a position is not indexed, and can correct the disk positions for the detector's distortion (off by default).
+• After Map Phases, Match at This Position ranks the precipitate variants at one scan position and shows the best five.
+• Q calibration from the spots of one crystal on a zone axis you state. When two scales fit equally well it says so, and writes one only if the scale already set decides.
+• Precipitate outlines and labels stay sharp at any zoom. An exported phase map image carries its legend.
+• Settings go back to their defaults when you open another dataset, and Cancel stops a long load at once.
+• Agents: give each one its own access that expires or can be revoked, let it map part of a scan to try a setting, and let it run a whole recipe as one job.

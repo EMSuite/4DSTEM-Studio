@@ -42,7 +42,10 @@ extension AppState {
         // A hand-set origin stays (#364, as #348: a calibration changes only when asked). Calibrate Origin would fit and replace
         // it, so the radius is measured alone, as py4DSTEM's `get_probe_size` on the mean pattern, and the origin is left as typed.
         if calibrationSession.calibration.originProvenance == .manual {
-            if meanPattern == nil { await computeDPStatistics() }
+            if meanPattern == nil {
+                await computeDPStatistics()
+                if statusText == Self.statisticsCancelledStatus { return nil }
+            }
             guard let mean = meanPattern,
                   OriginCalibration.comparableBrightDiskCount(dp: mean.pixels, qy: mean.qy, qx: mean.qx) <= 1,
                   let size = OriginCalibration.probeSize(dp: mean.pixels, qy: mean.qy, qx: mean.qx),
@@ -102,34 +105,52 @@ extension AppState {
         operationCenter.recordInstant(name: name, elapsed: Double(d.seconds) + Double(d.attoseconds) * 1e-18)
     }
 
+    static let originCancelledStatus = "Origin calibration cancelled"
+    static let statisticsCancelledStatus = "DP statistics cancelled"
+    static let vacuumCancelledStatus = "Vacuum probe kernel cancelled; nothing changed"
+
+    /// Says why no kernel was built and gives it as the outcome.
+    private func kernelFailure(_ reason: String) -> AnalysisRunOutcome {
+        presentComputeFailure(SimpleError(reason))
+        return .failed(reason)
+    }
+
+    /// `ensureProbeRadius` gave no radius. mac4DSTEM#203: with several disks as bright as the beam none can be measured, and the
+    /// origin run's note is replaced by the next analysis' status, so it is said again where the user is now.
+    private func probeRadiusMissing(epoch: Int) -> AnalysisRunOutcome {
+        guard epoch == datasetSession.epoch else { return .cancelled }
+        if statusText == Self.originCancelledStatus || statusText == Self.statisticsCancelledStatus { return .cancelled }
+        if let mean = meanPattern {
+            let count = OriginCalibration.comparableBrightDiskCount(dp: mean.pixels, qy: mean.qy, qx: mean.qx)
+            if count > 1 {
+                statusText = OriginCalibration.severalBrightDisksNote(count: count)
+                return .failed(statusText)
+            }
+        }
+        return .failed("The probe radius could not be measured. Type it in Prepare or Bragg Disks.")
+    }
+
     /// Build the synthetic probe kernel from the calibrated probe radius,
-    /// running origin calibration first if needed.
-    func generateProbeKernel() async {
-        guard let descriptor else { return }
+    /// running origin calibration first if needed. The outcome says why there is none (#573): an agent's job must not go on
+    /// with the kernel before it.
+    @discardableResult
+    func generateProbeKernel() async -> AnalysisRunOutcome {
+        guard let descriptor else { return .failed("No dataset is loaded") }
         // Lane E (c2): taken with the descriptor; the await below can outlive this dataset.
         let epoch = datasetSession.epoch
-        guard let radius = await ensureProbeRadius() else {
-            // mac4DSTEM#203: no radius could be measured (several disks as bright as the beam). The origin run's note is
-            // replaced by the next analysis' status, so the kernel build says it again where the user is now.
-            if epoch == datasetSession.epoch, let mean = meanPattern {
-                let count = OriginCalibration.comparableBrightDiskCount(dp: mean.pixels, qy: mean.qy, qx: mean.qx)
-                if count > 1 { statusText = OriginCalibration.severalBrightDisksNote(count: count) }
-            }
-            return
-        }
+        guard let radius = await ensureProbeRadius() else { return probeRadiusMissing(epoch: epoch) }
         await Self.probeKernelBeforeLanding?()
-        guard epoch == datasetSession.epoch else { return }
+        guard epoch == datasetSession.epoch else { return .cancelled }
         let began = ContinuousClock.now
 
         // A typed radius only: a measured one (a convergent beam's large disk) is the data's, whatever its size.
         if calibrationSession.provenance.probe == .manual,
            let refusal = Self.probeRadiusRefusal(radius: radius, qy: descriptor.qy, qx: descriptor.qx) {
             presentComputeFailure(SimpleError(refusal))
-            return
+            return .failed(refusal)
         }
         guard let kernel = ProbeKernel.synthetic(radius: radius, qy: descriptor.qy, qx: descriptor.qx) else {
-            presentComputeFailure(SimpleError("Could not build a probe kernel (radius \(radius) px)."))
-            return
+            return kernelFailure("Could not build a probe kernel (radius \(radius) px).")
         }
         probeKernel = kernel
         // The learned path needs the full probe IMAGE; draw one (no measured pattern here).
@@ -141,24 +162,25 @@ extension AppState {
         statusText = "Probe kernel ✓  r = \(Num.fixed(Double(radius), 1)) px, "
             + "trench \(Num.fixed(Double(kernel.trenchRadii.inner), 0))–\(Num.fixed(Double(kernel.trenchRadii.outer), 0)) px"
         await detectCurrentPattern()
+        return .published
     }
 
     /// Build a measured kernel from the CBED currently displayed. With a
     /// rectangle/circle real-space ROI this is its summed vacuum pattern;
     /// normalization makes sum versus mean immaterial.
-    func generateMeasuredProbeKernel(mode: ProbeKernelMode = .sigmoidTrench) async {
-        guard let d = descriptor, let pattern = displayedPattern else { return }
+    @discardableResult
+    func generateMeasuredProbeKernel(mode: ProbeKernelMode = .sigmoidTrench) async -> AnalysisRunOutcome {
+        guard let d = descriptor, let pattern = displayedPattern else { return .failed("No pattern is on screen") }
         let epoch = datasetSession.epoch   // lane E (c2): with the descriptor and pattern
-        guard let radius = await ensureProbeRadius() else { return }
+        guard let radius = await ensureProbeRadius() else { return probeRadiusMissing(epoch: epoch) }
         await Self.probeKernelBeforeLanding?()
-        guard epoch == datasetSession.epoch else { return }
+        guard epoch == datasetSession.epoch else { return .cancelled }
         let began = ContinuousClock.now
         let origin = beamPositionGuess(descriptor: d)
         guard let kernel = ProbeKernel.measured(
             pattern: pattern, originX: origin.x, originY: origin.y, radius: radius, mode: mode
         ) else {
-            presentComputeFailure(SimpleError("The current CBED/ROI did not contain a usable measured probe."))
-            return
+            return kernelFailure("The current CBED/ROI did not contain a usable measured probe.")
         }
         probeKernel = kernel
         learnedDetection.probeReference = .init(pattern: pattern, centreX: origin.x, centreY: origin.y, radius: radius, source: .measured)
@@ -166,6 +188,7 @@ extension AppState {
         statusText = "Measured probe kernel ✓  r = \(Num.fixed(Double(radius), 1)) px from current CBED/ROI, "
             + mode.rawValue.lowercased()
         await detectCurrentPattern()
+        return .published
     }
 
     /// Build the kernel from a probe image the FILE carries (py4DSTEM's
@@ -173,8 +196,9 @@ extension AppState {
     /// probe's own centre and radius come from the probe-size estimator on
     /// that image, as `get_probe_kernel_flat` does with `origin=None`. The
     /// first candidate on the detector grid is used; the status names it.
-    func generateFileProbeKernel(mode: ProbeKernelMode = .flat) async {
-        guard let descriptor, let reader = datasetSession.reader else { return }
+    @discardableResult
+    func generateFileProbeKernel(mode: ProbeKernelMode = .flat) async -> AnalysisRunOutcome {
+        guard let descriptor, let reader = datasetSession.reader else { return .failed("No dataset is loaded") }
         let epoch = datasetSession.epoch   // lane E (c2): with the descriptor and reader
         let candidates: [ProbeCandidate]
         let began = ContinuousClock.now
@@ -182,32 +206,29 @@ extension AppState {
             candidates = try await reader.probeCandidates(detectorQY: descriptor.qy, detectorQX: descriptor.qx)
         } catch {
             presentComputeFailure(error)
-            return
+            return .failed(Self.errorDetail(error))
         }
         guard let candidate = candidates.first else {
-            presentComputeFailure(SimpleError("This file carries no probe image on the \(descriptor.qx) × \(descriptor.qy) detector grid — use a vacuum CBED / ROI instead."))
-            return
+            return kernelFailure("This file carries no probe image on the \(descriptor.qx) × \(descriptor.qy) detector grid — use a vacuum CBED / ROI instead.")
         }
         let pattern: DiffractionPattern
         do {
             pattern = DiffractionPattern(qy: candidate.qy, qx: candidate.qx, pixels: try await reader.readProbe(candidate))
         } catch {
             presentComputeFailure(error)
-            return
+            return .failed(Self.errorDetail(error))
         }
         guard let size = OriginCalibration.probeSize(dp: pattern.pixels, qy: pattern.qy, qx: pattern.qx) else {
-            presentComputeFailure(SimpleError("The probe image at \(candidate.path) has no measurable disk."))
-            return
+            return kernelFailure("The probe image at \(candidate.path) has no measurable disk.")
         }
         guard let kernel = ProbeKernel.measured(
             pattern: pattern, originX: size.x0, originY: size.y0, radius: size.r,
             mode: mode, source: .fileProbe, probePath: candidate.path
         ) else {
-            presentComputeFailure(SimpleError("The probe image at \(candidate.path) did not yield a usable kernel."))
-            return
+            return kernelFailure("The probe image at \(candidate.path) did not yield a usable kernel.")
         }
         await Self.probeKernelBeforeLanding?()
-        guard epoch == datasetSession.epoch else { return }   // built from another dataset's file
+        guard epoch == datasetSession.epoch else { return .cancelled }   // built from another dataset's file
         probeKernel = kernel
         learnedDetection.probeReference = .init(pattern: pattern, centreX: size.x0, centreY: size.y0, radius: size.r, source: .fileProbe)
         recordInstantRun("Probe kernel", since: began)
@@ -215,6 +236,7 @@ extension AppState {
         statusText = "File probe kernel ✓  r = \(Num.fixed(Double(size.r), 1)) px, "
             + "\(mode.rawValue.lowercased()), from \(candidate.path)\(others)"
         await detectCurrentPattern()
+        return .published
     }
 
     /// Build the kernel from a SEPARATE vacuum scan file — the fix for a sample
@@ -223,9 +245,15 @@ extension AppState {
     /// refuses if its detector differs from the loaded dataset's.
     func generateVacuumProbeKernel(fromScan url: URL, mode: ProbeKernelMode = .flat) async {
         guard let descriptor else { return }
-        // Lane E (c2): the vacuum read is long and shows no operation, so Open stays enabled during it;
-        // a kernel checked against THIS descriptor must never land on the next dataset.
+        // Lane E (c2): the vacuum read is long; a kernel checked against THIS descriptor must never land on the next dataset.
         let epoch = datasetSession.epoch
+        let cancellation = beginCancellableOperation("Vacuum probe kernel", status: "Reading \(url.lastPathComponent)…")
+        defer { finishCancellableOperation(cancellation) }
+        let progress: @Sendable (Double) -> Void = { [weak self] fraction in
+            Task { @MainActor [weak self] in
+                self?.updateCancellableOperation(cancellation, progress: fraction, status: "Reading the vacuum scan…")
+            }
+        }
         let accessed = url.startAccessingSecurityScopedResource()
         defer { if accessed { url.stopAccessingSecurityScopedResource() } }
         do {
@@ -234,10 +262,15 @@ extension AppState {
             let vacuumData = FourDArray(reader: reader, descriptor: vacuumDescriptor)
             let result = try await OriginCalibration.vacuumProbeKernel(
                 vacuum: vacuumData, vacuumDescriptor: vacuumDescriptor,
-                targetDescriptor: descriptor, mode: mode, probePath: url.lastPathComponent
+                targetDescriptor: descriptor, mode: mode, probePath: url.lastPathComponent,
+                cancellation: cancellation, progress: progress
             )
             await Self.probeKernelBeforeLanding?()
             guard epoch == datasetSession.epoch else { return }
+            guard !cancellation.isCancelled else {
+                statusText = Self.vacuumCancelledStatus
+                return
+            }
             probeKernel = result.kernel
             let pattern = DiffractionPattern(qy: vacuumDescriptor.qy, qx: vacuumDescriptor.qx,
                                              pixels: result.meanDP)
@@ -248,7 +281,8 @@ extension AppState {
                 + "from \(url.lastPathComponent), \(mode.rawValue.lowercased())"
             await detectCurrentPattern()
         } catch {
-            presentComputeFailure(error)
+            guard epoch == datasetSession.epoch else { return }
+            if cancellation.isCancelled { statusText = Self.vacuumCancelledStatus } else { presentComputeFailure(error) }
         }
     }
 
@@ -335,10 +369,10 @@ extension AppState {
         // CR4: the epoch is taken BEFORE any await, with the cube and descriptor above; every await below
         // re-checks it, so a dataset opened meanwhile cannot be detected as the old cube or published as the new.
         let epoch = datasetSession.epoch
-        if probeKernel == nil { await generateProbeKernel() }
+        let built = probeKernel == nil ? await generateProbeKernel() : .published
         guard epoch == datasetSession.epoch else { return .failed("The dataset changed during the run") }
         guard let kernel = probeKernel else {
-            return .failed("No probe kernel could be generated")
+            return built == .published ? .failed("No probe kernel could be generated") : built
         }
         // Lane E (c2): the same trap as the live overlay, for the whole scan.
         guard kernel.qx == descriptor.qx, kernel.qy == descriptor.qy else {

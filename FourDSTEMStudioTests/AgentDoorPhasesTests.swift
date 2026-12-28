@@ -220,6 +220,23 @@ final class AgentDoorPhasesTests: XCTestCase {
         XCTAssertEqual(product.provenance["scan_region"], "x 2, y 1, 4 × 5 positions")
         XCTAssertEqual(product.provenance["count_not_run"], String(d.rx * d.ry - 20))
         XCTAssertTrue(product.displayName.contains("part of the scan"), product.displayName)
+        // #568: a whole-scan run stands in the record; the map of a part is not its product. Red before: both named that run.
+        let whole = try XCTUnwrap(state.recordLineageRun(kind: "phase_mapping", parameters: ["phases": "Al|Si"]))
+        _ = await state.runPhaseMapping(region: PhaseMapRegion(x: 2, y: 1, width: 4, height: 5))
+        XCTAssertNil(state.displayedProduct?.provenance["lineage_step"])
+        XCTAssertNil(state.markLineageProductSaved(productKind: "phase_map"))
+        let export = try XCTUnwrap(state.recordExportRun(format: "png", fileName: "part.png", productKind: "phase_map"))
+        let sink = try XCTUnwrap(state.replay.lineage.nodes.first { $0.id == export })
+        XCTAssertFalse((sink.inputs ?? []).contains { $0.step == whole }, "the export names a run that made another map")
+
+        // #517: match_pattern refuses where the run did not go, outside the scan and where nothing can be compared, each in words.
+        // Mutation: the position read as x * width + y, or a refusal swallowed - red.
+        let notRun = try await call("match_pattern", ["x": 0, "y": 5])
+        XCTAssertTrue(notRun.refused && notRun.text.contains("did not cover"), notRun.text)
+        let away = try await call("match_pattern", ["x": 5000, "y": 0])
+        XCTAssertTrue(away.refused && away.text.contains("outside the map"), away.text)
+        let covered = try await call("match_pattern", ["x": 5, "y": 1])
+        XCTAssertFalse(covered.text.contains("did not cover"), covered.text)
 
         // The same disks: the axis of aluminium's four 200 spots is <100>, one row for the family, clear of the next one (#341).
         let axis = await state.findMatrixZoneAxis()

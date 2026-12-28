@@ -163,6 +163,8 @@ package nonisolated struct PhaseSetupRecord: Codable, Equatable, Sendable {
     package var matching: Matching
     /// Where the orientations come from (`PhaseOrientationSource`). Absent in a session saved before 5.3: typed zones.
     package var orientationSource: String?
+    /// `PhaseMappingProduct.fitsMatrixDistortion`. Absent in a session saved before 5.6: off.
+    package var fitsMatrixDistortion: Bool?
 
     // MARK: Writing
 
@@ -249,9 +251,11 @@ extension PhaseSetupRecord {
     /// The setup as it stands: `cifSources` is the text of each imported CIF this window holds, by model id.
     @MainActor
     package init(phases: [PhaseMappingSlot], reference: PhaseReferenceSettings, matching: PhaseVectorSettings,
-                 cifSources: [String: CIFSource], orientationSource: PhaseOrientationSource = .typedZones) {
+                 cifSources: [String: CIFSource], orientationSource: PhaseOrientationSource = .typedZones,
+                 fitsMatrixDistortion: Bool = false) {
         self.version = Self.currentVersion
         self.orientationSource = orientationSource.rawValue
+        self.fitsMatrixDistortion = fitsMatrixDistortion
         self.slots = phases.map { slot in
             Slot(modelID: slot.model.id, displayName: slot.model.displayName, source: slot.model.source.rawValue,
                  fingerprint: slot.model.contentFingerprint, isMatrix: slot.isMatrix, u: slot.u, v: slot.v, w: slot.w,

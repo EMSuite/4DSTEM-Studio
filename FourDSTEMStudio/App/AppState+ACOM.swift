@@ -119,17 +119,9 @@ extension AppState {
         // (see `KnownCrystalQCalibration` for what went wrong). What survives
         // is the measurement, which `qCalibration.selfCheckSummary` surfaces.
         qCalibration.record(estimate)
-        calibrationSession.calibration.qPixelSize = estimate.invAngstromPerPixel
-        calibrationSession.calibration.qPixelUnits = "Å⁻¹"
-        calibrationSession.provenance.qScale = .measuredInApp
         // The Q row says what was not checked (lane Q, 2026-09-30): nil for a
         // measured ratio, whose numbers are shown instead and never judged.
-        calibrationSession.provenance.qShellCaveat = Self.qShellCaveatText(estimate).map {
-            CalibrationProvenance.QShellCaveat(pixelSize: estimate.invAngstromPerPixel, text: $0)
-        }
-        // An orientation map stays and reads stale, as after a typed Q (`setManualQPixelSize`).
-        phaseContrast.parallaxPreprocess = nil
-        phaseContrast.parallaxAlignment = nil
+        acceptMeasuredQ(estimate.invAngstromPerPixel, caveat: Self.qShellCaveatText(estimate))
         var status = "Q calibration ✓  \(Num.fixed(Double(estimate.invAngstromPerPixel), 6)) Å⁻¹/px"
             + " · first shell \(Num.fixed(Double(estimate.observedRadiusPixels), 2)) px"
             + " · \(Self.positionCountText(estimate.sampleCount))"

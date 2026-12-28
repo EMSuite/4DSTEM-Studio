@@ -468,6 +468,20 @@ extension AppState {
         }
     }
 
+    /// The radius single-slice ptychography builds its probe with: the one typed in the task, else the calibrated one. Until 5.6.0
+    /// it was the virtual detector's outer radius, which has nothing to do with the probe (#574).
+    var ptychographyProbeRadius: Float? {
+        (ptychography.typedProbeRadiusPixels ?? calibrationSession.calibration.probeRadius).flatMap {
+            $0.isFinite && $0 > 0 ? $0 : nil
+        }
+    }
+
+    /// A recorded run's probe radius back in the task (replay, rewind). The calibration is not touched: a run made before 5.6.0
+    /// can carry the virtual detector's radius.
+    func restorePtychographyProbeRadius(_ recorded: Float) {
+        ptychography.typedProbeRadiusPixels = recorded == calibrationSession.calibration.probeRadius ? nil : recorded
+    }
+
     /// Returns the typed run verdict (`runVirtualDetector`'s note); a published
     /// run records its replay step (`PtychographyReplayPlan.recordedParameters`)
     /// from what it ran with: the options it handed the reconstructor, the
@@ -492,7 +506,15 @@ extension AppState {
             presentPhaseContrastFailure(error)
             return .failed(error.localizedDescription)
         }
-        let probeRadiusPixels = aperture.outer
+        // The upper limit is for new runs: a recorded one replays with the radius it ran with.
+        guard let probeRadiusPixels = ptychographyProbeRadius,
+              replaying || probeRadiusPixels <= Float(min(descriptor.qy, descriptor.qx)) / 2 else {
+            let reason = ptychographyProbeRadius == nil
+                ? "Ptychography needs the probe radius. Run Calibrate Origin in Prepare, or type it in the task's settings."
+                : "The probe radius is larger than half the detector. Type the radius of the bright-field disk in pixels."
+            presentComputeFailure(SimpleError(reason))
+            return .failed(reason)
+        }
         let epoch = datasetSession.epoch
         let token = beginCancellableOperation(
             "Single-slice ptychography", status: "Preparing diffraction amplitudes…",

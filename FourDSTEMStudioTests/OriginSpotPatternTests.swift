@@ -103,6 +103,19 @@ final class OriginSpotPatternTests: XCTestCase {
         XCTAssertLessThan(try XCTUnwrap(state.calibrationSession.calibration.origin?.rmsResidual), 0.5)
     }
 
+    /// #573: with no typed radius none can be measured here, so the step fails and says why. Red before: it ended without a word
+    /// and a job went on with the flagged centre-of-mass origin. Mutation: the detection's outcome dropped - red.
+    func testOriginFromBraggPeaksSaysWhyItCouldNotRun() async throws {
+        let source = HoppingSpotPatternSource()
+        let state = AppState()
+        await state.activate(descriptor: try await source.discoverPrimaryDataset(), reader: source, runInitialAnalysis: false)
+        XCTAssertNil(state.calibrationSession.calibration.probeRadius, "fixture")
+        let outcome = await state.originFromBraggPeaksInOneStep()
+        guard case .failed(let reason)? = outcome else { return XCTFail("\(String(describing: outcome)): \(state.statusText)") }
+        XCTAssertTrue(reason.contains("as bright as the beam"), reason)
+        guard case .failed = await state.generateProbeKernel() else { return XCTFail("Build Kernel built none and must say so") }
+    }
+
     /// "Mixed" says what is mixed (#511: the door read "Mixed" with ready true). The demo's origin measured, its probe typed.
     func testAMixedOriginRowNamesEachSource() async throws {
         let demo = AppState()

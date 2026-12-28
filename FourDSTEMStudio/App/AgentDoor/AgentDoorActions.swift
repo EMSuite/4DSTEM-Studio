@@ -34,7 +34,10 @@ extension Mac4DSTEMAgentDoor {
             guard !state.agentBusy else { return busyRefusal }
             state.resetDiskDetectionParams()
             state.statusText = "An agent reset disk detection to the recommended settings."
-            return .json(diskSettings(of: state))
+            state.agentDetectsShownPattern()
+            var answer = diskSettings(of: state)
+            answer["ready"] = state.agentDisksReady
+            return .json(answer)
         },
         AgentTool(name: "find_matrix_zone_axis", title: "Find Matrix Zone Axis",
                   summary: "Ranks the matrix phase's zone axes against the detected disks, as Find Matrix Zone Axis does (typed "

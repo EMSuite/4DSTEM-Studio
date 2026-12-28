@@ -72,7 +72,9 @@ extension Mac4DSTEMAgentDoor {
             }
             state.diskDetection.diskParams = params
             state.statusText = agentChangeLine("disk detection", call.arguments)
+            state.agentDetectsShownPattern()
             var answer = diskSettings(of: state)
+            answer["ready"] = state.agentDisksReady
             if state.probeKernel == nil {
                 answer["note"] = "The settings are kept, but no disks are detected yet: this window has no probe kernel. "
                     + "Ask the person to press Build Kernel in the Disks task; the detection then follows these settings."

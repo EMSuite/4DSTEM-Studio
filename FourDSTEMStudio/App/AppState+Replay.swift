@@ -274,10 +274,7 @@ extension AppState {
 
         case .ptychography(let ptychographyPlan):
             ptychography.apply(ptychographyPlan.settings)
-            // The probe is built at the aperture's outer radius: put the
-            // recorded one back, keeping an annulus valid.
-            aperture.outer = ptychographyPlan.probeRadiusPixels
-            aperture.inner = min(aperture.inner, aperture.outer)
+            restorePtychographyProbeRadius(ptychographyPlan.probeRadiusPixels)
             // With no fitted or recorded mean origin, the run's origin WAS the
             // aperture centre (`Calibration.referenceOrigin`), a control: put it
             // back too, or the check below refuses an origin the user placed.

@@ -199,6 +199,8 @@ extension AppState {
             openURL = nil
             await activate(descriptor: descriptor, reader: source,
                            specification: specification)
+            // Cancelled during the opening pass (inside `activate` here): back to the welcome screen, as every other open.
+            if await unwindLoadIfNeeded(owner: load) { return }
             // `activate` fails by presenting and returning, not by throwing —
             // without this guard a specification that does not fit the demo
             // cube still printed "Demo ready…" over the error status, with
@@ -755,6 +757,7 @@ extension AppState {
         }
         resultPresentation.setBraggVectors(nil)
         completedDiskSummary = nil
+        restoredDiskSummary = nil
         resultPresentation.setBraggPeakCount(nil)
         currentPeaks = []
         currentDiskDiagnostics = nil
@@ -917,6 +920,10 @@ extension AppState {
             diskDetection.diskParams = controls.params
             learnedDetection.detectorClass = controls.detectorClass
             if let threshold = controls.learnedThreshold { learnedDetection.threshold = threshold }
+            // The warnings the counts and settings give stand with the disks (#568); how many positions failed is not saved.
+            // `completedDiskSummary` stays "computed this session".
+            restoredDiskSummary = DiskDetectionScanSummary(
+                vectors: grid.vectors, maximumPeaks: controls.params.maxNumPeaks, parameters: controls.params)
         }
         let detected = step.recorded.formatted(date: .abbreviated, time: .omitted)
         return "Disks restored from the session — \(CalibrationUnitConversion.displayCount(grid.vectors.totalPeakCount)) peaks (detected \(detected))"
@@ -1205,6 +1212,28 @@ extension AppState {
         return same(a, savedA) && same(b, savedB) && same(thetaDegrees * .pi / 180, savedTheta)
     }
 
+    /// What the session's record says against the origin this sidecar saved (#568): set by hand, or a centre of mass that scattered
+    /// over the limit the row flags. The node must describe THE saved origin, as in `savedEllipseIsFitAnyway`: a rewind keeps the
+    /// origin in force while it moves the active node, so the newest node with the saved centre speaks, active or not. A manual
+    /// node older than 5.6.0 states no centre and speaks while it is the active one.
+    private func savedOriginConcern(_ saved: PixelCalibration) -> CalibrationProvenance.RestoredOriginConcern? {
+        // py4DSTEM's qx0 is the app's y.
+        guard let savedX = saved.qy0Mean, let savedY = saved.qx0Mean else { return nil }
+        let origins = replay.lineage.nodes.filter { $0.kind == "calibration_origin" }
+        // A "restored" node only says that an earlier origin is back in force; the node that made that origin knows more.
+        let described = origins.last { node in
+            node.parameters["method"] != "restored" && Self.originRun(node.parameters, isAtX: savedX, y: savedY)
+        }
+        let active = replay.lineage.activeNodes().last { $0.kind == "calibration_origin" }
+        let olderManual = active.flatMap { $0.parameters["method"] == "manual" && $0.parameters["origin_x_px"] == nil ? $0 : nil }
+        guard let parameters = (olderManual ?? described)?.parameters else { return nil }
+        if parameters["method"] == "manual" { return .setByHand }
+        guard parameters["method"] == OriginMethod.centreOfMass.rawValue,
+              let rms = parameters["fit_rms_px"].flatMap(Float.init),
+              rms > DSTEMCore.Calibration.centreOfMassScatterHintPixels else { return nil }
+        return .scattered
+    }
+
     private func applySessionCalibration(
         _ saved: PixelCalibration, recordedOn sessionView: SessionViewRecord,
         for descriptor: DatasetDescriptor
@@ -1303,6 +1332,7 @@ extension AppState {
         if restoredMaps, mapped.origin != nil {
             calibrationSession.calibration.origin = mapped.origin
             calibrationSession.calibration.originProvenance = .sessionMaps
+            calibrationSession.provenance.recordedOriginConcern = savedOriginConcern(saved)
             if let center = mappedCenter {
                 aperture.centerX = center.x
                 aperture.centerY = center.y
@@ -1316,6 +1346,7 @@ extension AppState {
             calibrationSession.calibration.recordedOriginX = mapped.recordedOriginX
             calibrationSession.calibration.recordedOriginY = mapped.recordedOriginY
             calibrationSession.calibration.originProvenance = .sessionMean
+            calibrationSession.provenance.recordedOriginConcern = savedOriginConcern(saved)
             if let center = mappedCenter {
                 aperture.centerX = center.x
                 aperture.centerY = center.y
@@ -1476,8 +1507,15 @@ extension AppState {
         phaseContrast.parallaxAlignment = nil
         let restored = superseded?.provenance ?? parked?.provenance
         statusText = "Fitted origin restored — \(restored?.displayName ?? "origin")"
-        // The set-aside recorded a lineage node only for fitted maps (`recordOriginSetAsideRun`).
-        if let superseded { recordOriginRestoredRun(fitParameters: superseded.lineage) }
+        // The active origin node says "manual" (`recordOriginSetAsideRun`): it must stop, for a parked recorded centre too. That
+        // one gets the run back that measured it, with what the app held against it; without such a run no fit is named.
+        let concern = calibrationSession.provenance.restoredOriginConcern(for: calibrationSession.calibration)
+        if superseded == nil, concern == .setByHand {
+            recordOriginSetAsideRun()   // the parked centre came from a session where it was set by hand: the record keeps saying so
+        } else {
+            recordOriginRestoredRun(fitParameters: superseded != nil ? superseded?.lineage
+                : parked?.run ?? ["method": "restored", OriginCalibration.ProbeRadiusSource.lineageKey: "unknown"])
+        }
         scheduleLiveVirtualDetector()
     }
 
@@ -1530,14 +1568,16 @@ extension AppState {
             supersededFittedOrigin = (displaced, calibration.originProvenance, fitLineage)
             canRestoreFittedOrigin = true
             statusText = "Manual origin — fitted origin set aside (Restore Fitted Origin in Calibration undoes this)"
-            recordOriginSetAsideRun()
         }
         calibrationSession.calibration.origin = nil
         // The file's (or session's) recorded centre is PARKED, not destroyed (owner, ADR 050 card A1): Restore returns it. A
         // previous manual centre is simply replaced.
         if calibration.originProvenance != .manual,
            let x0 = calibration.recordedOriginX, let y0 = calibration.recordedOriginY {
-            calibrationSession.parkedRecordedOrigin = .init(x: x0, y: y0, provenance: calibration.originProvenance)
+            let run = replay.lineage.activeNodes().last { $0.kind == "calibration_origin" }?.parameters
+            calibrationSession.parkedRecordedOrigin = .init(
+                x: x0, y: y0, provenance: calibration.originProvenance,
+                run: run.flatMap { $0["method"] != "manual" && Self.originRun($0, isAtX: Double(x0), y: Double(y0)) ? $0 : nil })
             canRestoreFittedOrigin = true
             if supersededFittedOrigin == nil {
                 statusText = "Manual origin — the file's recorded center set aside (Restore Fitted Origin in Calibration undoes this)"
@@ -1546,6 +1586,8 @@ extension AppState {
         calibrationSession.calibration.recordedOriginX = x
         calibrationSession.calibration.recordedOriginY = y
         calibrationSession.calibration.originProvenance = .manual
+        // With or without a fit to displace (#568): the session's record is what tells a reopen that this centre is no measurement.
+        recordOriginSetAsideRun()
         phaseContrast.parallaxPreprocess = nil
         phaseContrast.parallaxAlignment = nil
         if !canRestoreFittedOrigin { statusText = String(format: "Manual origin set at x %.2f, y %.2f px", x, y) }

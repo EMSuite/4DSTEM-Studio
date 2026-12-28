@@ -47,6 +47,76 @@ final class ShellAssignmentEndToEndTests: XCTestCase {
         XCTAssertTrue(state.statusText.contains("assigned to {200}"), state.statusText)
     }
 
+    /// #517: the same two rings that "Calibrate from Selected Material" refuses (the test below) as a net of spots on [001]. With
+    /// nothing hidden the empty places nearer the centre decide, and the Q row says so; with the inner 14 px hidden they are no
+    /// evidence and nothing is written. The scale the app measured before is wrong on purpose and must not act as a prior.
+    /// Mutation: the hidden radius not passed on, the measured scale taken as the prior, or the caveat left out - red.
+    func testTheSpotsOfAStatedZoneAxisGiveTheScaleTheRingsCannot() async throws {
+        let g200 = 2 / Self.a, g220 = sqrt(8.0) / Self.a
+        let state = try await plantedState(radii: [g200 / Self.deltaQ, g220 / Self.deltaQ])
+        state.acomSession.modelSelection = .library("al_fcc")
+        let wrong = Self.deltaQ * sqrt(2.0)
+        state.calibrationSession.calibration.qPixelSize = wrong
+        state.calibrationSession.calibration.qPixelUnits = "Å⁻¹"
+        state.calibrationSession.provenance.qScale = .measuredInApp
+
+        XCTAssertEqual(state.zoneAxisScaleBlocker, "State the zone axis, for example 0 0 1.")
+        state.qCalibration.zoneAxisInput.zoneAxis = "0 0 1"
+        XCTAssertTrue(try XCTUnwrap(state.zoneAxisScaleBlocker).contains("0 when nothing is hidden"))
+        await state.calibrateQFromZoneAxis()
+        XCTAssertEqual(state.calibrationSession.calibration.qPixelSize, wrong, "nothing runs before the hidden radius is stated")
+
+        state.qCalibration.zoneAxisInput.hiddenRadiusPixels = 14
+        await state.calibrateQFromZoneAxis()
+        XCTAssertEqual(state.calibrationSession.calibration.qPixelSize, wrong, "two scales fit: nothing is written")
+        XCTAssertTrue(try XCTUnwrap(state.qCalibration.refusal).contains("Two scales fit equally well"), state.statusText)
+
+        state.qCalibration.zoneAxisInput.hiddenRadiusPixels = 0
+        for one in [false, true] {
+            state.calibrationSession.calibration.qPixelSize = wrong
+            state.qCalibration.zoneAxisInput.selectedPositionOnly = one
+            await state.calibrateQFromZoneAxis()
+            let q = try XCTUnwrap(state.calibrationSession.calibration.qPixelSize)
+            XCTAssertEqual(q, Self.deltaQ, accuracy: 1e-5 * Self.deltaQ, state.statusText)
+            let estimate = try XCTUnwrap(state.qCalibration.zoneAxisEstimate)
+            XCTAssertEqual(estimate.decidedBy, .innerReflections)
+            XCTAssertEqual(state.calibrationSession.provenance.qShellCaveat?.text, estimate.explanation)
+            XCTAssertNil(state.qCalibration.estimate, "one estimate stands beside the scale in use")
+        }
+        // #568: the record says what the scale rests on, and the row's line goes when another scale is typed.
+        let node = try XCTUnwrap(state.replay.lineage.activeNodes().last { $0.kind == "calibration_q" })
+        XCTAssertEqual(node.parameters["method"], "zone_axis")
+        XCTAssertEqual(node.parameters["hidden_radius_px"], "0.0")
+        XCTAssertNotNil(state.zoneAxisEstimateInForce)
+        state.calibrationSession.calibration.qPixelSize = 0.05
+        XCTAssertNil(state.zoneAxisEstimateInForce, "the fit does not describe a typed scale")
+    }
+
+    /// #568: the detected direct beam, 0.3 px off the origin, is not a spot of the crystal. Red before: it counted as the innermost
+    /// one, so the empty places inside {200} no longer decided. Mutation: the beam peak handed to the kit - red.
+    func testTheDirectBeamIsNotTheInnermostSpotOfTheZoneAxis() async throws {
+        let state = try await plantedState(radii: [2 / Self.a / Self.deltaQ, sqrt(8.0) / Self.a / Self.deltaQ])
+        let planted = try XCTUnwrap(state.resultPresentation.braggVectors)
+        let centre = Float(try XCTUnwrap(state.descriptor).qx) / 2
+        state.resultPresentation.setBraggVectors(BraggVectors(
+            scanWidth: planted.scanWidth, scanHeight: planted.scanHeight,
+            peaks: planted.peaks.map { [BraggPeak(x: centre + 0.3, y: centre, intensity: 5000)] + $0 }))
+        state.acomSession.modelSelection = .library("al_fcc")
+        state.qCalibration.zoneAxisInput.zoneAxis = "0 0 1"
+        state.qCalibration.zoneAxisInput.hiddenRadiusPixels = 0
+        state.calibrationSession.calibration.qPixelSize = nil
+        await state.calibrateQFromZoneAxis()
+        let estimate = try XCTUnwrap(state.qCalibration.zoneAxisEstimate, state.statusText)
+        XCTAssertEqual(estimate.invAngstromPerPixel, Self.deltaQ, accuracy: 1e-5 * Self.deltaQ)
+        XCTAssertEqual(estimate.decidedBy, .innerReflections, state.statusText)
+    }
+
+    func testOnlyTheNearestPeakInsideTheProbeIsTakenAsTheDirectBeam() {
+        let origin = SIMD2<Double>(10, 10)
+        let beam = SIMD2<Double>(10.3, 10), near = SIMD2<Double>(12, 10), far = SIMD2<Double>(20, 10)
+        XCTAssertEqual(AppState.withoutDirectBeam([[near, beam, far], [far], []], origin: origin, radius: 3), [[near, far], [far], []])
+    }
+
     /// mac4DSTEM#110. Two rings of Al [001], {200} and {220}, fit {220}, {400} at the same ratio, so the rings cannot say which shell
     /// is first. With no pixel size from the file the scale is not guessed: nothing is written and the sentence names both shells.
     /// Mutation: taking the kit's lowest shell silently - a scale is written and this is red.

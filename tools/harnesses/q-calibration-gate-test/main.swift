@@ -792,9 +792,9 @@ struct QCalibrationGateTest {
         requireClose(Double(middle.x), Double(detectorQX) / 2, 1e-6, "geometric middle x")
         requireClose(Double(middle.y), Double(detectorQY) / 2, 1e-6, "geometric middle y")
 
-        // (h) The percentages the user actually reads. Kept and excluded could
-        // be swapped in the readiness row, and the owner's §6(a) disclosure
-        // could be switched off, both green.
+        // (h) What the user actually reads. The residual covers every position
+        // (#575), kept and excluded could be swapped in the readiness row, and
+        // the owner's §6(a) disclosure could be switched off, all green.
         var disclosing = Calibration()
         disclosing.probeRadius = 50
         disclosing.originProvenance = .fitted
@@ -807,18 +807,17 @@ struct QCalibrationGateTest {
         let detail = CalibrationReadinessReport
             .make(calibration: disclosing, provenance: provenance)
             .items.first { $0.kind == .originProbe }?.detail ?? ""
-        require(detail.contains("86% of positions"),
-                "the readiness row must name the KEPT percentage (86%), and it is the kept one "
-                + "that comes first — got: \(detail)")
-        require(detail.contains("14% excluded"),
-                "and the excluded percentage (14%) as the excluded one — got: \(detail)")
+        require(detail.contains("over all positions"),
+                "the readiness row must say the residual covers all positions — got: \(detail)")
+        require(detail.contains("14% of them left out of the fit"),
+                "and name the excluded percentage (14%) as the one left out — got: \(detail)")
         // Below the floor, nothing is claimed at all.
         var quiet = disclosing
         quiet.origin?.excludedFraction = 0.01
         let quietDetail = CalibrationReadinessReport
             .make(calibration: quiet, provenance: provenance)
             .items.first { $0.kind == .originProbe }?.detail ?? ""
-        require(!quietDetail.contains("excluded"),
+        require(!quietDetail.contains("left out"),
                 "below the 2% floor nothing is disclosed — the trim's own false-positive rate on "
                 + "clean data reaches 1.08%, so a 0.5% floor called clean scans contaminated")
 

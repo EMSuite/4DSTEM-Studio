@@ -36,6 +36,14 @@ extension AppState {
         }
     }
 
+    /// Said after the distortion a run fitted when the matrix's spots do not lie on one stretched lattice: the limit over which
+    /// Prepare's Fit Distortion from Spots offers nothing (#568). nil under it.
+    nonisolated static func distortionResidualWarning(pixels: Double) -> String? {
+        guard pixels > SpotDistortionFit.largestResidualOfferedPixels else { return nil }
+        return String(format: "; %.2f px left over, more than %.1f px: the disks do not lie on one stretched lattice, "
+                      + "so compare with a run without the fit", pixels, SpotDistortionFit.largestResidualOfferedPixels)
+    }
+
     /// Map Phases, orientations from the structures. Called by `runPhaseMapping` after its refusals (stale disks, the
     /// list's own refusal, no disks, no physical Q scale), so none of them is repeated here.
     ///
@@ -64,7 +72,8 @@ extension AppState {
             matrixToleranceInvAngstrom: matchSettings.matrixToleranceInvAngstrom,
             pairRadiusInvAngstrom: matchSettings.pairRadiusInvAngstrom,
             residualCutoffInvAngstrom: matchSettings.residualCutoffInvAngstrom,
-            directBeamRadiusInvAngstrom: matchSettings.directBeamRadiusInvAngstrom)
+            directBeamRadiusInvAngstrom: matchSettings.directBeamRadiusInvAngstrom,
+            usesFittedMatrixDistortion: phaseMapping.fitsMatrixDistortion)
         let matrix = StructurePhase(name: slots[matrixSlot].model.displayName, crystal: slots[matrixSlot].model.structure)
         // A phase's own excitation slab, or the one default (`structuresExcitationSlabDefault`).
         let slabs = candidateSlots.map { slots[$0].excitationSlabInvAngstrom ?? PhaseMappingProduct.structuresExcitationSlabDefault }
@@ -135,6 +144,10 @@ extension AppState {
         }
         let learned = Self.learnedRelationshipLines(names: candidates.map(\.name),
                                                     relationships: found.classification.relationships)
+        let distortion = found.matrixDistortion.map {
+            PhaseMappingProduct.matrixDistortionText($0)
+                + (Self.distortionResidualWarning(pixels: $0.residualInvAngstrom / scale.invAngstromPerPixel) ?? "")
+        }
 
         phaseMapping.publish(map, ranWith: PhaseMappingProduct.RunRecord(
             phaseSignature: phaseSignature,
@@ -152,12 +165,19 @@ extension AppState {
             orientationSource: .structures,
             learnedRelationships: learned,
             excitationSlabs: zip(candidates, slabs).map { "\($0.name): " + String(format: "%.3g", $1) },
-            region: region
+            region: region,
+            fitsMatrixDistortion: settings.usesFittedMatrixDistortion,
+            matrixDistortion: distortion
         ), structureRun: found)
 
         // What the run found beyond its map goes to the Output pane (control placement, rule 9).
         for line in learned { activityLog.record("Map Phases: " + line) }
+        if settings.usesFittedMatrixDistortion {
+            activityLog.record("Map Phases: detector distortion from the matrix disks: " + (distortion ?? "could not be fitted, nothing corrected") + ".")
+        }
         if let region {
+            // No node is recorded, so the map must not be credited to the last run of the whole scan (#568).
+            replay.forgetProducedStep(kind: "phase_mapping")
             activityLog.record("Map Phases: only \(region.text). No precipitate objects are made from part of a scan.")
         } else {
             recordPhaseMappingRun(map: map, run: phaseMapping.lastRun)

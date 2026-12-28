@@ -59,12 +59,23 @@ extension AppState {
         recordLineageRun(kind: "calibration_origin", parameters: parameters)
     }
 
-    /// A manual aperture centre just replaced the fitted origin (`updateAperture`,
-    /// once, at the set-aside): the origin in force is now the user's, not the
+    /// A centre by hand just took the origin's place (`setManualOrigin`): the origin in force is now the user's, not the
     /// fit's, so a strain, ACOM, phase map or DPC that stood on the fit reads
-    /// stale (D068). A node of the kind the fit recorded, `method` "manual".
+    /// stale (D068). A node of the kind the fit recorded, `method` "manual", with the centre.
     func recordOriginSetAsideRun() {
-        recordLineageRun(kind: "calibration_origin", parameters: ["method": "manual", OriginCalibration.ProbeRadiusSource.lineageKey: "unknown"])
+        var parameters = ["method": "manual", OriginCalibration.ProbeRadiusSource.lineageKey: "unknown"]
+        if let centre = calibrationSession.calibration.recordedMeanOrigin {
+            parameters["origin_x_px"] = String(centre.x)
+            parameters["origin_y_px"] = String(centre.y)
+        }
+        recordLineageRun(kind: "calibration_origin", parameters: parameters)
+    }
+
+    /// Whether an origin run's recorded centre is this one, in detector pixels. A run without a centre describes none.
+    static func originRun(_ parameters: [String: String], isAtX x: Double, y: Double) -> Bool {
+        guard let recordedX = parameters["origin_x_px"].flatMap(Double.init),
+              let recordedY = parameters["origin_y_px"].flatMap(Double.init) else { return false }
+        return abs(recordedX - x) <= 1e-3 && abs(recordedY - y) <= 1e-3
     }
 
     /// `restoreFittedOrigin` put the fitted maps back. The lineage's active origin
@@ -129,7 +140,8 @@ extension AppState {
     }
 
     /// The reciprocal-pixel size in `calibrationSession` was just measured or typed.
-    func recordQCalibrationRun() {
+    /// `details`: what the measurement was told and what decided it, for a method that has them (Calibrate from Zone Axis).
+    func recordQCalibrationRun(details: [String: String] = [:]) {
         let calibration = calibrationSession.calibration
         guard let size = calibration.qPixelSize, size.isFinite, size > 0 else { return }
         var parameters = ["q_pixel_size": String(size)]
@@ -137,6 +149,7 @@ extension AppState {
         if let source = calibrationSession.provenance.qScale {
             parameters["source"] = String(describing: source)
         }
+        parameters.merge(details) { own, _ in own }
         recordLineageRun(kind: "calibration_q", parameters: parameters)
     }
 
@@ -148,6 +161,8 @@ extension AppState {
     /// recorded run stands behind this product kind.
     func markLineageProductSaved(productKind: String) -> (step: String, previous: String?)? {
         guard let kind = SessionLineage.lineageKind(forProductKind: productKind) else { return nil }
+        // A map of part of the scan has no run in the record (#568): the active run made another map.
+        if kind == "phase_mapping", resultPresentation.product?.provenance["scan_region"] != nil { return nil }
         // The displayed product names its own run (`lineage_step`, R2) — after a
         // rewind that is not necessarily the active run of its kind.
         let named = lineageNode(named: resultPresentation.product?.provenance["lineage_step"], kind: kind)
@@ -181,10 +196,14 @@ extension AppState {
     /// not the one that made what was written.
     @discardableResult
     func recordExportRun(format: String, fileName: String, productKind: String? = nil,
-                         productStep: String? = nil) -> String? {
+                         productStep: String? = nil, productIsPartOfScan: Bool? = nil) -> String? {
         guard !datasetSession.isLoading else { return nil }
         var sources: [SessionLineage.Input] = []
-        if let productKind, let kind = SessionLineage.lineageKind(forProductKind: productKind),
+        // As in `markLineageProductSaved`: a map of part of the scan has no run to name (#568). `productIsPartOfScan` is the
+        // exported product's own word; without one the export wrote the map in memory.
+        let isPartOfScan = productKind.flatMap(SessionLineage.lineageKind(forProductKind:)) == "phase_mapping"
+            && (productIsPartOfScan ?? (phaseMapping.lastRun?.region != nil))
+        if !isPartOfScan, let productKind, let kind = SessionLineage.lineageKind(forProductKind: productKind),
            let node = lineageNode(named: productStep, kind: kind)
                ?? lineageNode(named: replay.producedStep[kind], kind: kind)
                ?? replay.lineage.activeNodes().first(where: { $0.kind == kind }) {
@@ -528,11 +547,9 @@ extension AppState {
                 acomSession.scope = acomPlan.scope
                 acomSession.quality = acomPlan.quality
             case .ptychography(let ptychographyPlan):
-                // The task's controls and the probe radius (the aperture's outer radius), as the replay puts them back
-                // (`executeReplay`). The calibration it ran with is not a control and stays as it is now.
+                // The task's controls and the probe radius, as the replay puts them back (`executeReplay`). The calibration it ran with is not a control and stays as it is now.
                 ptychography.apply(ptychographyPlan.settings)
-                aperture.outer = ptychographyPlan.probeRadiusPixels
-                aperture.inner = min(aperture.inner, aperture.outer)
+                restorePtychographyProbeRadius(ptychographyPlan.probeRadiusPixels)
             case .ellipse(let a, let b, let thetaDegrees, let provenance):
                 calibrationSession.calibration.ellipseA = a
                 calibrationSession.calibration.ellipseB = b

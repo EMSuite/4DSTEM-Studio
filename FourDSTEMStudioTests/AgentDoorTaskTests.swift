@@ -166,6 +166,13 @@ final class AgentDoorTaskTests: XCTestCase {
         XCTAssertEqual(typed, ["not_indexed_above_inv_angstrom": "classifier search"])
         let none = try await unused(["pair_radius_inv_angstrom": 0.03])
         XCTAssertEqual(none, [:])
+        // #517: the fitted distortion is the structures run's. Mutation: the argument is not applied, or never named unused - red.
+        let typedFit = try await unused(["fit_matrix_distortion": true])
+        XCTAssertEqual(typedFit, ["fit_matrix_distortion": "orientation_source structures"])
+        XCTAssertTrue(state.phaseMapping.fitsMatrixDistortion)
+        let structuresFit = try await unused(["orientation_source": "structures", "fit_matrix_distortion": false])
+        XCTAssertEqual(structuresFit, [:])
+        XCTAssertFalse(state.phaseMapping.fitsMatrixDistortion)
         withExtendedLifetime(state) {}
     }
 

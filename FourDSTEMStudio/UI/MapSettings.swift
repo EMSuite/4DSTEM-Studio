@@ -480,7 +480,7 @@ private struct DiskDetectionRows: View {
             DetectionSettingsStaleWarning(reason: "before using the new settings for strain or ACOM")
         } else if let count = appState.resultPresentation.braggPeakCount {
             InspectorValueRow("Peaks found", CalibrationUnitConversion.displayCount(count))
-            if let summary = appState.completedDiskSummary {
+            if let summary = appState.completedDiskSummary ?? appState.restoredDiskSummary {
                 // Warnings come first: a green "Disks ✓" peak count can be
                 // followed by a median ≤ 1 warning that means one peak per
                 // pattern, the direct beam only — the reader needs the
@@ -890,7 +890,7 @@ private struct StrainSection: View {
             // what they decide rather than only what they are set to.
             InspectorNote(appState.strain.referenceMode == .selectedRegion
                  ? "Defines zero strain: the visible \(appState.realSpaceShape.rawValue.lowercased()) ROI around the selected scan point is treated as unstrained."
-                 : "Defines zero strain: the whole scan is averaged, so strain is measured relative to the mean lattice.")
+                 : "Defines zero strain: the median lattice of the whole scan, after outliers are left out, is treated as unstrained.")
 
             InspectorRow("Basis") {
                 Picker("Basis", selection: $strain.basisMode) {

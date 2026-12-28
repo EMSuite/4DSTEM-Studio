@@ -60,6 +60,14 @@ extension Mac4DSTEMAgentDoor {
                                     apply: { text, state in
                                         if let mode = named(text, DPCDisplayMode.self) { state.dpc.dpcDisplay = mode }
                                     }),
+                ReconstructionField(parameter: AgentParameter("ptycho_probe_radius_px", .number(0...10_000),
+                                                              summary: "Ptychography: the starting probe's radius, detector pixels, for "
+                                                                  + "this task only; 0 goes back to the calibrated radius."),
+                                    read: { $0.ptychographyProbeRadius.map { Double($0) as Any } ?? NSNull() },
+                                    apply: { text, state in
+                                        guard let v = Float(text) else { return }
+                                        state.ptychography.typedProbeRadiusPixels = v > 0 ? v : nil
+                                    }),
                 number("ptycho_defocus_angstrom", -1e6...1e6, "Ptychography: the probe's defocus, Å (py4DSTEM's defocus; C10 = -defocus).", p, \.defocusAngstrom),
                 number("ptycho_c12a_angstrom", -1e6...1e6, "Ptychography: astigmatism C12a, Å.", p, \.c12aAngstrom),
                 number("ptycho_c12b_angstrom", -1e6...1e6, "Ptychography: astigmatism C12b, Å.", p, \.c12bAngstrom),
@@ -102,7 +110,7 @@ extension Mac4DSTEMAgentDoor {
         AgentTool(name: "set_virtual_detector", title: "Virtual detector",
                   summary: "Sets Imaging's virtual detector as its Settings tab does, only what is given: shape (circle, annulus, "
                       + "rectangle, point), a preset (brightField, adf, haadf: sets the radii from the measured probe), and the numbers "
-                      + "in detector pixels (center_x, center_y, inner, outer). The real-space image follows; get_result_image shows it. "
+                      + "in detector pixels (center_x, center_y, inner, outer). The real-space image follows as a run (run_id); get_result_image shows it. "
                       + "Moving it never changes the origin (#348; a centre by hand is set_calibration origin_x and origin_y).",
                   input: .window,
                   parameters: [
@@ -117,14 +125,15 @@ extension Mac4DSTEMAgentDoor {
             guard let state = call.window?.state as? AppState else { return notAWindow }
             guard !state.agentBusy else { return busyRefusal }
             guard let descriptor = state.descriptor else { return .refusal(status: 404, message: "This window has no dataset open.") }
-            if let shape = named(call.arguments["shape"], VirtualShapeMode.self), shape != state.resultPresentation.virtualShape {
-                state.resultPresentation.virtualShape = shape   // the window's onChange commits it, as for the picker
-            }
-            if let preset = named(call.arguments["preset"], DetectorPreset.self) { state.applyDetectorPreset(preset) }
             let inner = call.arguments["inner"].flatMap(Double.init), outer = call.arguments["outer"].flatMap(Double.init)
             if let inner, let outer, inner > outer {
                 return .refusal(status: 400, message: "inner (\(inner)) is larger than outer (\(outer)).")
             }
+            let shapeBefore = state.resultPresentation.virtualShape
+            state.agentSetsVirtualDetector = true
+            defer { state.agentSetsVirtualDetector = false }
+            if let shape = named(call.arguments["shape"], VirtualShapeMode.self) { state.resultPresentation.virtualShape = shape }
+            if let preset = named(call.arguments["preset"], DetectorPreset.self) { state.applyDetectorPreset(preset) }
             // Each radius is kept within the other's current value, so a new inner beyond the current outer goes after the
             // new outer; otherwise inner goes first, so a smaller outer is not held up by the old inner (#449).
             let outerFirst = inner.map { Float($0) > state.aperture.outer } ?? false
@@ -136,7 +145,16 @@ extension Mac4DSTEMAgentDoor {
                 }
             }
             state.statusText = agentChangeLine("the virtual detector", call.arguments)
-            return .json(imagingSettings(of: state))
+            var answer = imagingSettings(of: state)
+            // The window's change handler comes later, perhaps in the job's next run, which its own image would cancel.
+            if state.resultPresentation.virtualShape != shapeBefore { state.agentRanShape = state.resultPresentation.virtualShape }
+            // Under another task the detector is only set; the image comes with Imaging. (Prepare after an open has this task too.)
+            if state.navigation.analysisMode == .virtualDetector {
+                answer["run_id"] = state.agentRunWithOutcome("set_virtual_detector") {
+                    await state.runVirtualDetector()
+                }
+            }
+            return .json(answer)
         },
         AgentTool(name: "set_imaging", title: "Imaging view",
                   summary: "Sets what Imaging shows, only what is given: direction (detector: the virtual detector makes the "
@@ -168,7 +186,12 @@ extension Mac4DSTEMAgentDoor {
                 state.patternDisplayMode = mode
             }
             state.statusText = agentChangeLine("Imaging", call.arguments)
-            return .json(imagingSettings(of: state))
+            var answer = imagingSettings(of: state)
+            if call.arguments["pattern_shown"] != nil {   // another pattern: in the Disks task its disks are detected again
+                state.agentDetectsShownPattern()
+                answer["ready"] = state.agentDisksReady
+            }
+            return .json(answer)
         },
         AgentTool(name: "set_reconstruction", title: "Reconstruction settings",
                   summary: "Sets the Reconstruct workspace's fields, only those given: DPC's display, single-slice ptychography's "

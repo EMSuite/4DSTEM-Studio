@@ -170,7 +170,7 @@ package final class AppPreferences {
     }
 
     /// Whether the learned (Core ML) disk detector is offered in the
-    /// Detector picker at all (`UI/MapSettings.swift`). `true` is today's
+    /// Detector picker at all (`UI/DiskDetectionSettings.swift`). `true` is today's
     /// shipped behaviour — the picker always lists it when a bundled asset
     /// exists; this does not touch asset availability or the threshold the
     /// detector runs with, only whether the option is offered.

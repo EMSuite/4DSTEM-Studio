@@ -2,7 +2,7 @@ import XCTest
 import DSTEMCore
 @testable import FourDSTEMStudio
 
-/// `UI/MapSettings.swift`'s ACOM "Source" row used to switch on
+/// `UI/OrientationSettings.swift`'s ACOM "Source" row used to switch on
 /// `CrystalModelSource` and fall through to `EmptyView()` for `.builtIn` and
 /// `.custom` — both still reachable via a replayed
 /// `CrystalModelSelection.library`/`.customCubic`, even though neither is

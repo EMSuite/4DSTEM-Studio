@@ -58,7 +58,7 @@ import DSTEMCore
 /// `localizedDescription` reads identically to a real sandbox denial — the
 /// trap that motivated this (docs/open-items.md, "could not remember
 /// access"). Lives in `Session/`, not `App/AppState`, because
-/// `AppState.errorDetail` (`Support/ResultExport.swift`) calls this same
+/// `AppState.errorDetail` (`Support/SessionSaving.swift`) calls this same
 /// function rather than duplicating it, and `Session/` may not depend on
 /// `App/` (architecture.md's layering rule) while `App/` may depend on
 /// `Session/`.
@@ -89,7 +89,7 @@ package final class SessionSidecarLocator {
     ///
     /// **The pairing is the fix for a second defect, not bookkeeping.** A bare
     /// cached URL consulted before the descriptor was even looked at
-    /// (`ResultExport.swift:81`) let any dataset's resolved bookmark get
+    /// (in the export code of that time) let any dataset's resolved bookmark get
     /// handed to *every* later dataset — one cube's results written into
     /// another cube's companion. Pairing the URL with the source path it was
     /// resolved for is what makes that mismatch impossible rather than just
@@ -124,8 +124,8 @@ package final class SessionSidecarLocator {
     ///
     /// **This exists because `statusText` does not survive.** A refusal
     /// reported only through `statusText` gets overwritten within the same
-    /// `activate` call — `recordedLoadSpecification` (`AppState.swift:1838`)
-    /// is followed immediately by `activate` (`:1841`), whose
+    /// `activate` call — `recordedLoadSpecification`
+    /// is followed immediately by `activate`, whose
     /// `beginDatasetLoadingStage` assigns `statusText`, then preview sampling
     /// and the whole-cube pass do again. The user never sees a frame
     /// carrying the warning. A message written and then overwritten before
@@ -498,7 +498,7 @@ extension SessionSidecarLocator {
         return "Choose a different file: \(url.lastPathComponent) belongs to \(source.lastPathComponent), and the dataset is never changed."
     }
 
-    /// The cancellable operations (`AppState.beginCancellableOperation` names, `Support/ResultExport.swift`) that
+    /// The cancellable operations (`AppState.beginCancellableOperation` names, `Support/SessionSaving.swift` and `SavedResults.swift`) that
     /// rewrite the session sidecar. Opening another dataset resets the operation centre and cancels them before
     /// they publish (review 2026-10-02 c4), so the open commands are refused while one runs.
     package nonisolated static let saveOperationNames: Set<String> = [

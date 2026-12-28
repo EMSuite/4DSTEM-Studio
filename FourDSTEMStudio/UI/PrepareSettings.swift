@@ -284,6 +284,25 @@ struct PrepareSettings: View {
                 }
                 .labelsHidden()
             }
+            InspectorRow("Fit over") {
+                Picker("Fit over", selection: $session.originFitScope) {
+                    ForEach(OriginFitScope.allCases) { scope in
+                        Text(scope.rawValue).tag(scope)
+                    }
+                }
+                .labelsHidden()
+                .accessibilityIdentifier("calibration.originFitScope")
+                .tooltip("Which scan positions the origin surface is fitted over (py4DSTEM fit_origin's mask). The surface is "
+                    + "extended to the whole scan either way.",
+                    hint: "Fit the origin over the vacuum around a particle")
+                .onChange(of: session.originFitScope) { _, scope in
+                    if scope == .selectedRegion, appState.realSpaceShape == .point { appState.realSpaceShape = .rectangle }
+                }
+            }
+            if session.originFitScope == .selectedRegion {
+                InspectorNote("Fits the origin only over the \(appState.realSpaceShape.rawValue.lowercased()) ROI on the scan image and extends "
+                    + "it to the whole scan. Place it on vacuum, or where the beam is clear, and make it as large as you can.")
+            }
             InspectorRow("Origin method") {
                 Picker("Origin method", selection: $session.originMethod) {
                     ForEach(OriginMethod.allCases, id: \.self) { method in
@@ -378,6 +397,11 @@ struct PrepareSettings: View {
             // The residual the GATE judged, over every scan position — one number for one decision.
             if let residual = calibration.judgedOriginResidual {
                 InspectorValueRow("Fit residual", String(format: "%.3f px RMS", locale: .autoupdatingCurrent, residual))
+            }
+            if let origin = calibration.origin, let region = origin.fitRegionCount {
+                InspectorValueRow("Fitted over", "\(CalibrationUnitConversion.displayCount(region)) of "
+                    + "\(CalibrationUnitConversion.displayCount(origin.width * origin.height)) positions (ROI)")
+                    .help("The origin was measured on these scan positions only. Everywhere else it is the fitted surface, extended.")
             }
             // The excluded fraction, where the reader who sees the number sees it: the surface was fitted without these positions,
             // and the residual above still counts them.

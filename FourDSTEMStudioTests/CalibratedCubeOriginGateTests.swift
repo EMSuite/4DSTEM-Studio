@@ -74,6 +74,16 @@ final class CalibratedCubeOriginGateTests: XCTestCase {
         XCTAssertEqual(maps.measuredByFriedel, true)
     }
 
+    /// #452: the region an origin was fitted over goes with the maps, or a reopened fit over the vacuum beside a particle would be
+    /// judged on the particle too. Mutation: the attribute is not written, or not read - red.
+    func testTheFitRegionReopens() async throws {
+        var calibration = calibration(pull: nil, stop: nil, fallback: nil, friedel: false)
+        calibration.originMaps?.fitRegion = [true, true, false, true, true, false]
+        let reopened = try await exportAndReopen(calibration, qBin: 1)
+        XCTAssertEqual(reopened.originMaps?.fitRegion, [true, true, false, true, true, false])
+        XCTAssertEqual(reopened.originMaps?.appOriginMaps(width: 3, height: 2)?.fitRegionCount, 4)
+    }
+
     /// A calibration without the fields (and so every cube exported before they were written) reopens unknown, which
     /// the gate does not refuse.
     func testAnExportWithoutTheFieldsReopensUnknown() async throws {
@@ -84,6 +94,7 @@ final class CalibratedCubeOriginGateTests: XCTestCase {
         XCTAssertNil(maps.beamStopCoversBeam)
         XCTAssertNil(maps.friedelFallbackResidualPixels)
         XCTAssertNil(maps.measuredByFriedel)
+        XCTAssertNil(maps.fitRegion)
         var gate = DSTEMCore.Calibration()
         gate.origin = try XCTUnwrap(maps.appOriginMaps(width: 3, height: 2))
         gate.probeRadius = 1

@@ -385,7 +385,9 @@ package nonisolated enum CalibrationReReference {
             // The stop and the fallback's scatter describe the detector, not which scan positions are kept.
             beamStopCoversBeam: origin.beamStopCoversBeam,
             friedelFallbackResidualPixels: origin.friedelFallbackResidualPixels,
-            measuredByFriedel: origin.measuredByFriedel
+            measuredByFriedel: origin.measuredByFriedel,
+            // With none of the region in the crop nothing says how good the fit was: judged on all positions, the stricter reading.
+            fitRegion: origin.fitRegion.flatMap { select($0.map { $0 ? 1 : 0 })?.map { $0 != 0 } }.flatMap { $0.contains(true) ? $0 : nil }
         )
     }
 
@@ -411,7 +413,8 @@ package nonisolated enum CalibrationReReference {
             // The stop is still over the beam after a crop or a bin; the fallback's residual is a length, as the pull.
             beamStopCoversBeam: origin.beamStopCoversBeam,
             friedelFallbackResidualPixels: origin.friedelFallbackResidualPixels.map { $0 / Float(bin) },
-            measuredByFriedel: origin.measuredByFriedel
+            measuredByFriedel: origin.measuredByFriedel,
+            fitRegion: origin.fitRegion
         )
         let outside = fitted.firstOutside.map { ($0, fitted.columns[$0], fitted.rows[$0]) }
         return (result, outside)

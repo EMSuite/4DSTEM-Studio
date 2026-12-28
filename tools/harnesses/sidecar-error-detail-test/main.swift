@@ -106,8 +106,8 @@ func check(round: String, reversed: Bool) {
     for (name, url) in order {
         let refused = refusal(openingSidecarAt: url)
         seen[name] = refused.text
-        // Only a file the sandbox refuses is offered Allow Access…; a chmod problem or a damaged file is not helped by it. From
-        // 5.3.0 to 5.5.0 the app looked for "errno = 1," in the text, which this reader never writes, and offered it for none.
+        // The sidebar offers Allow Access… only for a file the sandbox refuses; a chmod problem or a damaged file is not helped by it.
+        // From 5.3.0 to 5.5.0 the app looked for "errno = 1," in the text, which this reader never writes, and showed the button for none.
         if refused.isTheSandbox != (mode == .sandboxed && name == "denied") {
             failures.append("[\(label)] \(name): classified as \(refused.isTheSandbox ? "" : "not ")the sandbox's refusal: \(refused.text)")
         }

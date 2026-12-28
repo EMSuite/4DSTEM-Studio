@@ -1,6 +1,7 @@
 import XCTest
 import DSTEMCore
 import DSTEMSession
+import DiffractoOrientation
 @testable import FourDSTEMStudio
 
 /// v2.5 step 7c 4b: `ACOMSession` owns the ACOM state, the plan and map, and
@@ -194,5 +195,24 @@ final class ACOMSessionTests: XCTestCase {
         let session = ACOMSession()
         session.reliabilityThreshold = 0.75
         XCTAssertEqual(session.effectiveReliabilityThreshold, 0.75)
+    }
+
+    /// The automatic threshold is kept with the map (#304), so it must follow the map: set, changed in place, taken away. Mutation: it
+    /// is found only once - red.
+    func testTheAutomaticThresholdFollowsTheMap() {
+        func matched(_ reliability: Float) -> OrientationResult {
+            var result = OrientationResult.empty
+            result.templateIndex = 0; result.score = 1; result.secondScore = 1 - reliability
+            return result
+        }
+        let session = ACOMSession()
+        var map = OrientationMap(width: 11, height: 1)
+        map.results = (0...10).map { matched(Float($0) / 10) }
+        session.orientationMap = map
+        XCTAssertEqual(session.effectiveReliabilityThreshold ?? -1, 0.1, accuracy: 1e-6)
+        session.orientationMap?.results = (0...10).map { _ in matched(0.5) }
+        XCTAssertEqual(session.effectiveReliabilityThreshold ?? -1, 0.5, accuracy: 1e-6)
+        session.orientationMap = nil
+        XCTAssertNil(session.effectiveReliabilityThreshold)
     }
 }

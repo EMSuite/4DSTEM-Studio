@@ -6,7 +6,7 @@ import DSTEMSession
 #endif
 import ShellSpectroscopy
 
-/// The Results inspector's Figure section: several of the window's images in one labelled file, each with its scale bar, the detector
+/// The Results inspector's Figure section: several of the window's images in one labelled file, each with its scale bar and colour scale or legend, the detector
 /// outlined on the pattern and the regions on the EDX maps as the screen draws them. The file is a PNG or TIFF at 1x, 2x or 3x pixels, or
 /// a vector PDF, and leaves through SwiftUI's own export panel (`fileExporter`). The images offered are the window's own
 /// (`AppState.figureChoices`); the person's ticks sit over each image's default. The drawing is `FigureRendering`; this view only chooses.
@@ -29,7 +29,7 @@ struct FigureExportSection: View {
 
     static let exportTitle = "Export Figure\u{2026}"
     static let emptyNote = "Make an image, or open a spectrum image, to put it in a figure."
-    static let formatHelp = "PNG and TIFF are pixels at the image size; PDF is vector, so the labels, outlines and scale bars stay sharp at any zoom (only the maps are pixels)."
+    static let formatHelp = "PNG and TIFF are pixels at the image size; PDF is vector, so the labels, colour scales, outlines and scale bars stay sharp at any zoom (only the maps are pixels)."
     static let sizeHelp = "Pixels per point of every exported PNG (the result image, the diffraction pattern, the EDS maps and the figure): 2\u{00D7} and 3\u{00D7} are the same picture, sharper, and the file says so (144 or 216 ppi) so a slide is placed at the 1\u{00D7} size."
 
     var body: some View {

@@ -337,8 +337,8 @@ package enum SessionSidecarReadFailure: Equatable {
     /// Classify an error thrown while opening a sidecar.
     ///
     /// The error's own case says it (`BraggVectorEMDWriter.openFailure`), never its text: the text it used to look for ("errno = 1,",
-    /// from the raw HDF5 stack) stopped coming when the reads moved to FormatoKit on 2026-10-20, and until 5.6.0 every refused session
-    /// read as damaged, with no Allow Access… button. A sandbox denial is EPERM (1), an ordinary POSIX permission problem EACCES (13),
+    /// from the raw HDF5 stack) stopped coming when the reads moved to FormatoKit on 2026-10-20, and from 5.3.0 to 5.5.0 every refused
+    /// session read as damaged, with no Allow Access… button. A sandbox denial is EPERM (1), an ordinary POSIX permission problem EACCES (13),
     /// which is `unreadable`: granting access again does not help it.
     package static func classify(_ error: Error) -> SessionSidecarReadFailure {
         if case BraggVectorEMDWriter.WriterError.notPermitted = error { return .notPermitted }

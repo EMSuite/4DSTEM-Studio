@@ -134,7 +134,7 @@ final class SessionSidecarLocatorTests: XCTestCase {
         XCTAssertEqual(SessionSidecarReadFailure.classify(Self.refusal(errno: EACCES)), .unreadable,
                        "EACCES is a chmod problem, not the sandbox; granting access again cannot help")
         let damaged = BraggVectorEMDWriter.openFailure("opening the session file", HDF5FileError.cannotOpen("file signature not found"))
-        XCTAssertEqual(SessionSidecarReadFailure.classify(damaged), .unreadable)
+        XCTAssertEqual(SessionSidecarReadFailure.classify(damaged), .unreadable, "a damaged file is not the sandbox's refusal either")
     }
 
     // MARK: The silent full-extent load — the defect S1 actually fixed
@@ -341,11 +341,5 @@ final class SessionSidecarLocatorTests: XCTestCase {
             "the inspector must name the companion the app actually reads. Naming the "
             + "derived sibling instead would be a plausible wrong answer, because that "
             + "file usually still exists on disk carrying an older session")
-    }
-
-    func testACorruptSidecarIsNotReportedAsASandboxDenial() {
-        let corrupt = "HDF5 failed while opening the session file — HDF5 reported: "
-            + "file signature not found"
-        XCTAssertEqual(SessionSidecarReadFailure.classify(SimpleError(corrupt)), .unreadable)
     }
 }

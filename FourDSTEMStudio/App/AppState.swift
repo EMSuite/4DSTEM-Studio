@@ -292,6 +292,10 @@ final class AppState {
     @ObservationIgnored var precipitateJoinTask: Task<Void, Never>?
     /// What the standing composition per object was fitted with (the room's method hash; nil: not quantified).
     @ObservationIgnored var precipitateCompositionKey: String?
+    /// The axes the standing strain per object is in (#591); nil: no strain map was joined.
+    @ObservationIgnored var precipitateStrainFrame: StrainPresentationFrame?
+    /// `watchInputsOfObjectJoins` is armed: once per window, by the first join.
+    @ObservationIgnored var watchesObjectJoinInputs = false
     /// The variant run's settings (suite task 40); nil is off. Recorded on the objects run's lineage node like the thickness; set through
     /// `setPrecipitateVariantSettings`. Nothing is computed without them.
     private(set) var precipitateVariantSettings: VariantSettings?

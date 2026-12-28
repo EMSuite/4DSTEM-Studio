@@ -346,15 +346,16 @@ struct SessionSection: View {
     }
 
     /// A map the file keeps as a map. Remove sits in its context menu, as for a saved result (Results shows it as a button), and asks.
-    private func keptMapRow(_ kind: StoredWorkingMap.Kind) -> some View {
-        Label(kind.title, systemImage: "tablecells")
+    private func keptMapRow(_ map: KeptMap) -> some View {
+        let kind = map.kind, text = KeptMapWording(map, loaded: appState.loadedView.specification, notUsed: appState.unsavedWork.notUsed[kind])
+        return Label(text.title, systemImage: "tablecells")
             .font(.caption)
             .imageScale(.small)
-            .lineLimit(1)
-            .help("\(kind.title) with every value and its run's settings. It is ready to work with when the dataset opens.")
+            .lineLimit(2)
+            .help(text.help)
             .contextMenu {
                 Button(role: .destructive) { pendingMapRemoval = kind } label: { Label("Remove \(kind.title)", systemImage: "trash") }
-                    .disabled(appState.isBusy || !appState.gates.mayWriteSidecar)
+                    .disabled(appState.isBusy || appState.gates.sidecarRewriteRefusal(removing: kind) != nil)
             }
             .keptMapRemovalDialog(kind, pending: $pendingMapRemoval)
             .accessibilityIdentifier("sidebar.session.keptMap")
@@ -421,7 +422,7 @@ struct SessionSection: View {
                     .imageScale(.small)
                     .accessibilityIdentifier("sidebar.session.braggVectors")
             }
-            ForEach(appState.sessionInventory.workingMaps, id: \.self) { keptMapRow($0) }
+            ForEach(appState.sessionInventory.workingMaps) { keptMapRow($0) }
             ForEach(appState.sessionInventory.results) { result in
                 savedResultRow(
                     result, isCurrent: result.id == appState.sessionInventory.currentResultID
@@ -556,9 +557,11 @@ enum SessionSidebarWording {
                                          shown: failure.message, full: failure.message,
                                          identifier: "sidebar.session.doesNotFit")
         }
-        if let recorded, recorded != loaded {
+        let refusal = gates.sidecarRewriteRefusal()
+        // A session saved on this view can still keep a map of another one, which a save must not replace (#576).
+        if let recorded, recorded != loaded || refusal != nil {
             let text = differentViewDetail(
-                refusal: gates.sidecarRewriteRefusal(),
+                refusal: refusal,
                 saved: recorded.provenanceSummary ?? "whole file",
                 loaded: loaded.provenanceSummary ?? "whole file")
             return SessionSidebarWarning(kind: .differentView, headline: differentViewHeadline,
@@ -636,6 +639,32 @@ enum SessionSidebarWording {
     /// refused is not "loaded".
     static func calibrationRowTitle(refusedForThisView: Bool) -> String {
         refusedForThisView ? "Calibration — not used in this view" : "Calibration"
+    }
+}
+
+/// A kept map's row, in the sidebar and in Results.
+struct KeptMapWording: Equatable {
+    let title: String
+    let help: String
+    /// `help`, where Results has to show it without a hover: the map is not in its room.
+    let needsSaying: Bool
+
+    /// `notUsed` is why this window could not take the map from the file (`UnsavedWork.notUsed`).
+    init(_ map: KeptMap, loaded: LoadSpecification, notUsed: String? = nil) {
+        if map.isOfAnotherView(than: loaded) {
+            title = "\(map.kind.title), other view"
+            help = "\(map.kind.title) of \(map.view?.provenanceSummary ?? "the whole file"). It is ready to work with when the dataset is opened "
+                + "at that view."
+            needsSaying = true
+        } else if let notUsed {
+            title = "\(map.kind.title), not used"
+            help = "The session file keeps this \(map.kind.name), but \(notUsed)."
+            needsSaying = true
+        } else {
+            needsSaying = false
+            title = map.kind.title
+            help = "\(map.kind.title) with every value and its run's settings. It is ready to work with when the dataset opens."
+        }
     }
 }
 

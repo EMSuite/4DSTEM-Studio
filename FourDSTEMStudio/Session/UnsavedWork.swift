@@ -44,7 +44,11 @@ package final class UnsavedWork {
     /// Set while an open that the person has already confirmed goes ahead, so that it is not asked about again.
     @ObservationIgnored package private(set) var isWaived = false
 
+    /// The unsaved results that were there when an open was last confirmed: one that lands later was not answered for.
+    @ObservationIgnored package private(set) var waived = Stamp.none
+
     package func withoutAsking(_ action: () -> Void) {
+        waived = stamp(for: Item.allCases)
         isWaived = true
         defer { isWaived = false }
         action()
@@ -53,6 +57,7 @@ package final class UnsavedWork {
     /// What a save carries, taken when it starts: a run that lands while the file is written stays unsaved.
     package struct Stamp: Equatable, Sendable {
         fileprivate let runs: [Item: Int]
+        package static let none = Stamp(runs: [:])
     }
 
     /// The run each unsaved result came from, counted up per window.
@@ -61,24 +66,61 @@ package final class UnsavedWork {
 
     package func isUnsaved(_ item: Item) -> Bool { runs[item] != nil }
 
-    /// A run of this kind published its result.
-    package func landed(_ item: Item) {
+    /// A run of this kind published its result, made from the disks of this revision (`ResultPresentation.braggVectorsRevision`).
+    package func landed(_ item: Item, disks revision: Int? = nil) {
         count += 1
         runs[item] = count
+        madeFrom[item] = revision
     }
+
+    /// The result came back from the session file: saved, and made from the disks of this revision (nil: from others).
+    package func restored(_ item: Item, disks revision: Int?) {
+        runs[item] = nil
+        madeFrom[item] = revision
+    }
+
+    /// The result was taken out of the session file. One that the window still holds is not saved any more.
+    package func leftTheFile(_ kind: StoredWorkingMap.Kind, stillHeld: Bool) {
+        notUsed[kind] = nil
+        guard stillHeld else { return }
+        count += 1
+        runs[Item(kind)] = count
+    }
+
+    /// The other way round: a map the session file keeps and this window could not use, with the reason
+    /// ("it was made from other disks than the ones here. Run it again").
+    package private(set) var notUsed: [StoredWorkingMap.Kind: String] = [:]
+
+    package func cannotUse(_ kind: StoredWorkingMap.Kind, because reason: String) { notUsed[kind] = reason }
+
+    /// The disks each map was made from. The file keeps a stamp of them with the map, and a map that is older than the window's disks
+    /// must not get theirs.
+    @ObservationIgnored private var madeFrom: [Item: Int] = [:]
+
+    package func isMade(_ item: Item, fromDisks revision: Int) -> Bool { madeFrom[item] == revision }
 
     /// Taken before a save, for the results it carries.
     package func stamp(for items: some Sequence<Item>) -> Stamp {
         Stamp(runs: runs.filter { Set(items).contains($0.key) })
     }
 
+    /// The unsaved results of `items` that are not in `stamp`: they landed after it was taken.
+    package func landed(since stamp: Stamp, among items: [Item]) -> [Item] {
+        items.filter { runs[$0] != nil && runs[$0] != stamp.runs[$0] }
+    }
+
     /// The save was written.
     package func saved(_ stamp: Stamp) {
         for (item, run) in stamp.runs where runs[item] == run { runs[item] = nil }
+        for kind in notUsed.keys where stamp.runs[Item(kind)] != nil { notUsed[kind] = nil }   // the file has the newer one now
     }
 
     /// Another dataset, or the same one opened again.
-    package func clear() { runs = [:] }
+    package func clear() {
+        runs = [:]
+        madeFrom = [:]
+        notUsed = [:]
+    }
 
     /// "the strain map and the phase map".
     package static func list(_ items: [Item]) -> String {

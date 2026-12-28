@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import FormatoCore
 import FormatoHDF5
@@ -9,7 +10,10 @@ import FormatoHDF5
 //        at.
 //
 //  On disk, under the session root, one group per analysis:
-//      working_maps/<kind>/header       one text dataset, JSON: the store's version, the scan size, the columns, the owner's own words
+//      working_maps/<kind>/header       one text dataset, JSON: the store's version, the view of the file, the scan size, and each column
+//                                       with its SHA-256: a map with one damaged number would come back as the map, only wrong
+//      working_maps/<kind>/about        the owner's own words, JSON as UTF-8 bytes (uint8): a text dataset is read up to 4 MiB only, and
+//                                       the structures of a phase run can be longer
 //      working_maps/<kind>/<column>     one numeric dataset per column, as the numbers are held in memory
 //  What a column means is the owner's (`WorkingMapCodec`), never this file's: it only keeps names, types and counts, and checks them.
 //
@@ -63,6 +67,8 @@ package nonisolated struct StoredWorkingMap: Sendable, Equatable {
     }
 
     package let kind: Kind
+    /// The view of the dataset file the map was made on.
+    package let view: LoadSpecification
     package let width: Int
     package let height: Int
     /// The owner's own words about the map, as JSON.
@@ -70,13 +76,30 @@ package nonisolated struct StoredWorkingMap: Sendable, Equatable {
     /// By name: lower-case letters, digits, `_` and `.`.
     package let columns: [String: Column]
 
-    package init(kind: Kind, width: Int, height: Int, header: String, columns: [String: Column]) {
+    package init(kind: Kind, view: LoadSpecification, width: Int, height: Int, header: String, columns: [String: Column]) {
         self.kind = kind
+        self.view = view
         self.width = width
         self.height = height
         self.header = header
         self.columns = columns
     }
+}
+
+/// A map the session file keeps, as Results and the save rules see it without reading its numbers.
+package nonisolated struct KeptMap: Sendable, Equatable, Identifiable {
+    package let kind: StoredWorkingMap.Kind
+    /// The view it was made on; nil when its header cannot be read.
+    package let view: LoadSpecification?
+
+    package init(kind: StoredWorkingMap.Kind, view: LoadSpecification?) {
+        self.kind = kind
+        self.view = view
+    }
+
+    package var id: StoredWorkingMap.Kind { kind }
+
+    package func isOfAnotherView(than loaded: LoadSpecification) -> Bool { view != nil && view != loaded }
 }
 
 /// What the session file holds for one analysis: its map, or why it cannot be used.
@@ -91,13 +114,16 @@ nonisolated extension BraggVectorEMDWriter {
     static let workingMapStoreVersion = 1
     private static let workingMapHeader = "header"
 
-    /// The header dataset. `columns` states every column, the empty ones too (they have no dataset).
+    private static let workingMapAbout = "about"
+
+    /// The header dataset. `columns` states every column, the empty ones too (they have no dataset), and `about` the owner's words.
     private struct WorkingMapManifest: Codable {
-        struct Entry: Codable { var name: String, type: String, count: Int }
+        struct Entry: Codable { var name: String, type: String, count: Int, sha256: String }
         var version: Int
+        var view: LoadSpecification
         var width: Int, height: Int
+        var about: Entry
         var columns: [Entry]
-        var owner: String
     }
 
     // MARK: Writing
@@ -123,24 +149,33 @@ nonisolated extension BraggVectorEMDWriter {
         for map in maps {
             let group = "\(workingMapsPath)/\(map.kind.rawValue)"
             try session.createGroup(group)
+            func write(_ name: String, _ column: StoredWorkingMap.Column) throws -> WorkingMapManifest.Entry {
+                try checkCancellation(cancellation)
+                let array = try stored(column)
+                if column.count > 0 { try session.writeDataset("\(group)/\(name)", array) }
+                return .init(name: name, type: array.dataType.rawValue, count: column.count, sha256: checksum(array.bytes))
+            }
             var entries: [WorkingMapManifest.Entry] = []
             for (name, column) in map.columns.sorted(by: { $0.key < $1.key }) {
-                try checkCancellation(cancellation)
                 guard isColumnName(name) else { throw WriterError.invalidDimensions("the \(map.kind.name)'s column \(name) has no usable name") }
-                let array = try stored(column)
-                entries.append(.init(name: name, type: array.dataType.rawValue, count: column.count))
-                if column.count > 0 { try session.writeDataset("\(group)/\(name)", array) }
+                entries.append(try write(name, column))
             }
-            let manifest = WorkingMapManifest(version: workingMapStoreVersion, width: map.width, height: map.height,
-                                              columns: entries, owner: map.header)
+            let about = try write(workingMapAbout, .uint8(Array(map.header.utf8)))
+            let manifest = WorkingMapManifest(version: workingMapStoreVersion, view: map.view, width: map.width, height: map.height,
+                                              about: about, columns: entries)
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.sortedKeys]
             try session.writeText("\(group)/\(workingMapHeader)", String(decoding: try encoder.encode(manifest), as: UTF8.self))
         }
     }
 
+    /// Of the numbers as they lie in the file: little-endian, as on every Mac and iPad.
+    private static func checksum(_ bytes: Data) -> String {
+        SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
+    }
+
     private static func isColumnName(_ name: String) -> Bool {
-        name != workingMapHeader && !name.isEmpty && name.utf8.count <= 80 && name.first != "." && name.unicodeScalars.allSatisfy {
+        name != workingMapHeader && name != workingMapAbout && !name.isEmpty && name.utf8.count <= 80 && name.first != "." && name.unicodeScalars.allSatisfy {
             ("a"..."z").contains($0) || ("0"..."9").contains($0) || $0 == "_" || $0 == "."
         }
     }
@@ -169,8 +204,9 @@ nonisolated extension BraggVectorEMDWriter {
         let file = try SidecarFile(opening: url)
         guard file.isGroup(rootPath) else { return [] }
         try enforceMinimumReader(file, supportedSchema: supportedSchema)
-        return storedWorkingMapKinds(file).map { kind in
-            do { return .map(try workingMap(kind, in: file)) } catch let refusal as WorkingMapRefusal {
+        let fileSize = ((try? FileManager.default.attributesOfItem(atPath: url.path)[.size]) as? NSNumber)?.intValue ?? 0
+        return workingMapKinds(file).map { kind in
+            do { return .map(try workingMap(kind, in: file, fileSize: fileSize)) } catch let refusal as WorkingMapRefusal {
                 return .refused(kind, refusal.reason)
             } catch {
                 return .refused(kind, error.localizedDescription)
@@ -178,17 +214,20 @@ nonisolated extension BraggVectorEMDWriter {
         }
     }
 
-    /// The analyses the file keeps a map of, without reading the maps.
-    static func storedWorkingMapKinds(_ file: SidecarFile) -> [StoredWorkingMap.Kind] {
+    private static func workingMapKinds(_ file: SidecarFile) -> [StoredWorkingMap.Kind] {
         guard file.isGroup(workingMapsPath) else { return [] }
         return StoredWorkingMap.Kind.allCases.filter { file.isGroup("\(workingMapsPath)/\($0.rawValue)") }
     }
 
+    /// The maps the file keeps, without reading their numbers.
+    static func keptMaps(_ file: SidecarFile) -> [KeptMap] {
+        workingMapKinds(file).map { KeptMap(kind: $0, view: (try? workingMapManifest($0, in: file))?.view) }
+    }
+
     private struct WorkingMapRefusal: Error { let reason: String }
 
-    private static func workingMap(_ kind: StoredWorkingMap.Kind, in file: SidecarFile) throws -> StoredWorkingMap {
-        let group = "\(workingMapsPath)/\(kind.rawValue)"
-        guard let text = try file.stringDataset(workingMapHeader, in: group) else {
+    private static func workingMapManifest(_ kind: StoredWorkingMap.Kind, in file: SidecarFile) throws -> WorkingMapManifest {
+        guard let text = try file.stringDataset(workingMapHeader, in: "\(workingMapsPath)/\(kind.rawValue)") else {
             throw WorkingMapRefusal(reason: "its header is missing")
         }
         // The version first: a newer store may state its columns in words this build does not know.
@@ -204,26 +243,43 @@ nonisolated extension BraggVectorEMDWriter {
               !manifest.width.multipliedReportingOverflow(by: manifest.height).overflow else {
             throw WorkingMapRefusal(reason: "its header cannot be read")
         }
-        var columns: [String: StoredWorkingMap.Column] = [:]
-        for entry in manifest.columns {
-            guard isColumnName(entry.name), columns[entry.name] == nil, let type = FormatoDataType(rawValue: entry.type) else {
-                throw WorkingMapRefusal(reason: "its header names a column that no save writes")
-            }
+        return manifest
+    }
+
+    private static func workingMap(_ kind: StoredWorkingMap.Kind, in file: SidecarFile, fileSize: Int) throws -> StoredWorkingMap {
+        let group = "\(workingMapsPath)/\(kind.rawValue)"
+        let manifest = try workingMapManifest(kind, in: file)
+        // Checked before anything is read: the header and the dataset must agree on what is there, and the file must be able to hold it
+        // (HDF5's compression packs at most 1032 to 1), so that a damaged size is not asked for as memory.
+        func read(_ entry: WorkingMapManifest.Entry) throws -> StoredWorkingMap.Column {
+            guard let type = FormatoDataType(rawValue: entry.type) else { throw WorkingMapRefusal(reason: "its header names a column that no save writes") }
             let path = "\(group)/\(entry.name)"
-            if entry.count > 0 {
-                // Checked before the read: the header and the dataset must agree on what is there.
-                guard let info = try? file.reader.datasetInfo(path), info.shape == [entry.count], case .numeric(let held) = info.type,
-                      held == type else {
+            var array = try FormatoArray(dataType: type, shape: [0], bytes: Data())
+            if entry.count != 0 {
+                guard let info = try? file.reader.datasetInfo(path), info.shape == [entry.count], entry.count > 0,
+                      entry.count <= fileSize * 1032 / type.byteSize, info.type == .numeric(type),
+                      let held = try? file.reader.readDataset(path), held.dataType == type else {
                     throw WorkingMapRefusal(reason: "its column \(entry.name) is not what the header says")
                 }
+                array = held
             }
-            let array = entry.count > 0 ? try file.reader.readDataset(path) : try FormatoArray(dataType: type, shape: [0], bytes: Data())
-            guard array.dataType == type, let column = column(from: array) else {
-                throw WorkingMapRefusal(reason: "its column \(entry.name) is not what the header says")
+            guard checksum(array.bytes) == entry.sha256, let column = column(from: array) else {
+                throw WorkingMapRefusal(reason: "its column \(entry.name) is damaged")
             }
-            columns[entry.name] = column
+            return column
         }
-        return StoredWorkingMap(kind: kind, width: manifest.width, height: manifest.height, header: manifest.owner, columns: columns)
+        guard manifest.about.name == workingMapAbout, case .uint8(let about) = try read(manifest.about),
+              let words = String(validating: about, as: UTF8.self) else {
+            throw WorkingMapRefusal(reason: "its header cannot be read")
+        }
+        var columns: [String: StoredWorkingMap.Column] = [:]
+        for entry in manifest.columns {
+            guard isColumnName(entry.name), columns[entry.name] == nil else {
+                throw WorkingMapRefusal(reason: "its header names a column that no save writes")
+            }
+            columns[entry.name] = try read(entry)
+        }
+        return StoredWorkingMap(kind: kind, view: manifest.view, width: manifest.width, height: manifest.height, header: words, columns: columns)
     }
 
     private static func column(from array: FormatoArray) -> StoredWorkingMap.Column? {

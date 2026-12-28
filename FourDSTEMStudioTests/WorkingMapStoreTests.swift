@@ -4,6 +4,7 @@
 //  the saves that do not carry them, and a damaged or newer one refused alone. Each test names the mutation it was written against.
 //
 
+import CryptoKit
 import XCTest
 import DSTEMCore
 import FormatoCore
@@ -23,9 +24,11 @@ final class WorkingMapStoreTests: XCTestCase {
     private func url(_ name: String = "scan") -> URL { folder.appendingPathComponent("\(name).mac4dstem.h5") }
     private let calibration = PixelCalibration(rSize: 1.5, rUnits: "nm", qSize: 0.01, qUnits: "A^-1", qrFlip: false)
 
+    private static let view = LoadSpecification(scanCrop: AxisCrop(yOffset: 1, xOffset: 2, height: 2, width: 3), detectorBin: 2)
+
     /// One column of every type, a NaN, an infinity and an empty column.
     private func map(_ kind: StoredWorkingMap.Kind, first: Float = 0.1) -> StoredWorkingMap {
-        StoredWorkingMap(kind: kind, width: 3, height: 2, header: #"{"of":"\#(kind.rawValue)","words":"β″ \"quoted\""}"#, columns: [
+        StoredWorkingMap(kind: kind, view: Self.view, width: 3, height: 2, header: #"{"of":"\#(kind.rawValue)","words":"β″ \"quoted\""}"#, columns: [
             "flags": .uint8([0, 1, 255, 3, 4, 5]), "index": .int32([-1, 0, .max, .min, 7, 8]),
             "value": .float32([first, .nan, -.infinity, 1e-38, 5, 6]), "relationship.relation": .float64([0.1, .nan, 3]),
             "none": .float64([]),
@@ -50,9 +53,19 @@ final class WorkingMapStoreTests: XCTestCase {
         try save(saved, to: url())
         XCTAssertEqual(try maps(in: url()), Dictionary(uniqueKeysWithValues: saved.map { ($0.kind, $0) }))
         let session = try BraggVectorEMDWriter.loadSession(from: url())
-        XCTAssertEqual(session.inventory.workingMaps, [.strain, .orientation, .phase])
+        XCTAssertEqual(session.inventory.workingMaps, [.strain, .orientation, .phase].map { KeptMap(kind: $0, view: Self.view) })
         XCTAssertEqual(session.calibration?.rSize, 1.5)
         XCTAssertEqual(session.inventory.results.count, 0, "a map is no picture for Results")
+    }
+
+    /// The words of a phase run hold the text of every CIF, and a text dataset is read up to 4 MiB only.
+    /// Mutation: the words written into the header dataset.
+    func testWordsOfAnyLengthComeBack() throws {
+        let words = #"{"cif":"\#(String(repeating: "Al 0.25 β″\\n", count: 500_000))"}"#
+        XCTAssertGreaterThan(words.utf8.count, 5 << 20)
+        let long = StoredWorkingMap(kind: .phase, view: .fullExtent, width: 1, height: 1, header: words, columns: ["a": .uint8([7])])
+        try save([long], to: url())
+        XCTAssertEqual(try maps(in: url()), [.phase: long])
     }
 
     /// A session from before this has no maps, and opens as it did. Mutation: `loadWorkingMaps` throwing on the missing group.
@@ -91,8 +104,8 @@ final class WorkingMapStoreTests: XCTestCase {
     }
 
     func testAColumnNameThatIsAPathIsNotWritten() throws {
-        for name in ["../metadatabundle", "a/b", "header", "", ".", "Exx"] {
-            let bad = StoredWorkingMap(kind: .strain, width: 1, height: 1, header: "{}", columns: [name: .uint8([1])])
+        for name in ["../metadatabundle", "a/b", "header", "about", "", ".", "Exx"] {
+            let bad = StoredWorkingMap(kind: .strain, view: .fullExtent, width: 1, height: 1, header: "{}", columns: [name: .uint8([1])])
             XCTAssertThrowsError(try save([bad], to: url()), name)
         }
         XCTAssertFalse(FileManager.default.fileExists(atPath: url().path), "a refused save leaves no file")
@@ -114,6 +127,7 @@ final class WorkingMapStoreTests: XCTestCase {
             try session.writeText("\(group)/of_a_later_version/header", "{}")
             try session.createGroup("\(group)/strain")
             if let header { try session.writeText("\(group)/strain/header", header) }
+            try session.writeDataset("\(group)/strain/about", try FormatoArray(dataType: .uint8, shape: [2], bytes: Data("{}".utf8)))
             try body(session, "\(group)/strain")
         }
         return out
@@ -129,8 +143,15 @@ final class WorkingMapStoreTests: XCTestCase {
         try FormatoArray(dataType: .float32, shape: shape ?? [values.count], bytes: values.withUnsafeBytes { Data($0) })
     }
 
-    private func header(version: Int = 1, count: Int = 2, type: String = "float32", name: String = "exx", width: Int = 2) -> String {
-        #"{"version":\#(version),"width":\#(width),"height":1,"columns":[{"name":"\#(name)","type":"\#(type)","count":\#(count)}],"owner":"{}"}"#
+    private func checksum(_ data: Data) -> String { SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined() }
+
+    /// The header of a map with one column, `[1, 2]`, and the words `{}`.
+    private func header(version: Int = 1, count: Int = 2, type: String = "float32", name: String = "exx", width: Int = 2,
+                        words: String = "{}") throws -> String {
+        let column = checksum(try column([1, 2]).bytes)
+        return #"{"version":\#(version),"view":{"detectorBin":1},"width":\#(width),"height":1,"#
+            + #""about":{"name":"about","type":"uint8","count":2,"sha256":"\#(checksum(Data(words.utf8)))"},"#
+            + #""columns":[{"name":"\#(name)","type":"\#(type)","count":\#(count),"sha256":"\#(column)"}]}"#
     }
 
     /// Mutations: any one of the reader's checks removed (the later version read as this one; a missing or short column filled in; a
@@ -138,7 +159,8 @@ final class WorkingMapStoreTests: XCTestCase {
     func testADamagedOrNewerMapIsRefusedAlone() throws {
         let good = try crafted("fine", header: header()) { try $0.writeDataset("\($1)/exx", try self.column([1, 2])) }
         XCTAssertNil(try refusal(good), "precondition: the crafted file is read when nothing is wrong with it")
-        XCTAssertEqual(try maps(in: good)[.strain]?.columns, ["exx": .float32([1, 2])])
+        XCTAssertEqual(try maps(in: good)[.strain], StoredWorkingMap(kind: .strain, view: .fullExtent, width: 2, height: 1, header: "{}",
+                                                                     columns: ["exx": .float32([1, 2])]))
 
         let newer = #"{"version":2,"tables":"in words this version does not know"}"#
         XCTAssertEqual(try refusal(crafted("newer", header: newer)), "it was saved by a newer \(AppName.display)")
@@ -153,6 +175,22 @@ final class WorkingMapStoreTests: XCTestCase {
         XCTAssertEqual(try refusal(crafted("short", header: header(count: 3)) { try $0.writeDataset("\($1)/exx", try self.column([1, 2])) }), wrong)
         XCTAssertEqual(try refusal(crafted("type", header: header(type: "int32")) { try $0.writeDataset("\($1)/exx", try self.column([1, 2])) }), wrong)
         XCTAssertEqual(try refusal(crafted("shape", header: header()) { try $0.writeDataset("\($1)/exx", try self.column([1, 2], shape: [2, 1])) }), wrong)
+
+        // The right size and type, and another number, or none ever written: it would come back as the map, only wrong.
+        for (name, values) in [("changed", [1, 3] as [Float]), ("unfilled", [0, 0])] {
+            XCTAssertEqual(try refusal(crafted(name, header: header()) { try $0.writeDataset("\($1)/exx", try self.column(values)) }),
+                           "its column exx is damaged")
+        }
+        XCTAssertEqual(try refusal(crafted("words", header: header(words: "[]")) { try $0.writeDataset("\($1)/exx", try self.column([1, 2])) }),
+                       "its column about is damaged")
+    }
+
+    /// Results lists a map whose header is damaged, so that it can be removed; it belongs to no view then.
+    /// Mutation: the kind dropped from the list.
+    func testADamagedMapIsStillListed() throws {
+        let file = try crafted("garbage", header: "not JSON")
+        XCTAssertEqual(try BraggVectorEMDWriter.loadSession(from: file).inventory.workingMaps,
+                       [KeptMap(kind: .strain, view: nil), KeptMap(kind: .phase, view: Self.view)])
     }
 
     /// The map of an analysis a later version adds is not this version's to lose. Mutation: carrying by `Kind`.

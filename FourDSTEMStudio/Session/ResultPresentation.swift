@@ -46,6 +46,8 @@ package final class ResultPresentation {
     /// marks them so (`SessionSidecarFormat.disksWithoutRecipeAttribute`).
     /// Any other assignment of the vectors clears it.
     package private(set) var braggVectorsWithoutRecipe = false
+    /// Counted up whenever the window's disks are others: which map was made from the ones it holds now (#576).
+    @ObservationIgnored package private(set) var braggVectorsRevision = 0
     package var virtualShape: VirtualShapeMode = .annulus
     package private(set) var virtualDiffractionPattern: DiffractionPattern?
 
@@ -146,6 +148,7 @@ package final class ResultPresentation {
 
     package func setBraggVectors(_ vectors: BraggVectors?, withoutRecipe: Bool = false) {
         braggVectors = vectors
+        braggVectorsRevision += 1
         braggVectorsWithoutRecipe = vectors != nil && withoutRecipe
     }
 

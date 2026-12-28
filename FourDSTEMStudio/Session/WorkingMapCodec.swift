@@ -4,8 +4,9 @@
 //        and counts; what they mean is written and read here and nowhere else.
 //
 //  Per map: a header (JSON) with what the map was made with, and one column per quantity, in the type the map holds it in, so that a
-//  restored map equals the saved one bit for bit. The header always says which view of the file the map belongs to, which run of the
-//  session's record made it, and the origin and ellipse of that run. Those three decide on a reopen whether the map is used.
+//  restored map equals the saved one bit for bit. The header always says what the map belongs to: the run of the session's record that
+//  made it, and the disks and the calibration of that run. Those and the view of the file, which the store keeps, decide on a reopen
+//  whether the map is used (`refusal(_:now:runIsRecorded:)`).
 //
 //  Only maps of the whole scan are kept. A preview, a map of a region (a trial, #332) and a grains run (not offered, #468) stay
 //  pictures: a trial must not replace the saved map it was tried beside.
@@ -30,32 +31,104 @@ package nonisolated enum WorkingMapCodec {
 
     // MARK: Headers
 
-    /// What a map belongs to.
-    package nonisolated struct Context: Codable, Equatable, Sendable {
-        package var view: LoadSpecification
-        /// The run in the session's record that made the map; nil when it was made by a run the record does not hold (a replay).
-        package var lineageStep: String?
+    /// The disks a map was made from: how many there are, and a digest of where each one sits and how strong it is. The session file
+    /// keeps disks bit for bit, so equal stamps are the same disks.
+    package nonisolated struct DisksStamp: Codable, Equatable, Sendable {
+        package var positions: Int
+        package var disks: Int
+        package var digest: UInt64
+
+        package init(_ vectors: BraggVectors) {
+            var hash: UInt64 = 0xcbf2_9ce4_8422_2325, count = 0
+            func mix(_ value: UInt64) { hash = (hash ^ value) &* 0x100_0000_01b3 }
+            for pattern in vectors.peaks {
+                mix(UInt64(pattern.count))
+                count += pattern.count
+                for disk in pattern {
+                    mix(UInt64(disk.x.bitPattern))
+                    mix(UInt64(disk.y.bitPattern))
+                    mix(UInt64(disk.intensity.bitPattern))
+                }
+            }
+            (positions, disks, digest) = (vectors.peaks.count, count, hash)
+        }
+    }
+
+    /// The disks and the calibration a map stands on, or a window or file holds.
+    package nonisolated struct Basis: Codable, Equatable, Sendable {
+        /// Nil: none, or not known.
+        package var disks: DisksStamp?
         package var calibration: PhaseMappingProduct.CalibrationStamp?
 
-        package init(view: LoadSpecification, lineageStep: String?, calibration: PhaseMappingProduct.CalibrationStamp?) {
-            self.view = view
-            self.lineageStep = lineageStep
+        package init(disks: DisksStamp?, calibration: PhaseMappingProduct.CalibrationStamp?) {
+            self.disks = disks
             self.calibration = calibration
         }
     }
 
-    package nonisolated struct Basis: Codable, Equatable, Sendable {
+    /// The run in the session's record that made a map. A record counts its steps from s1 for every dataset opened without its session,
+    /// so the name alone could be another run's: the time makes it this one.
+    package nonisolated struct Run: Codable, Equatable, Sendable {
+        package var step: String
+        package var recorded: Date
+
+        package init(step: String, recorded: Date) {
+            self.step = step
+            self.recorded = recorded
+        }
+
+        package init(_ node: SessionLineage.Node) { self.init(step: node.id, recorded: node.recorded) }
+
+        /// Two formats keep the time (this header's and the record's), and a thousandth of a second is far more than they differ by.
+        package func isRecorded(as node: SessionLineage.Node) -> Bool {
+            node.id == step && abs(node.recorded.timeIntervalSince(recorded)) < 0.001
+        }
+    }
+
+    /// What a map belongs to.
+    package nonisolated struct Context: Codable, Equatable, Sendable {
+        /// Nil when the map was made by a run the record does not hold (a replay).
+        package var run: Run?
+        /// What the map was made from. Its disks are nil when the window had others by the time of the save.
+        package var madeFrom: Basis
+        /// What the session file held beside the map when the map was written.
+        package var savedBeside: Basis?
+
+        package init(run: Run?, calibration: PhaseMappingProduct.CalibrationStamp?) {
+            self.run = run
+            madeFrom = Basis(disks: nil, calibration: calibration)
+        }
+    }
+
+    /// Why a map of the loaded scan and view is not used with what the window holds `now`; nil when it is.
+    ///
+    /// A map is used with the disks and the calibration it was made from. When the session's record still holds its run
+    /// (`runIsRecorded`), it is also used with those the file was written with: the record then says that the map is out of date, and
+    /// the window shows it so, as it did before it was closed. In any other case nothing could say that the map is another one's.
+    package nonisolated static func refusal(_ context: Context, now: Basis, runIsRecorded: Bool) -> Refusal? {
+        let saved = runIsRecorded ? context.savedBeside : nil
+        // A window without disks holds nothing that contradicts the map.
+        guard now.disks == nil || now.disks == context.madeFrom.disks || saved != nil && now.disks == saved?.disks else {
+            return Refusal("it was made from other disks than the ones here. Run it again")
+        }
+        guard now.calibration == context.madeFrom.calibration || saved != nil && now.calibration == saved?.calibration else {
+            return Refusal("the origin or the ellipse is not the one it was made with. Run it again")
+        }
+        return nil
+    }
+
+    package nonisolated struct LatticeVectors: Codable, Equatable, Sendable {
         package var g1x: Float, g1y: Float, g2x: Float, g2y: Float
     }
 
     package nonisolated struct StrainHeader: Codable, Equatable, Sendable {
         package var context: Context
-        package var reference: Basis
+        package var reference: LatticeVectors
         package var referencePositionCount: Int
         package var indexedFraction: Float
         package var diagnostics: StrainFitDiagnostics
         /// The basis a manual run indexed with.
-        package var inputBasis: Basis?
+        package var inputBasis: LatticeVectors?
         package var originProvenance: [String: String]
         package var computedWithoutEllipse: Bool
         package var qualityReasons: [String]
@@ -137,27 +210,36 @@ package nonisolated enum WorkingMapCodec {
             }
         }
 
-        package var lineageStep: String? {
+        package var run: Run? {
             switch self {
-            case .strain(_, let header): header.context.lineageStep
-            case .orientation(_, let header): header.context.lineageStep
-            case .phase(_, _, let header): header.context.lineageStep
+            case .strain(_, let header): header.context.run
+            case .orientation(_, let header): header.context.run
+            case .phase(_, _, let header): header.context.run
             }
         }
 
-        package func stored() throws -> StoredWorkingMap {
+        /// `disks` are the ones the map was made from, when they are known; `savedBeside` is what the file is written with.
+        package func stored(view: LoadSpecification, disks: DisksStamp? = nil, savedBeside: Basis? = nil) throws -> StoredWorkingMap {
+            func placed(_ context: Context) -> Context {
+                var context = context
+                context.madeFrom.disks = disks
+                context.savedBeside = savedBeside
+                return context
+            }
             switch self {
-            case .strain(let map, let header):
-                return StoredWorkingMap(kind: .strain, width: map.width, height: map.height, header: try json(header), columns: [
+            case .strain(let map, var header):
+                header.context = placed(header.context)
+                return StoredWorkingMap(kind: .strain, view: view, width: map.width, height: map.height, header: try json(header), columns: [
                     "exx": .float32(map.exx), "eyy": .float32(map.eyy), "exy": .float32(map.exy), "theta": .float32(map.theta),
                     "indexed": .uint8(map.mask.map { $0 ? 1 : 0 }),
                     "g1x": .float32(map.localG1x), "g1y": .float32(map.localG1y),
                     "g2x": .float32(map.localG2x), "g2y": .float32(map.localG2y),
                     "residual_px": .float32(map.localResidualPixels),
                 ])
-            case .orientation(let map, let header):
+            case .orientation(let map, var header):
+                header.context = placed(header.context)
                 let r = map.results
-                return StoredWorkingMap(kind: .orientation, width: map.width, height: map.height, header: try json(header), columns: [
+                return StoredWorkingMap(kind: .orientation, view: view, width: map.width, height: map.height, header: try json(header), columns: [
                     "template": .int32(r.map { Int32(clamping: $0.templateIndex) }),
                     "euler": .float32(r.flatMap { [$0.euler.phi1, $0.euler.Phi, $0.euler.phi2] }),
                     "in_plane_angle": .float32(r.map(\.inPlaneAngle)),
@@ -167,14 +249,15 @@ package nonisolated enum WorkingMapCodec {
                     "mirrored": .uint8(r.map { $0.mirrored ? 1 : 0 }),
                 ])
             case .phase(let map, let structures, var header):
+                header.context = placed(header.context)
                 if let structures {
                     let snapshot = structures.snapshot
                     header.structureRun = snapshot.header
-                    return StoredWorkingMap(kind: .phase, width: map.width, height: map.height, header: try json(header),
+                    return StoredWorkingMap(kind: .phase, view: view, width: map.width, height: map.height, header: try json(header),
                                             columns: snapshot.columns.mapValues(StoredWorkingMap.Column.init))
                 }
                 let r = map.results
-                return StoredWorkingMap(kind: .phase, width: map.width, height: map.height, header: try json(header), columns: [
+                return StoredWorkingMap(kind: .phase, view: view, width: map.width, height: map.height, header: try json(header), columns: [
                     "verdict": .uint8(r.map(\.verdict.rawValue)), "phase": .int32(r.map(\.phaseIndex)),
                     "entry": .int32(r.map(\.entryIndex)), "score": .float32(r.map(\.score)),
                     "matched": .int32(r.map(\.matchedCount)), "surviving": .int32(r.map(\.survivingCount)),
@@ -182,6 +265,36 @@ package nonisolated enum WorkingMapCodec {
                     "runner_up_score": .float32(r.map(\.runnerUpScore)),
                 ])
             }
+        }
+    }
+
+    /// The maps a save carries, with the disks and the calibration it writes beside them: taken on the main actor, turned into columns
+    /// off it.
+    package nonisolated struct Held: Sendable {
+        package let maps: [Source]
+        package let view: LoadSpecification
+        /// The maps that were made from `disks`; another one is older than they are.
+        package let madeFromDisks: Set<StoredWorkingMap.Kind>
+        package let disks: BraggVectors?
+        package let calibration: PhaseMappingProduct.CalibrationStamp?
+
+        package static let none = Held(maps: [], view: .fullExtent, madeFromDisks: [], disks: nil, calibration: nil)
+
+        package init(maps: [Source], view: LoadSpecification, madeFromDisks: Set<StoredWorkingMap.Kind>, disks: BraggVectors?,
+                     calibration: PhaseMappingProduct.CalibrationStamp?) {
+            self.maps = maps
+            self.view = view
+            self.madeFromDisks = madeFromDisks
+            self.disks = disks
+            self.calibration = calibration
+        }
+
+        package var kinds: [StoredWorkingMap.Kind] { maps.map(\.kind) }
+
+        package func stored() throws -> [StoredWorkingMap] {
+            guard !maps.isEmpty else { return [] }
+            let beside = Basis(disks: disks.map(DisksStamp.init), calibration: calibration)
+            return try maps.map { try $0.stored(view: view, disks: madeFromDisks.contains($0.kind) ? beside.disks : nil, savedBeside: beside) }
         }
     }
 
@@ -235,7 +348,7 @@ package nonisolated enum WorkingMapCodec {
     package static func phaseHeader(from stored: StoredWorkingMap) throws -> PhaseHeader {
         let header = try decoded(PhaseHeader.self, stored)
         guard header.setup.version == PhaseSetupRecord.currentVersion else { throw Refusal("it was saved by a newer \(AppName.display)") }
-        guard header.context.calibration != nil else { throw Refusal("its header cannot be read") }
+        guard header.context.madeFrom.calibration != nil else { throw Refusal("its header cannot be read") }
         return header
     }
 

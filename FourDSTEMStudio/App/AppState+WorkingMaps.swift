@@ -5,7 +5,8 @@
 //
 //  A map that comes back is the map: its room, its reports, its exports and the next run's controls find what they found before the file
 //  was closed. It belongs to the run in the session's record that made it, so the record decides whether it is still current, exactly
-//  as for a map made in this window. A map that cannot be used is left in the file, and the Output says why.
+//  as for a map made in this window; and it comes back only beside the disks and the calibration it was made from, or those it was saved
+//  beside (`WorkingMapCodec.refusal`). A map that cannot be used is left in the file, and the Output says why.
 //
 
 import Foundation
@@ -22,24 +23,46 @@ extension AppState {
 
     /// The maps of the whole scan this window holds. A preview or a region's map is a trial: it stays a picture, and the file keeps the
     /// map it has.
-    func heldWorkingMaps() -> [WorkingMapCodec.Source] {
-        guard descriptor != nil else { return [] }
-        let view = loadedView.specification
-        func step(_ kind: StoredWorkingMap.Kind) -> String? { lineageProducer(ofKind: kind.rawValue)?.id }
-        return [
-            WorkingMapCodec.source(of: strain, view: view, lineageStep: step(.strain)),
-            WorkingMapCodec.source(of: acomSession, model: resolvedACOMModel, view: view, lineageStep: step(.orientation)),
-            WorkingMapCodec.source(of: phaseMapping, view: view, lineageStep: step(.phase)),
+    func heldWorkingMaps() -> WorkingMapCodec.Held {
+        guard let descriptor else { return .none }
+        func run(_ kind: StoredWorkingMap.Kind) -> WorkingMapCodec.Run? { lineageProducer(ofKind: kind.rawValue).map(WorkingMapCodec.Run.init) }
+        let maps = [
+            WorkingMapCodec.source(of: strain, run: run(.strain)),
+            WorkingMapCodec.source(of: acomSession, model: resolvedACOMModel, run: run(.orientation)),
+            WorkingMapCodec.source(of: phaseMapping, run: run(.phase)),
         ].compactMap { $0 }
+        let revision = resultPresentation.braggVectorsRevision
+        return WorkingMapCodec.Held(
+            maps: maps, view: loadedView.specification,
+            madeFromDisks: Set(maps.map(\.kind).filter { unsavedWork.isMade(UnsavedWork.Item($0), fromDisks: revision) }),
+            disks: resultPresentation.braggVectors, calibration: calibrationStamp(for: descriptor))
     }
+
+    /// The origin and the ellipse in force, as a run records them.
+    private func calibrationStamp(for descriptor: DatasetDescriptor) -> PhaseMappingProduct.CalibrationStamp {
+        let calibration = calibrationSession.calibration
+        return .init(calibration: calibration, referenceOrigin: calibration.referenceOrigin(detectorQX: descriptor.qx, detectorQY: descriptor.qy).point)
+    }
+
+    /// What a step's record says of a map that the file keeps.
+    private func keptMark(_ kind: StoredWorkingMap.Kind) -> String { "The \(kind.name), kept in the session" }
 
     /// The runs behind maps that are about to be written stay in the record (ADR 047 R3 folds a run nothing was kept of into the next
     /// one), or the file would hold a map of a run it no longer names. Marked before the record is captured; undone when the save fails.
-    func markLineageMapsKept(_ maps: [WorkingMapCodec.Source]) -> [(step: String, previous: String?)] {
-        maps.compactMap { map in
-            guard let node = lineageNode(named: map.lineageStep, kind: map.kind.rawValue), node.product == nil else { return nil }
-            replay.markProduct(step: node.id, as: "The \(map.kind.name), kept in the session")
+    func markLineageMapsKept(_ held: WorkingMapCodec.Held) -> [(step: String, previous: String?)] {
+        held.maps.compactMap { map in
+            guard let node = lineageNode(named: map.run?.step, kind: map.kind.rawValue), node.product == nil else { return nil }
+            replay.markProduct(step: node.id, as: keptMark(map.kind))
             return (node.id, nil)
+        }
+    }
+
+    /// The opposite, before a save that takes the map out of the file: no step says any more that it is kept. Undone when that fails.
+    func unmarkLineageMapKept(_ kind: StoredWorkingMap.Kind) -> [(step: String, previous: String?)] {
+        let mark = keptMark(kind)
+        return replay.lineage.nodes.filter { $0.kind == kind.rawValue && $0.product == mark }.map { node in
+            replay.restoreProduct(step: node.id, to: nil)
+            return (node.id, mark)
         }
     }
 
@@ -60,6 +83,10 @@ extension AppState {
             activityLog.record("The session's maps could not be read: \(Self.errorDetail(error))")
             return
         }
+        let disks = resultPresentation.braggVectors
+        let stamp = await Task.detached(priority: .userInitiated) { disks.map(WorkingMapCodec.DisksStamp.init) }.value
+        guard epoch == datasetSession.epoch else { return }
+        let now = WorkingMapCodec.Basis(disks: stamp, calibration: calibrationStamp(for: descriptor))
         var restored: [StoredWorkingMap.Kind] = []
         for read in reads {
             guard epoch == datasetSession.epoch else { return }
@@ -68,8 +95,13 @@ extension AppState {
                 sayWorkingMapNotUsed(kind, reason)
             case .map(let stored):
                 do {
-                    let note = try await restoreWorkingMap(stored, for: descriptor, epoch: epoch)
+                    let (context, note) = try await restoreWorkingMap(stored, for: descriptor, now: now, epoch: epoch)
                     guard epoch == datasetSession.epoch else { return }
+                    guard let context else { continue }   // the room holds a map already
+                    replay.creditRestoredProduct(kind: stored.kind.rawValue, step: recordedStep(of: context, stored.kind))
+                    unsavedWork.restored(UnsavedWork.Item(stored.kind), disks: context.madeFrom.disks == nil || context.madeFrom.disks != stamp
+                                         ? nil : resultPresentation.braggVectorsRevision)
+                    if stored.kind == .phase { await restorePrecipitateObjects() }
                     restored.append(stored.kind)
                     if let note { activityLog.record("The \(stored.kind.name) is back from the session; \(note).") }
                 } catch let refusal as WorkingMapCodec.Refusal {
@@ -86,25 +118,31 @@ extension AppState {
     }
 
     private func sayWorkingMapNotUsed(_ kind: StoredWorkingMap.Kind, _ reason: String) {
+        unsavedWork.cannotUse(kind, because: reason)   // Results says it beside the map
         activityLog.record("The session's \(kind.name) is not used: \(reason). It stays in the session file.")
     }
 
-    /// One map back into its room; what is worth saying about it, or a refusal.
-    private func restoreWorkingMap(_ stored: StoredWorkingMap, for descriptor: DatasetDescriptor, epoch: Int) async throws -> String? {
+    /// The step of the session's record that made a map, when the record still holds that very run.
+    private func recordedStep(of context: WorkingMapCodec.Context, _ kind: StoredWorkingMap.Kind) -> String? {
+        guard let run = context.run, let node = lineageNode(named: run.step, kind: kind.rawValue), run.isRecorded(as: node) else { return nil }
+        return node.id
+    }
+
+    /// One map back into its room, with what is worth saying about it; no context when the room is taken. Throws a refusal.
+    private func restoreWorkingMap(_ stored: StoredWorkingMap, for descriptor: DatasetDescriptor, now: WorkingMapCodec.Basis,
+                                   epoch: Int) async throws -> (WorkingMapCodec.Context?, note: String?) {
         switch stored.kind {
         case .strain:
             let (map, header) = try await Task.detached(priority: .userInitiated) { try WorkingMapCodec.strain(from: stored) }.value
-            guard epoch == datasetSession.epoch else { return nil }
-            try checkWorkingMap(stored, header.context, descriptor)
-            guard strain.map == nil else { return nil }
+            guard epoch == datasetSession.epoch, strain.map == nil else { return (nil, nil) }
+            try checkWorkingMap(stored, header.context, descriptor, now: now, scale: nil)
             WorkingMapCodec.restore(map, header, into: strain)
-            replay.creditRestoredProduct(kind: stored.kind.rawValue, step: header.context.lineageStep)
-            return nil
+            return (header.context, nil)
         case .orientation:
             let (map, header) = try await Task.detached(priority: .userInitiated) { try WorkingMapCodec.orientation(from: stored) }.value
-            guard epoch == datasetSession.epoch else { return nil }
-            try checkWorkingMap(stored, header.context, descriptor)
-            guard acomSession.orientationMap == nil else { return nil }
+            guard epoch == datasetSession.epoch, acomSession.orientationMap == nil else { return (nil, nil) }
+            let isPhysical = ACOMQScaleProvenance(rawValue: header.semantics.scaleProvenance)?.isPhysical ?? false
+            try checkWorkingMap(stored, header.context, descriptor, now: now, scale: (header.semantics.invAngstromPerPixel, isPhysical))
             let note = try WorkingMapCodec.restore(map, header, into: acomSession, held: heldAndLibraryCrystalModels) { model, cif in
                 if let cif {
                     holdCrystalModel(model)
@@ -113,34 +151,56 @@ extension AppState {
                     holdLibraryPhase(id: model.id)
                 }
             }
-            replay.creditRestoredProduct(kind: stored.kind.rawValue, step: header.context.lineageStep)
-            return note
+            rebuildOrientationTemplates(for: descriptor)
+            return (header.context, note)
         case .phase:
-            return try await restorePhaseMap(stored, for: descriptor, epoch: epoch)
+            return try await restorePhaseMap(stored, for: descriptor, now: now, epoch: epoch)
         }
     }
 
-    /// The scan and the view a map belongs to must be the loaded ones. When the session's record holds the run that made it, the record
-    /// says whether the map is still current; without that run the calibration has to be the map's own.
-    private func checkWorkingMap(_ stored: StoredWorkingMap, _ context: WorkingMapCodec.Context, _ descriptor: DatasetDescriptor) throws {
-        guard context.view == loadedView.specification else {
-            throw WorkingMapCodec.Refusal("it was made on another view of the file (\(context.view.provenanceSummary ?? "the whole file")) "
+    /// The templates of an orientation map that came back: Fit draws the predicted reflections from them, and the next run takes them.
+    /// Made beside the open, which does not wait: the map is usable without them. Left out when they would be others than the map's.
+    private func rebuildOrientationTemplates(for descriptor: DatasetDescriptor) {
+        guard let map = acomSession.orientationMap, let run = acomSession.lastRunSemantics, let model = resolvedACOMModel,
+              model.id == run.materialModelID, model.structure.unsupportedElements.isEmpty, acomTemplateCount == map.templateCount,
+              acomScale == run.scale.invAngstromPerPixel, acomSession.lastRunCalibration == calibrationStamp(for: descriptor) else { return }
+        let epoch = datasetSession.epoch, reach = acomPlanKMax
+        Task {
+            let plan = await makeOrientationPlan(for: model, cancellation: AnalysisCancellationToken()).plan
+            guard let plan, epoch == datasetSession.epoch, acomSession.orientationPlan == nil, acomSession.lastRunSemantics == run,
+                  model.revisionID == resolvedACOMModel?.revisionID, plan.count == map.templateCount, reach == acomPlanKMax else { return }
+            acomSession.orientationPlan = plan
+            acomSession.hasOrientationPlan = true
+        }
+    }
+
+    /// The scan and the view a map belongs to must be the loaded ones, and so must its disks and its calibration
+    /// (`WorkingMapCodec.refusal`). `scale` is the diffraction scale it was matched at: without its run in the record nothing else would
+    /// say that the scale has changed since.
+    private func checkWorkingMap(_ stored: StoredWorkingMap, _ context: WorkingMapCodec.Context, _ descriptor: DatasetDescriptor,
+                                 now: WorkingMapCodec.Basis, scale: (invAngstromPerPixel: Double, isPhysical: Bool)?) throws {
+        guard stored.view == loadedView.specification else {
+            throw WorkingMapCodec.Refusal("it was made on another view of the file (\(stored.view.provenanceSummary ?? "the whole file")) "
                 + "than the one open now")
         }
         guard stored.width == descriptor.rx, stored.height == descriptor.ry else {
             throw WorkingMapCodec.Refusal("it has \(stored.width) × \(stored.height) positions and the scan has \(descriptor.rx) × \(descriptor.ry)")
         }
-        guard lineageNode(named: context.lineageStep, kind: stored.kind.rawValue) == nil else { return }
-        let calibration = calibrationSession.calibration
-        let now = PhaseMappingProduct.CalibrationStamp(
-            calibration: calibration, referenceOrigin: calibration.referenceOrigin(detectorQX: descriptor.qx, detectorQY: descriptor.qy).point)
-        if let refusal = WorkingMapCodec.calibrationRefusal(context, current: now) { throw refusal }
+        let isRecorded = recordedStep(of: context, stored.kind) != nil
+        if let refusal = WorkingMapCodec.refusal(context, now: now, runIsRecorded: isRecorded) { throw refusal }
+        if let scale, !isRecorded {
+            let here = acomScaleSemantics
+            guard here.provenance.isPhysical ? here.invAngstromPerPixel == scale.invAngstromPerPixel : !scale.isPhysical else {
+                throw WorkingMapCodec.Refusal("the diffraction scale is not the one it was made with. Run it again")
+            }
+        }
     }
 
-    private func restorePhaseMap(_ stored: StoredWorkingMap, for descriptor: DatasetDescriptor, epoch: Int) async throws -> String? {
+    private func restorePhaseMap(_ stored: StoredWorkingMap, for descriptor: DatasetDescriptor, now: WorkingMapCodec.Basis,
+                                 epoch: Int) async throws -> (WorkingMapCodec.Context?, note: String?) {
         let header = try await Task.detached(priority: .userInitiated) { try WorkingMapCodec.phaseHeader(from: stored) }.value
-        guard epoch == datasetSession.epoch, phaseMapping.map == nil else { return nil }
-        try checkWorkingMap(stored, header.context, descriptor)
+        guard epoch == datasetSession.epoch, phaseMapping.map == nil else { return (nil, nil) }
+        try checkWorkingMap(stored, header.context, descriptor, now: now, scale: (header.run.invAngstromPerPixel, header.run.qScaleIsPhysical))
         let setup: PhaseSetupRecord.Restored
         switch header.setup.restored(held: heldAndLibraryCrystalModels) {
         case .success(let value): setup = value
@@ -180,13 +240,11 @@ extension AppState {
             }.value
             if library == nil { note = "which disks each phase took is not shown, because its reference orientations are built differently now" }
         }
-        guard epoch == datasetSession.epoch else { return nil }
+        guard epoch == datasetSession.epoch else { return (nil, nil) }
         // The record's newest phase run has put the list back by now (`restorePhaseSetupFromLineage`); without one the map's own does.
         if phaseMapping.phases.isEmpty { applyPhaseSetup(setup, of: header.setup) }
         phaseMapping.publish(map, ranWith: record, library: library, structureRun: structures, setup: header.setup)
-        replay.creditRestoredProduct(kind: stored.kind.rawValue, step: header.context.lineageStep)
-        await restorePrecipitateObjects()
-        return note
+        return (header.context, note)
     }
 
     /// The precipitate objects follow from the phase map: made again at the size the session counted from, and credited to the run that

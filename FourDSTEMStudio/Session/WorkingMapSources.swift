@@ -19,27 +19,27 @@ extension WorkingMapCodec {
     // MARK: Taking the maps for a save
 
     @MainActor
-    package static func source(of product: StrainProduct, view: LoadSpecification, lineageStep: String?) -> Source? {
+    package static func source(of product: StrainProduct, run node: Run?) -> Source? {
         guard let map = product.map else { return nil }
         return .strain(map, StrainHeader(
-            context: Context(view: view, lineageStep: lineageStep, calibration: product.calibrationStamp),
-            reference: Basis(g1x: map.refG1.x, g1y: map.refG1.y, g2x: map.refG2.x, g2y: map.refG2.y),
+            context: Context(run: node, calibration: product.calibrationStamp),
+            reference: LatticeVectors(g1x: map.refG1.x, g1y: map.refG1.y, g2x: map.refG2.x, g2y: map.refG2.y),
             referencePositionCount: map.referencePositionCount, indexedFraction: map.indexedFraction, diagnostics: map.diagnostics,
-            inputBasis: product.inputBasis.map { Basis(g1x: $0.g1.x, g1y: $0.g1.y, g2x: $0.g2.x, g2y: $0.g2.y) },
+            inputBasis: product.inputBasis.map { LatticeVectors(g1x: $0.g1.x, g1y: $0.g1.y, g2x: $0.g2.x, g2y: $0.g2.y) },
             originProvenance: product.originProvenance, computedWithoutEllipse: product.computedWithoutEllipse,
             qualityReasons: product.qualityReasons))
     }
 
     /// `model` is the crystal chosen now, which is the map's own: another choice drops the map (`ACOMSession.invalidatePlan`).
     @MainActor
-    package static func source(of session: ACOMSession, model: CrystalModel?, view: LoadSpecification, lineageStep: String?) -> Source? {
+    package static func source(of session: ACOMSession, model: CrystalModel?, run node: Run?) -> Source? {
         guard let map = session.orientationMap, session.lastRunScope == .fullScan, let quality = session.lastRunQuality,
               let semantics = session.lastRunSemantics, let model, model.id == semantics.materialModelID else { return nil }
         let settings = ReplayStepPlan.ACOMReplayPlan.recordedParameters(
             model: model, scale: semantics.scale.invAngstromPerPixel, backend: map.matchingBackend.rawValue, scope: .fullScan,
             quality: quality, refinesInPlaneAngle: session.refinesInPlaneAngle)
         return .orientation(map, OrientationHeader(
-            context: Context(view: view, lineageStep: lineageStep, calibration: session.lastRunCalibration),
+            context: Context(run: node, calibration: session.lastRunCalibration),
             matchingBackend: map.matchingBackend.rawValue, symmetry: map.symmetry.rawValue, templateCount: map.templateCount,
             matchedPositionCount: session.lastMatchedPositionCount ?? map.results.count,
             semantics: .init(materialModelID: semantics.materialModelID, materialDescription: semantics.materialDescription,
@@ -57,11 +57,11 @@ extension WorkingMapCodec {
     }
 
     @MainActor
-    package static func source(of product: PhaseMappingProduct, view: LoadSpecification, lineageStep: String?) -> Source? {
+    package static func source(of product: PhaseMappingProduct, run node: Run?) -> Source? {
         guard let map = product.map, let run = product.lastRun, let setup = product.lastSetup, run.region == nil,
               run.orientationSource != .grains else { return nil }
         return .phase(map, structures: product.lastStructureRun, PhaseHeader(
-            context: Context(view: view, lineageStep: lineageStep, calibration: run.calibration),
+            context: Context(run: node, calibration: run.calibration),
             setup: setup,
             run: .init(phaseSignature: run.phaseSignature, libraryEntryCount: run.libraryEntryCount, matrixEntryIndex: run.matrixEntryIndex,
                        matrixInPlaneDegrees: run.matrixInPlaneDegrees, worstChanceMatchPercent: run.worstChanceMatchPercent,
@@ -81,7 +81,7 @@ extension WorkingMapCodec {
             (product.g1X, product.g1Y, product.g2X, product.g2Y) = (input.g1x, input.g1y, input.g2x, input.g2y)
         }
         product.publish(map, originProvenance: header.originProvenance, withoutEllipse: header.computedWithoutEllipse,
-                        qualityReasons: header.qualityReasons, calibration: header.context.calibration,
+                        qualityReasons: header.qualityReasons, calibration: header.context.madeFrom.calibration,
                         inputBasis: header.inputBasis.map { (g1: (x: $0.g1x, y: $0.g1y), g2: (x: $0.g2x, y: $0.g2y)) })
     }
 
@@ -136,7 +136,7 @@ extension WorkingMapCodec {
             scale: ACOMScaleSemantics(invAngstromPerPixel: header.semantics.invAngstromPerPixel, provenance: provenance),
             materialProvenance: header.semantics.materialProvenance, originProvenance: header.semantics.originProvenance,
             qualityReasons: header.semantics.qualityReasons)
-        session.lastRunCalibration = header.context.calibration
+        session.lastRunCalibration = header.context.madeFrom.calibration
         session.lastMatchedPositionCount = header.matchedPositionCount
         return modelRefusal
     }
@@ -145,7 +145,7 @@ extension WorkingMapCodec {
     @MainActor
     package static func runRecord(from header: PhaseHeader, reference: PhaseReferenceSettings,
                                   matching: PhaseVectorSettings) throws(Refusal) -> PhaseMappingProduct.RunRecord {
-        guard let calibration = header.context.calibration else { throw Refusal("its header cannot be read") }
+        guard let calibration = header.context.madeFrom.calibration else { throw Refusal("its header cannot be read") }
         let run = header.run
         return PhaseMappingProduct.RunRecord(
             phaseSignature: run.phaseSignature, reference: reference, matching: matching, libraryEntryCount: run.libraryEntryCount,
@@ -155,11 +155,5 @@ extension WorkingMapCodec {
             libraryKMaxInvAngstrom: run.libraryKMaxInvAngstrom, orientationSource: header.setup.restoredOrientationSource,
             learnedRelationships: run.learnedRelationships, excitationSlabs: run.excitationSlabs,
             fitsMatrixDistortion: header.setup.fitsMatrixDistortion ?? false, matrixDistortion: run.matrixDistortion)
-    }
-
-    /// Why a map whose run is not in the session's record is not used: its origin or ellipse is not the one in force. (A map whose run is
-    /// recorded needs no such test: the record says when the calibration has moved on, and the room shows it.)
-    package nonisolated static func calibrationRefusal(_ context: Context, current: PhaseMappingProduct.CalibrationStamp) -> Refusal? {
-        context.calibration == current ? nil : Refusal("the origin or the ellipse is not the one it was made with. Run it again")
     }
 }

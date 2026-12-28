@@ -254,6 +254,11 @@ package final class SessionGates {
         sidecarRewriteRefusal(removingKind: kind) == nil
     }
 
+    /// The same for a map kept as a map (#576): named by its title, which is no picture's kind.
+    package func sidecarRewriteRefusal(removing map: StoredWorkingMap.Kind) -> String? {
+        sidecarRewriteRefusal(removingKind: map.title)
+    }
+
     /// Does removing a saved result take what is ON SCREEN away? Only when the screen shows THAT saved
     /// result: a product restored from the sidecar (`displayedOrigin`) while it is the one in view
     /// (`currentID`, the in-session selection the inventory carries). A live product computed this session
@@ -295,11 +300,15 @@ package final class SessionGates {
         package var loaded: LoadSpecification
         /// Every result node the sidecar holds.
         package var savedResults: [SavedResult]
+        /// The maps it keeps as maps, each with its own view.
+        package var keptMaps: [KeptMap]
 
-        package nonisolated init(recorded: LoadSpecification?, loaded: LoadSpecification, savedResults: [SavedResult]) {
+        package nonisolated init(recorded: LoadSpecification?, loaded: LoadSpecification, savedResults: [SavedResult],
+                                 keptMaps: [KeptMap] = []) {
             self.recorded = recorded
             self.loaded = loaded
             self.savedResults = savedResults
+            self.keptMaps = keptMaps
         }
     }
 
@@ -326,7 +335,23 @@ package final class SessionGates {
     /// view of a dataset holding full-extent results refuses the same way).
     /// Stored disks are not counted: their restore refuses a view or shape that
     /// differs (`SessionPeakRestore`).
+    /// A map kept as a map names its own view, so nothing relabels it and any of them can be removed. But the file keeps one map of
+    /// each analysis, so a save here could replace another view's: that is refused too (#576).
     package static func carriedViewRefusal(_ view: SessionView, removingKind: String? = nil) -> String? {
+        relabelRefusal(view, removingKind: removingKind) ?? (removingKind == nil ? replacedMapRefusal(view) : nil)
+    }
+
+    private static func replacedMapRefusal(_ view: SessionView) -> String? {
+        let others = view.keptMaps.filter { $0.isOfAnotherView(than: view.loaded) }
+        guard let first = others.first else { return nil }
+        let it = others.count == 1 ? "it" : "them"
+        return "The session file keeps \(SentenceList.and(others.map { "“\($0.kind.title)”" })), made on another view of this file "
+            + "(saved: \(first.view?.provenanceSummary ?? "whole file") · loaded: \(view.loaded.provenanceSummary ?? "whole file")). "
+            + "Saving now could replace \(it) with a map of the loaded view. "
+            + "Open that view again and save there, or remove \(it) in Results first."
+    }
+
+    private static func relabelRefusal(_ view: SessionView, removingKind: String?) -> String? {
         guard let recorded = view.recorded, recorded != view.loaded else { return nil }
         let carried = view.savedResults
         let left = removingKind.map { kind in carried.filter { $0.kind != kind } } ?? carried

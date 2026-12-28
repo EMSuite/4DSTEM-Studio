@@ -316,7 +316,7 @@ nonisolated extension BraggVectorEMDWriter {
             hasCalibration: calibration != nil,
             results: results,
             currentResultID: currentID,
-            workingMaps: storedWorkingMapKinds(file)
+            workingMaps: keptMaps(file)
         )
         // The stamp is read like the minimum-reader marker: garbage is absent.
         let schemaText: String? = (try? file.stringAttribute(schemaAttribute, at: rootPath)) ?? nil

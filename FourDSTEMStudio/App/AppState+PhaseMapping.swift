@@ -309,7 +309,7 @@ extension AppState {
                 "\($0.displayName): " + String(format: "%.3g", $0.excitationSlabInvAngstrom ?? referenceSettings.excitationSlabInvAngstrom)
             }
         ), library: library, setup: setup)
-        unsavedWork.landed(.phase)
+        unsavedWork.landed(.phase, disks: resultPresentation.braggVectorsRevision)
 
         // Recorded BEFORE the map is published, so the map names this run
         // (`lineage_step`, ADR 047 R2) — `publishProduct` reads it.
@@ -515,7 +515,7 @@ extension AppState {
             // The map itself follows when the session holds it (`restoreWorkingMaps`).
             activityLog.record("Phases restored from the session: "
                 + SentenceList.and(setup.phases.map(\.model.displayName)) + "."
-                + (sessionInventory.workingMaps.contains(.phase) ? "" : " Run Map Phases to work with the map."))
+                + (sessionInventory.workingMaps.contains { $0.kind == .phase } ? "" : " Run Map Phases to work with the map."))
         }
     }
 

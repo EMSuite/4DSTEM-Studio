@@ -141,12 +141,12 @@ package nonisolated struct SessionSidecarInventory: Sendable, Equatable {
     package let hasCalibration: Bool
     package let results: [SessionResultDescriptor]
     package let currentResultID: String?
-    /// The analyses whose maps the file keeps to work with (`WorkingMapStore`, #576).
-    package let workingMaps: [StoredWorkingMap.Kind]
+    /// The maps the file keeps to work with (`WorkingMapStore`, #576).
+    package let workingMaps: [KeptMap]
 
     // Explicit so the memberwise initializer is `package` (synthesized ones are internal). // v2.5 step 2b
     package nonisolated init(hasSidecar: Bool, hasBraggVectors: Bool, hasCalibration: Bool, results: [SessionResultDescriptor], currentResultID: String?,
-                             workingMaps: [StoredWorkingMap.Kind] = []) {
+                             workingMaps: [KeptMap] = []) {
         self.workingMaps = workingMaps
         self.hasSidecar = hasSidecar
         self.hasBraggVectors = hasBraggVectors

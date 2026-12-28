@@ -16,23 +16,38 @@ import DSTEMSession
 @MainActor
 final class WorkingMapCodecTests: XCTestCase {
 
-    /// The view, the run and the calibration a map belongs to, as every header holds them.
+    private static let view = LoadSpecification(scanCrop: AxisCrop(yOffset: 1, xOffset: 2, height: 1, width: 2), detectorBin: 2)
+    private static let recorded = Date(timeIntervalSinceReferenceDate: 788_918_400.25)
+    private static let run = WorkingMapCodec.Run(step: "run-7", recorded: recorded)
+
+    /// The run a map belongs to, and the disks and calibration it was made from and saved beside, as every header holds them.
     private static let context = #"""
-        {"view": {"scanCrop": {"yOffset": 1, "xOffset": 2, "height": 1, "width": 2}, "detectorBin": 2}, "lineageStep": "run-7",
-         "calibration": {"originX": 63.5, "originY": 62.25, "ellipse": [1.01, 0.99, 0.25],
-                         "originMaps": {"width": 2, "height": 3, "count": 6, "digest": 12345678901234567890}}}
+        {"run": {"step": "run-7", "recorded": 788918400.25},
+         "madeFrom": {"disks": {"positions": 2, "disks": 17, "digest": 11345678901234567891},
+                      "calibration": {"originX": 63.5, "originY": 62.25, "ellipse": [1.01, 0.99, 0.25],
+                                      "originMaps": {"width": 2, "height": 3, "count": 6, "digest": 12345678901234567890}}},
+         "savedBeside": {"disks": {"positions": 3, "disks": 18, "digest": 7},
+                         "calibration": {"originX": 1.5, "originY": 2.5, "ellipse": []}}}
         """#
 
     private func expectContext(_ context: WorkingMapCodec.Context, line: UInt = #line) throws {
-        XCTAssertEqual(context.view, LoadSpecification(scanCrop: AxisCrop(yOffset: 1, xOffset: 2, height: 1, width: 2), detectorBin: 2),
-                       line: line)
-        XCTAssertEqual(context.lineageStep, "run-7", line: line)
-        let stamp = try XCTUnwrap(context.calibration, line: line)
+        XCTAssertEqual(context.run, Self.run, line: line)
+        let stamp = try XCTUnwrap(context.madeFrom.calibration, line: line)
         XCTAssertEqual([stamp.originX, stamp.originY], [63.5, 62.25], line: line)
         XCTAssertEqual(stamp.ellipse, [1.01, 0.99, 0.25], line: line)
         let maps = try XCTUnwrap(stamp.originMaps, line: line)
         XCTAssertEqual([maps.width, maps.height, maps.count], [2, 3, 6], line: line)
         XCTAssertEqual(maps.digest, 12_345_678_901_234_567_890, line: line)
+        let disks = try XCTUnwrap(context.madeFrom.disks, line: line)
+        XCTAssertEqual([disks.positions, disks.disks], [2, 17], line: line)
+        XCTAssertEqual(disks.digest, 11_345_678_901_234_567_891, line: line)
+        XCTAssertEqual(context.savedBeside?.disks?.disks, 18, line: line)
+        XCTAssertEqual(context.savedBeside?.calibration?.originX, 1.5, line: line)
+    }
+
+    /// Written again as it was read.
+    private func written(_ source: WorkingMapCodec.Source, _ context: WorkingMapCodec.Context) throws -> StoredWorkingMap {
+        try source.stored(view: Self.view, disks: context.madeFrom.disks, savedBeside: context.savedBeside)
     }
 
     private func object(_ json: String) throws -> NSDictionary {
@@ -44,6 +59,7 @@ final class WorkingMapCodecTests: XCTestCase {
         XCTAssertEqual(again.columns, stored.columns, line: line)
         XCTAssertEqual([again.width, again.height], [stored.width, stored.height], line: line)
         XCTAssertEqual(again.kind, stored.kind, line: line)
+        XCTAssertEqual(again.view, stored.view, line: line)
         XCTAssertEqual(try object(again.header), try object(stored.header), line: line)
     }
 
@@ -54,9 +70,59 @@ final class WorkingMapCodecTests: XCTestCase {
         }
     }
 
+    // MARK: Whether a map is used
+
+    /// A map is used with the disks and the calibration it was made from, and, while the record holds its run, with those it was saved
+    /// beside. Mutations: either of the two not compared; what it was saved beside accepted without the run.
+    func testAMapIsUsedOnlyWithWhatItWasMadeFrom() throws {
+        func disks(_ x: Float) -> WorkingMapCodec.DisksStamp {
+            .init(BraggVectors(scanWidth: 1, scanHeight: 1, peaks: [[BraggPeak(x: x, y: 2, intensity: 3)]]))
+        }
+        func calibration(_ x: Float) -> PhaseMappingProduct.CalibrationStamp { .init(calibration: Calibration(), referenceOrigin: (x, 8)) }
+        var context = WorkingMapCodec.Context(run: Self.run, calibration: calibration(8))
+        context.madeFrom.disks = disks(1)
+        context.savedBeside = .init(disks: disks(2), calibration: calibration(9))
+        func refusal(_ d: Float?, _ c: Float, recorded: Bool) -> String? {
+            WorkingMapCodec.refusal(context, now: .init(disks: d.map(disks), calibration: calibration(c)), runIsRecorded: recorded)?.reason
+        }
+        XCTAssertNil(refusal(1, 8, recorded: false))
+        XCTAssertNil(refusal(nil, 8, recorded: false), "a window without disks contradicts nothing")
+        let otherDisks = "it was made from other disks than the ones here. Run it again"
+        let otherCentre = "the origin or the ellipse is not the one it was made with. Run it again"
+        XCTAssertEqual(refusal(2, 8, recorded: false), otherDisks)
+        XCTAssertEqual(refusal(1, 9, recorded: false), otherCentre)
+        XCTAssertNil(refusal(2, 9, recorded: true), "as it was when the session was saved: the record says it is out of date")
+        XCTAssertEqual(refusal(3, 9, recorded: true), otherDisks)
+        XCTAssertEqual(refusal(2, 10, recorded: true), otherCentre)
+        // A map that was older than the window's disks when it was saved: which disks made it is not known.
+        context.madeFrom.disks = nil
+        XCTAssertNil(refusal(2, 9, recorded: true))
+        XCTAssertEqual(refusal(2, 8, recorded: false), otherDisks)
+    }
+
+    /// Mutations: the intensity, the order or the position boundaries left out of the digest.
+    func testTheDisksStampTellsDisksApart() {
+        func stamp(_ peaks: [[BraggPeak]]) -> WorkingMapCodec.DisksStamp { .init(BraggVectors(scanWidth: 2, scanHeight: 1, peaks: peaks)) }
+        let a = BraggPeak(x: 1, y: 2, intensity: 3), b = BraggPeak(x: 4, y: 5, intensity: 6), weak = BraggPeak(x: 1, y: 2, intensity: 2)
+        let one = stamp([[a, b], []])
+        XCTAssertEqual(one, stamp([[a, b], []]))
+        XCTAssertEqual([one.positions, one.disks], [2, 2])
+        for other in [[[a], [b]], [[b, a], []], [[weak, b], []], [[], [a, b]]] { XCTAssertNotEqual(one, stamp(other)) }
+    }
+
+    /// Two steps of the same name are told apart by their time. Mutation: the name alone compared.
+    func testARunIsRecognisedByItsTimeToo() {
+        func node(_ id: String, _ date: Date) -> SessionLineage.Node {
+            .init(id: id, kind: "strain", inputs: [], frame: nil, parameters: [:], recorded: date, source: "live")
+        }
+        XCTAssertTrue(Self.run.isRecorded(as: node("run-7", Self.recorded.addingTimeInterval(0.0004))))
+        XCTAssertFalse(Self.run.isRecorded(as: node("run-7", Self.recorded.addingTimeInterval(1))))
+        XCTAssertFalse(Self.run.isRecorded(as: node("run-8", Self.recorded)))
+    }
+
     // MARK: Strain
 
-    private static let strain = StoredWorkingMap(kind: .strain, width: 2, height: 1, header: #"""
+    private static let strain = StoredWorkingMap(kind: .strain, view: view, width: 2, height: 1, header: #"""
         {"context": \#(context), "reference": {"g1x": 12, "g1y": 0.5, "g2x": -0.25, "g2y": 11.5}, "referencePositionCount": 4,
          "indexedFraction": 0.75, "inputBasis": {"g1x": 13, "g1y": 0.625, "g2x": -0.375, "g2y": 10.5},
          "diagnostics": {"automaticBasis": false, "referenceMaskApplied": true, "basisObservationCount": 21, "basisSupportCount": 20,
@@ -96,8 +162,8 @@ final class WorkingMapCodecTests: XCTestCase {
         XCTAssertTrue(product.computedWithoutEllipse)
         XCTAssertEqual(product.qualityReasons, ["The origin is weak."])
         XCTAssertEqual(product.originProvenance, ["origin_reference": "fit"])
-        let again = try XCTUnwrap(WorkingMapCodec.source(of: product, view: header.context.view, lineageStep: "run-7"))
-        try expectSame(again.stored(), Self.strain)
+        let again = try XCTUnwrap(WorkingMapCodec.source(of: product, run: Self.run))
+        try expectSame(written(again, header.context), Self.strain)
     }
 
     /// A header without the fields a later version might add, and one whose map does not fit it. Mutation: a short column filled in.
@@ -105,7 +171,7 @@ final class WorkingMapCodecTests: XCTestCase {
         func with(_ change: (inout [String: StoredWorkingMap.Column]) -> Void) -> String? {
             var columns = Self.strain.columns
             change(&columns)
-            let stored = StoredWorkingMap(kind: .strain, width: 2, height: 1, header: Self.strain.header, columns: columns)
+            let stored = StoredWorkingMap(kind: .strain, view: Self.view, width: 2, height: 1, header: Self.strain.header, columns: columns)
             return refusal { _ = try WorkingMapCodec.strain(from: stored) }
         }
         XCTAssertNil(with { _ in })
@@ -113,7 +179,7 @@ final class WorkingMapCodecTests: XCTestCase {
         XCTAssertEqual(with { $0["exy"] = nil }, "its column exy is damaged")
         XCTAssertEqual(with { $0["theta"] = .float32([0]) }, "its column theta is damaged")
         XCTAssertEqual(with { $0["g2x"] = .float64([0, 0]) }, "its column g2x is damaged")
-        let foreign = StoredWorkingMap(kind: .strain, width: 2, height: 1, header: "{}", columns: Self.strain.columns)
+        let foreign = StoredWorkingMap(kind: .strain, view: Self.view, width: 2, height: 1, header: "{}", columns: Self.strain.columns)
         XCTAssertEqual(refusal { _ = try WorkingMapCodec.strain(from: foreign) }, "its header cannot be read")
     }
 
@@ -125,7 +191,7 @@ final class WorkingMapCodecTests: XCTestCase {
             {"material": "si_diamond", "scale_inv_angstrom_per_pixel": "0.0125", "matching_backend": "Accelerate CPU", "scope": "fullScan",
              "quality": "best", "refines_in_plane": "true"}
             """#
-        return StoredWorkingMap(kind: .orientation, width: 2, height: 1, header: #"""
+        return StoredWorkingMap(kind: .orientation, view: view, width: 2, height: 1, header: #"""
             {"context": \#(context), "matchingBackend": "\#(backend)", "symmetry": "cubic", "templateCount": \#(templates),
              "matchedPositionCount": 1, "settings": \#(recorded), "reliabilityThreshold": 0.375,
              "semantics": {"materialModelID": "si_diamond", "materialDescription": "Silicon (diamond)", "invAngstromPerPixel": 0.0125,
@@ -173,8 +239,8 @@ final class WorkingMapCodecTests: XCTestCase {
         XCTAssertEqual(semantics.qualityReasons, ["Few disks."])
 
         let silicon = try XCTUnwrap(CrystalModelLibrary.model(id: "si_diamond"))
-        let again = try XCTUnwrap(WorkingMapCodec.source(of: session, model: silicon, view: header.context.view, lineageStep: "run-7"))
-        try expectSame(again.stored(), stored)
+        let again = try XCTUnwrap(WorkingMapCodec.source(of: session, model: silicon, run: Self.run))
+        try expectSame(written(again, header.context), stored)
     }
 
     /// Mutations: the template range not checked (a read-out indexes the template list with it); an unknown setting ignored.
@@ -197,7 +263,7 @@ final class WorkingMapCodecTests: XCTestCase {
         _ = try WorkingMapCodec.restore(map, header, into: session, held: []) { _, _ in }
         for scope in ACOMRunScope.allCases {
             session.lastRunScope = scope
-            let source = WorkingMapCodec.source(of: session, model: silicon, view: .fullExtent, lineageStep: nil)
+            let source = WorkingMapCodec.source(of: session, model: silicon, run: nil)
             XCTAssertEqual(source != nil, scope == .fullScan, "\(scope)")
         }
     }
@@ -245,7 +311,7 @@ final class WorkingMapCodecTests: XCTestCase {
             "removed": .int32([9, 8, 7, 0]), "runner_up_phase": .int32([-1, 0, 1, -1]), "runner_up_score": .float32([.infinity, 0.375, 0.625, 0]),
         ]
         func stored(_ changed: [String: StoredWorkingMap.Column] = [:]) throws -> StoredWorkingMap {
-            StoredWorkingMap(kind: .phase, width: 2, height: 2, header: try phaseHeader(.typedZones),
+            StoredWorkingMap(kind: .phase, view: Self.view, width: 2, height: 2, header: try phaseHeader(.typedZones),
                              columns: columns.merging(changed) { _, new in new })
         }
         func map(_ stored: StoredWorkingMap) throws -> PhaseMap {
@@ -280,14 +346,14 @@ final class WorkingMapCodecTests: XCTestCase {
         let product = PhaseMappingProduct()
         product.phases = try slots()
         product.publish(read, ranWith: record, setup: header.setup)
-        let again = try XCTUnwrap(WorkingMapCodec.source(of: product, view: header.context.view, lineageStep: "run-7"))
-        try expectSame(again.stored(), stored())
+        let again = try XCTUnwrap(WorkingMapCodec.source(of: product, run: Self.run))
+        try expectSame(written(again, header.context), stored())
 
         // A trial of a region stays a picture.
         var trial = record
         trial.region = PhaseMapRegion(x: 0, y: 0, width: 1, height: 1)
         product.publish(read, ranWith: trial, setup: header.setup)
-        XCTAssertNil(WorkingMapCodec.source(of: product, view: header.context.view, lineageStep: "run-7"))
+        XCTAssertNil(WorkingMapCodec.source(of: product, run: Self.run))
     }
 
     // MARK: Phases, orientations from the structures
@@ -303,8 +369,8 @@ final class WorkingMapCodecTests: XCTestCase {
         let product = PhaseMappingProduct()
         product.phases = try slots()
         product.publish(run.map, ranWith: record, structureRun: run, setup: try setup(.structures))
-        let source = try XCTUnwrap(WorkingMapCodec.source(of: product, view: .fullExtent, lineageStep: nil))
-        let stored = try source.stored()
+        let source = try XCTUnwrap(WorkingMapCodec.source(of: product, run: nil))
+        let stored = try source.stored(view: .fullExtent)
         XCTAssertEqual(stored.columns.count, run.snapshot.columns.count)
 
         let header = try WorkingMapCodec.phaseHeader(from: stored)
@@ -335,12 +401,14 @@ final class WorkingMapCodecTests: XCTestCase {
             settings: StructurePhaseMappingSettings(reachInvAngstrom: 0.6), originX: 32, originY: 31, invAngstromPerPixel: 0.02))
         var snapshot = empty.snapshot
         snapshot.columns["was_run"] = .uint8([1, 1, 1, 0])
-        snapshot.columns["no_phase_reason"] = .uint8([255, 255, 2, 0])
+        snapshot.columns["no_phase_reason"] = .uint8([1, 255, 2, 255])
         snapshot.columns["verdict.verdict"] = .uint8([0, 1, 2, 3])
         snapshot.columns["verdict.phase"] = .int32([-1, 0, -1, -1])
         snapshot.columns["verdict.score"] = .float64([0.01, 0.02, 0.03, 0.04])
         snapshot.columns["verdict.matched"] = .int32([0, 12, 1, 0])
         snapshot.columns["verdict.surviving"] = .int32([1, 13, 2, 0])
+        snapshot.columns["verdict.orientation_present"] = .uint8([0, 1, 0, 0])
+        snapshot.columns["verdict.orientation"] = .float64([1, 0, 0, 0, 1, 0, 0, 0, 1])
         return try StructurePhaseMapping(snapshot: snapshot, matrix: matrix, candidates: [candidate])
     }
 }

@@ -212,27 +212,7 @@ extension AppState {
             return
         }
         let epoch = datasetSession.epoch
-        // Without the beam energy the plan falls back to a flat Ewald sphere,
-        // which makes every template exactly π-periodic in azimuth and leaves
-        // the in-plane angle determined only modulo 180°. Pass the wavelength
-        // whenever the dataset carries a voltage.
-        let planWavelength = calibrationSession.acceleratingVoltage.flatMap {
-            DPC.electronWavelengthAngstrom(voltageKV: $0)
-        }
-        // The detector's reach, not a fixed 1.2 Å⁻¹ (DiffractoKit#65): rings the detector cannot record pull the beam
-        // direction off the zone axis.
-        let planKMax = acomPlanKMax ?? OrientationPlan.maximumKMax
-        let (plan, refusal) = await Task.detached(priority: .userInitiated) {
-            let plan = OrientationPlan.generate(crystal: model.structure, kMax: planKMax,
-                                                zoneAxisCount: templateCount,
-                                                symmetry: model.symmetry,
-                                                wavelengthAngstrom: planWavelength,
-                                                cancellation: cancellation)
-            // A nil plan is a cancellation or a refusal of the reflection list; the cause is named below.
-            let refusal = plan == nil && !cancellation.isCancelled
-                ? OrientationPlan.refusalReason(crystal: model.structure, kMax: planKMax) : nil
-            return (plan, refusal)
-        }.value
+        let (plan, refusal) = await makeOrientationPlan(for: model, cancellation: cancellation)
         guard epoch == datasetSession.epoch,
               modelRevision == resolvedACOMModel?.revisionID else { return }
         if cancellation.isCancelled {
@@ -247,6 +227,32 @@ extension AppState {
         acomSession.orientationPlan = plan
         acomSession.hasOrientationPlan = true
         statusText = "Orientation plan ✓  \(plan.count) templates (\(model.displayName))"
+    }
+
+    /// The templates of `model` for the detector, the scale and the voltage as they are now, made off the main actor. No plan is a
+    /// cancellation or, with its cause, a refusal of the reflection list.
+    func makeOrientationPlan(for model: CrystalModel, cancellation: AnalysisCancellationToken) async -> (plan: OrientationPlan?, refusal: String?) {
+        // Without the beam energy the plan falls back to a flat Ewald sphere,
+        // which makes every template exactly π-periodic in azimuth and leaves
+        // the in-plane angle determined only modulo 180°. Pass the wavelength
+        // whenever the dataset carries a voltage.
+        let planWavelength = calibrationSession.acceleratingVoltage.flatMap {
+            DPC.electronWavelengthAngstrom(voltageKV: $0)
+        }
+        // The detector's reach, not a fixed 1.2 Å⁻¹ (DiffractoKit#65): rings the detector cannot record pull the beam
+        // direction off the zone axis.
+        let planKMax = acomPlanKMax ?? OrientationPlan.maximumKMax
+        let templateCount = acomTemplateCount
+        return await Task.detached(priority: .userInitiated) {
+            let plan = OrientationPlan.generate(crystal: model.structure, kMax: planKMax,
+                                                zoneAxisCount: templateCount,
+                                                symmetry: model.symmetry,
+                                                wavelengthAngstrom: planWavelength,
+                                                cancellation: cancellation)
+            let refusal = plan == nil && !cancellation.isCancelled
+                ? OrientationPlan.refusalReason(crystal: model.structure, kMax: planKMax) : nil
+            return (plan, refusal)
+        }.value
     }
 
     /// Match the chosen preview, selected region, or full scan against the
@@ -381,7 +387,7 @@ extension AppState {
         acomSession.lastRunQuality = quality
         acomSession.lastRunSemantics = runSemantics
         acomSession.lastRunCalibration = calibrationStamp
-        if scope == .fullScan { unsavedWork.landed(.orientation) }   // a preview is a trial
+        if scope == .fullScan { unsavedWork.landed(.orientation, disks: resultPresentation.braggVectorsRevision) }   // a preview is a trial
         acomSession.lastMatchedPositionCount = workCount
         let elapsed = max(Date().timeIntervalSince(actionStarted), 0.001)
         acomSession.lastEndToEndDuration = elapsed

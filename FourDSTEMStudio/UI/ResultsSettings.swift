@@ -18,7 +18,7 @@ struct ResultsSettings: View {
         let keptMaps = appState.sessionInventory.workingMaps
         if !keptMaps.isEmpty {
             InspectorSection("Maps to work with") {
-                ForEach(keptMaps, id: \.self) { keptMapRow($0) }
+                ForEach(keptMaps) { keptMapRow($0) }
             }
         }
         InspectorSection("Saved products") {
@@ -60,16 +60,19 @@ struct ResultsSettings: View {
 
     /// A map the session file keeps with every value (#576), and its Remove in plain sight: the sidebar's is in a context menu.
     @ViewBuilder
-    private func keptMapRow(_ kind: StoredWorkingMap.Kind) -> some View {
-        Label(kind.title, systemImage: "tablecells")
-            .help("Every value and its run's settings, ready to work with when the dataset opens.")
+    private func keptMapRow(_ map: KeptMap) -> some View {
+        let kind = map.kind, text = KeptMapWording(map, loaded: appState.loadedView.specification, notUsed: appState.unsavedWork.notUsed[kind])
+        Label(text.title, systemImage: "tablecells")
+            .help(text.help)
             .accessibilityIdentifier("session.keptMap")
+        if text.needsSaying { InspectorNote(text.help) }
         InspectorActionRow {
             InspectorAdaptiveButton("Remove", systemImage: "trash", help: "Remove the \(kind.name) from the session file", role: .destructive) {
                 pendingMapRemoval = kind
             }
-            .disabled(appState.isBusy || !appState.gates.mayWriteSidecar)
+            .disabled(appState.isBusy || appState.gates.sidecarRewriteRefusal(removing: kind) != nil)
             .accessibilityLabel("Remove the \(kind.name)")
+            .accessibilityIdentifier("session.keptMap.remove")
         }
         .keptMapRemovalDialog(kind, pending: $pendingMapRemoval)
     }

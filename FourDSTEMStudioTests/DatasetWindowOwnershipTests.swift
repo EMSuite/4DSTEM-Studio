@@ -232,6 +232,24 @@ final class DatasetWindowOwnershipTests: XCTestCase {
 
     // MARK: - D3: results saved on another view
 
+    /// The file keeps one map of each analysis, so a save on one view could replace another view's; a removal replaces nothing (#576).
+    /// Mutations: the kept maps' views not asked; the removal refused too; a file whose every map is of this view refused.
+    func testAKeptMapOfAnotherViewRefusesASaveAndNoRemoval() {
+        func view(_ maps: [KeptMap]) -> SessionGates.SessionView {
+            SessionGates.SessionView(recorded: .fullExtent, loaded: .fullExtent, savedResults: [], keptMaps: maps)
+        }
+        XCTAssertNil(SessionGates.carriedViewRefusal(view([KeptMap(kind: .strain, view: .fullExtent)])))
+        let one = view([KeptMap(kind: .strain, view: .fullExtent), KeptMap(kind: .phase, view: scanCrop)])
+        XCTAssertEqual(SessionGates.carriedViewRefusal(one),
+                       "The session file keeps “Phase map”, made on another view of this file "
+                       + "(saved: scan 2 × 2 at (x 0, y 0) · loaded: whole file). Saving now could replace it with a map of the loaded view. "
+                       + "Open that view again and save there, or remove it in Results first.")
+        XCTAssertNil(SessionGates.carriedViewRefusal(one, removingKind: "phase"))
+        let two = view([KeptMap(kind: .strain, view: scanCrop), KeptMap(kind: .phase, view: scanCrop)])
+        XCTAssertEqual(SessionGates.carriedViewRefusal(two)?.contains("“Strain map” and “Phase map”"), true)
+        XCTAssertEqual(SessionGates.carriedViewRefusal(two)?.hasSuffix("or remove them in Results first."), true)
+    }
+
     private func view(recorded: LoadSpecification?, loaded: LoadSpecification, kinds: [String]) -> SessionGates.SessionView {
         SessionGates.SessionView(recorded: recorded, loaded: loaded,
                                  savedResults: kinds.map { .init(kind: $0, name: "Map \($0)") })

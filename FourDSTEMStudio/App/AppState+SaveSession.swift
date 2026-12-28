@@ -37,8 +37,8 @@ extension AppState {
     }
 
     /// What a save with these disks and maps keeps.
-    func carriedItems(vectors: BraggVectors?, maps: [WorkingMapCodec.Source]) -> [UnsavedWork.Item] {
-        (vectors == nil ? [] : [.disks]) + maps.map { UnsavedWork.Item($0.kind) }
+    func carriedItems(vectors: BraggVectors?, maps: WorkingMapCodec.Held) -> [UnsavedWork.Item] {
+        (vectors == nil ? [] : [.disks]) + maps.kinds.map(UnsavedWork.Item.init)
     }
 
     // MARK: - Save Session
@@ -97,7 +97,7 @@ extension AppState {
             }
             let omission = try await Task.detached(priority: .userInitiated) {
                 try BraggVectorEMDWriter.mergeSessionWork(
-                    vectors: vectors, workingMaps: try maps.map { try $0.stored() },
+                    vectors: vectors, workingMaps: try maps.stored(),
                     qWidth: descriptor.qx, qHeight: descriptor.qy, calibration: calibration, to: url,
                     loadSpecification: specification, replayRecord: recipe, source: source, diskCentreLabelsJSON: labels,
                     vectorsWithoutRecipe: vectorsWithoutRecipe, cancellation: token, progress: progress)
@@ -135,20 +135,23 @@ extension AppState {
     }
 
     /// Takes one map out of the session file. What the window holds stays, counts as not saved, and the next save would write it again.
-    func removeKeptMap(_ kind: StoredWorkingMap.Kind) async {
-        guard let descriptor, !isBusy else { return }
-        if let refusal = gates.sidecarRewriteRefusal() {
+    /// True once the file is written without it; false when that was refused, cancelled or failed, which it has said by then.
+    @discardableResult
+    func removeKeptMap(_ kind: StoredWorkingMap.Kind) async -> Bool {
+        guard let descriptor, !isBusy else { return false }
+        if let refusal = gates.sidecarRewriteRefusal(removing: kind) {
             present(SimpleError(refusal))
-            return
+            return false
         }
         let url = sessionSidecar.location(for: descriptor)
         let calibration = sessionPixelCalibration(descriptor: descriptor)
         let specification = loadedView.specification
-        let recipe = replay.recordForSaving
         let source = SessionSourceStamp(sourcePath: descriptor.filePath, shape: descriptor.shape)
         let epoch = datasetSession.epoch
         let token = beginCancellableOperation("Session result removal", status: "Removing the \(kind.name)…")
         defer { finishCancellableOperation(token) }
+        let marks = unmarkLineageMapKept(kind)
+        let recipe = replay.recordForSaving
         do {
             let omission = try await Task.detached(priority: .userInitiated) {
                 try BraggVectorEMDWriter.removeWorkingMap(
@@ -156,30 +159,35 @@ extension AppState {
                     loadSpecification: specification, replayRecord: recipe, source: source, cancellation: token)
             }.value
             reportLineageOmission(omission)
-            guard isCurrentOperation(token), datasetSession.epoch == epoch else { return }
+            guard isCurrentOperation(token), datasetSession.epoch == epoch else { return true }
             sessionSidecar.noteWritten()
             sessionLoadSpecification = specification
-            if holds(UnsavedWork.Item(kind)) { unsavedWork.landed(UnsavedWork.Item(kind)) }
+            unsavedWork.leftTheFile(kind, stillHeld: holds(UnsavedWork.Item(kind)))
             let inventoryError = await refreshSessionInventory(from: url) {
                 self.isCurrentOperation(token) && self.datasetSession.epoch == epoch
             }
-            guard isCurrentOperation(token), datasetSession.epoch == epoch else { return }
+            guard isCurrentOperation(token), datasetSession.epoch == epoch else { return true }
             statusText = inventoryError.map { "Removed the \(kind.name), but Results could not be refreshed: \($0)" }
                 ?? "Removed the \(kind.name) from \(url.lastPathComponent)"
+            return true
         } catch BraggVectorEMDWriter.WriterError.cancelled {
-            guard isCurrentOperation(token) else { return }
+            if datasetSession.epoch == epoch { marks.forEach(undoLineageProductMark) }
+            guard isCurrentOperation(token) else { return false }
             statusText = "Session result removal cancelled"
+            return false
         } catch {
-            guard isCurrentOperation(token) else { return }
+            if datasetSession.epoch == epoch { marks.forEach(undoLineageProductMark) }
+            guard isCurrentOperation(token) else { return false }
             present(error)
+            return false
         }
     }
 
     /// A map the window shows and the file does not keep: a trial of a region or a preview, or a map of grains.
-    private func sayWhatWasNotSaved(with maps: [WorkingMapCodec.Source]) {
+    private func sayWhatWasNotSaved(with maps: WorkingMapCodec.Held) {
         var left: [String] = []
-        if acomSession.orientationMap != nil, !maps.contains(where: { $0.kind == .orientation }) { left.append("the orientation preview") }
-        if phaseMapping.map != nil, !maps.contains(where: { $0.kind == .phase }) {
+        if acomSession.orientationMap != nil, !maps.kinds.contains(.orientation) { left.append("the orientation preview") }
+        if phaseMapping.map != nil, !maps.kinds.contains(.phase) {
             left.append(phaseMapping.lastRun?.orientationSource == .grains ? "the grain map" : "the phase map of a region")
         }
         guard !left.isEmpty else { return }

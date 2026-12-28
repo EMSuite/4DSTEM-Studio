@@ -237,6 +237,18 @@ final class PatternMarksTests: XCTestCase {
         XCTAssertEqual(ground(52, key: 0), PatternGround(bar: true, key: false), "no marks, no key")
         XCTAssertEqual(PatternGround.under(box, in: box, keyHeight: 16), PatternGround(bar: false, key: false), "a picture that fills the pane")
     }
+
+    // MARK: the pattern's bar
+
+    /// Mutation: the flags swapped, or true for the whole range - red.
+    func testThePatternsBarSaysWhereValuesLieBeyondIt() {
+        let state = AppState()
+        XCTAssertFalse(state.patternValuesBeyond.low); XCTAssertFalse(state.patternValuesBeyond.high)
+        state.patternDisplayRangeHi = 0.4
+        XCTAssertFalse(state.patternValuesBeyond.low); XCTAssertTrue(state.patternValuesBeyond.high)
+        state.patternDisplayRangeHi = 1; state.patternDisplayRangeLo = 0.1
+        XCTAssertTrue(state.patternValuesBeyond.low); XCTAssertFalse(state.patternValuesBeyond.high)
+    }
 }
 
 /// A view drawn on black, or a picture, and the colour at a point of it.

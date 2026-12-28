@@ -353,3 +353,11 @@ extension Color {
         return opacity == 1 ? resolved : (resolved.copy(alpha: CGFloat(opacity)) ?? resolved)
     }
 }
+
+// MARK: - The pattern's bar
+
+extension AppState {
+    /// Whether the pattern holds values beyond the ends of its colour bar: the reader has moved an end into the pattern's own range. A map's
+    /// bar has `resultValuesBeyond`.
+    var patternValuesBeyond: (low: Bool, high: Bool) { (patternDisplayRangeLo > 1e-5, patternDisplayRangeHi < 1 - 1e-5) }
+}

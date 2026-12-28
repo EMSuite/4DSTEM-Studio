@@ -133,6 +133,89 @@ struct FigureLegend {
     }
 }
 
+/// The colour scale of a scalar image on an exported figure: the strip, its two end values, the unit under it and, when the image has
+/// masked pixels, their swatch over it.
+struct FigureColorbar {
+    var low: Double
+    var high: Double
+    var units: String
+    var colormap: ColormapKind
+    var gamma: Float = 1
+    var masksNoData = false
+
+    private static var attributes: [NSAttributedString.Key: Any] {
+        [.font: NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .regular), .foregroundColor: NSColor.white]
+    }
+
+    /// The width of the strip with its texts, never less than the 62 pt the single-image export keeps for it.
+    var textWidth: CGFloat {
+        func width(_ text: String) -> CGFloat { ceil((text as NSString).size(withAttributes: Self.attributes).width) + 1 }
+        return max(62, width(units), 19 + max(width(String(format: "%.4g", high)), width(String(format: "%.4g", low))))
+    }
+
+    /// Draws into the current graphics context (y up): the strip in `bar`, the texts around it, the unit in the 17 pt under it.
+    func draw(bar: NSRect, unitsWidth: CGFloat) {
+        let lut = Colormaps.lutRGBA(colormap, count: 256)
+        for index in 0..<256 {
+            let (red, green, blue) = AppState.colorbarRowRGB(lut, fraction: Double(index) / 255, gamma: gamma)
+            NSColor(
+                red: CGFloat(red) / 255, green: CGFloat(green) / 255,
+                blue: CGFloat(blue) / 255, alpha: 1
+            ).setFill()
+            NSRect(x: bar.minX, y: bar.minY + CGFloat(index) / 256 * bar.height,
+                   width: bar.width, height: max(1, bar.height / 256 + 0.5)).fill()
+        }
+        (String(format: "%.4g", high) as NSString).draw(
+            at: NSPoint(x: bar.minX + 19, y: bar.minY + bar.height - 12), withAttributes: Self.attributes)
+        (String(format: "%.4g", low) as NSString).draw(
+            at: NSPoint(x: bar.minX + 19, y: bar.minY), withAttributes: Self.attributes)
+        (units as NSString).draw(
+            in: NSRect(x: bar.minX, y: bar.minY - 17, width: unitsWidth, height: 14), withAttributes: Self.attributes)
+        // support-export-07 (S22e): the on-screen views explain the gray no-data pixels; the burned figure travels without the app,
+        // so it must carry the same legend — the swatch is the exact masked gray `applyColormap` renders (82,82,87).
+        if masksNoData {
+            NSColor(calibratedRed: 82 / 255, green: 82 / 255, blue: 87 / 255, alpha: 1).setFill()
+            NSRect(x: bar.minX, y: bar.minY + bar.height + 5, width: 10, height: 10).fill()
+            ("no data" as NSString).draw(
+                at: NSPoint(x: bar.minX + 14, y: bar.minY + bar.height + 3), withAttributes: Self.attributes)
+        }
+    }
+}
+
+/// The key beside a panel of a figure with several images (`FigurePanel.key`).
+enum FigurePanelKey {
+    case legend(FigureLegend)
+    case colorbar(FigureColorbar)
+
+    /// The gap between an image and its key, as on the single-image export.
+    static let gap: CGFloat = 14
+    /// The band under the strip that holds the unit, and the shortest strip whose two values stand clear of each other.
+    private static let unitsBand: CGFloat = 17, shortestStrip: CGFloat = 30
+
+    /// The points the key takes to the right of the image, the gap included, and its least height.
+    var size: CGSize {
+        switch self {
+        case .legend(let legend): CGSize(width: legend.columnWidth, height: legend.height)
+        case .colorbar(let bar): CGSize(width: Self.gap + bar.textWidth, height: Self.shortestStrip + Self.unitsBand)
+        }
+    }
+
+    /// Draws the key right of `image` (points, y up), from the image's top down. A colorbar with its unit is as tall as the image.
+    func draw(beside image: CGRect, in ctx: CGContext) {
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: false)
+        defer { NSGraphicsContext.restoreGraphicsState() }
+        let x = image.maxX + Self.gap
+        switch self {
+        case .legend(let legend):
+            legend.draw(x: x, top: image.maxY)
+        case .colorbar(let bar):
+            let height = max(image.height - Self.unitsBand, Self.shortestStrip)
+            bar.draw(bar: NSRect(x: x, y: image.maxY - height, width: 14, height: height), unitsWidth: bar.textWidth)
+        }
+    }
+}
+
 extension AppState {
 
     // MARK: - Rendering helpers
@@ -231,47 +314,8 @@ extension AppState {
         if let legend {
             legend.draw(x: imageRect.maxX + 14, top: imageRect.maxY)
         } else if let range = valueRange {
-            let lut = Colormaps.lutRGBA(colormap, count: 256)
-            let barX = imageRect.maxX + 14
-            let barY = imageRect.minY
-            let barHeight = imageRect.height
-            for index in 0..<256 {
-                let (red, green, blue) = colorbarRowRGB(lut, fraction: Double(index) / 255, gamma: gamma)
-                NSColor(
-                    red: CGFloat(red) / 255, green: CGFloat(green) / 255,
-                    blue: CGFloat(blue) / 255, alpha: 1
-                ).setFill()
-                NSRect(x: barX, y: barY + CGFloat(index) / 256 * barHeight,
-                       width: 14, height: max(1, barHeight / 256 + 0.5)).fill()
-            }
-            let attributes: [NSAttributedString.Key: Any] = [
-                .font: NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .regular),
-                .foregroundColor: NSColor.white,
-            ]
-            (String(format: "%.4g", range.high) as NSString).draw(
-                at: NSPoint(x: barX + 19, y: barY + barHeight - 12),
-                withAttributes: attributes
-            )
-            (String(format: "%.4g", range.low) as NSString).draw(
-                at: NSPoint(x: barX + 19, y: barY), withAttributes: attributes
-            )
-            (valueUnits as NSString).draw(
-                in: NSRect(x: barX, y: barY - 17, width: 65, height: 14),
-                withAttributes: attributes
-            )
-            // support-export-07 (S22e): the on-screen views explain the gray
-            // no-data pixels; the burned figure travels without the app, so
-            // it must carry the same legend — the swatch is the exact masked
-            // gray `applyColormap` renders (82,82,87).
-            if masksNoData {
-                NSColor(calibratedRed: 82 / 255, green: 82 / 255,
-                        blue: 87 / 255, alpha: 1).setFill()
-                NSRect(x: barX, y: barY + barHeight + 5, width: 10, height: 10).fill()
-                ("no data" as NSString).draw(
-                    at: NSPoint(x: barX + 14, y: barY + barHeight + 3),
-                    withAttributes: attributes
-                )
-            }
+            FigureColorbar(low: range.low, high: range.high, units: valueUnits, colormap: colormap, gamma: gamma, masksNoData: masksNoData)
+                .draw(bar: NSRect(x: imageRect.maxX + 14, y: imageRect.minY, width: 14, height: imageRect.height), unitsWidth: 65)
         }
         return bitmap.cgImage ?? image
     }

@@ -422,10 +422,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2   # the pull request's merge commit and its base, for the iPad hint
       - name: SwiftLint
         run: docker run --rm -v "$PWD:/work" -w /work --entrypoint swiftlint ghcr.io/realm/swiftlint:0.65.1 lint --strict --quiet
       - name: SwiftFormat
         run: docker run --rm -v "$PWD:/work" -w /work --entrypoint swiftformat ghcr.io/nicklockwood/swiftformat:0.64.4 --lint .
+      # Warnings on the pull request's own lines; never red.
+      - name: Calls that iPadOS does not have (a hint)
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        run: python3 tools/lib/ipad_calls.py HEAD^1
 
   # The required `pr` check (the suite's checks.yml: a conventional-commit title, an issue named) on a light run. The Release
   # PR is opened with GITHUB_TOKEN, so its pull_request runs wait for approval and checks.yml's `pr` never reports on it; the

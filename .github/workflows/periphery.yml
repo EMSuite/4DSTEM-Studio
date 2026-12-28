@@ -3,7 +3,7 @@
 # No --retain-public: an app has no outside consumers.
 # Weekly: keeps one open issue, "Periphery weekly scan", up to date with the findings. Findings are for triage; nothing is
 # deleted here.
-# On a pull request that touches Swift: the same scan without the findings .periphery-baseline.json records (triaged and
+# On a pull request that touches Swift and carries the label `periphery` (GitHub's Macs are few): the same scan without the findings .periphery-baseline.json records (triaged and
 # kept) and without Codable properties. A finding that is left is new: it is annotated on the PR as a warning and the job
 # stays green. Delete the code or, for a false positive, write the baseline again in the same PR:
 #   periphery scan --project FourDSTEMStudio.xcodeproj --schemes FourDSTEMStudio --retain-codable-properties \
@@ -59,7 +59,7 @@ jobs:
 
   new-findings:
     name: New unused code (warning only)
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'periphery')
     runs-on: macos-26
     timeout-minutes: 60
     permissions:

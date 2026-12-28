@@ -6,7 +6,6 @@
 //
 
 import XCTest
-import simd
 import DiffractoCore
 import DiffractoOrientation
 import DSTEMCore

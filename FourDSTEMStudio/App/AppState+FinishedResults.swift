@@ -111,7 +111,10 @@ extension AppState {
         guard let recipe = recipeStep(ofKind: kind), recipe.isInLoadedView, recipe.parameters == detector else { return nil }
         // Known only when the session file was made on this view: after Reopen at Full Extent the run is the smaller view's.
         guard sessionLoadSpecification == loadedView.specification else { return (image.product, nil) }
-        let run = replay.lineage.activeNodes().first { $0.kind == kind && $0.source != "v1" && $0.parameters == detector }
+        let frame = SessionLineage.Frame(loadedView.specification)
+        let run = replay.lineage.activeNodes().first {
+            $0.kind == kind && $0.source != "v1" && $0.frame == frame && $0.parameters == detector
+        }
         return (image.product, run)
     }
 

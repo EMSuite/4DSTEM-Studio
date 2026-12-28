@@ -52,16 +52,22 @@ final class SavedResultBadgeTests: XCTestCase {
         XCTAssertEqual(new.quantitativeStatus, .quantitative)
     }
 
-    /// The verdict this version makes itself is marked, one it was handed is not. Mutations: the mark left out (every result saved from
-    /// now on would open as unchecked); the mark put on a status that a saved result brought along.
-    func testAVerdictMadeHereIsMarked() throws {
+    /// A quantitative verdict made here is marked; a status that a saved result brought along is not. Mutations: the mark left out
+    /// (every strain and DPC result saved from now on would open as unchecked); the mark put on a status that nobody checked here.
+    func testAQuantitativeVerdictMadeHereIsMarked() throws {
         let state = AppState()
-        func published(_ extra: [String: String]) throws -> [String: String] {
-            state.publishProduct(kind: "strain_exx", displayName: "Strain εxx", valueUnits: "strain",
+        state.comField = [0, 0]
+        state.dpc.originReasons = []   // the run looked at its origin and found nothing in the way
+        func published(_ extra: [String: String]) throws -> DisplayedProduct {
+            state.publishProduct(kind: "dpc_magnitude", displayName: "DPC magnitude", valueUnits: "mrad",
                                  payload: .scalar(FloatImage(width: 1, height: 1, pixels: [0.01])), extraProvenance: extra)
-            return try XCTUnwrap(state.displayedProduct).provenance
+            return try XCTUnwrap(state.displayedProduct)
         }
-        XCTAssertEqual(try published([:])[ProductQuantitativeVerdict.ruleKey], ProductQuantitativeVerdict.checkedRule)
-        XCTAssertNil(try published([status: "quantitative"])[ProductQuantitativeVerdict.ruleKey])
+        let checked = try published([:])
+        XCTAssertEqual(checked.quantitativeStatus, .quantitative)
+        XCTAssertEqual(checked.provenance[ProductQuantitativeVerdict.ruleKey], ProductQuantitativeVerdict.checkedRule)
+        XCTAssertEqual(ProductQuantitativeVerdict.saved(checked.provenance, otherwise: fallback).status, .quantitative,
+                       "saved and opened again, it keeps its badge")
+        XCTAssertNil(try published([status: "quantitative"]).provenance[ProductQuantitativeVerdict.ruleKey])
     }
 }

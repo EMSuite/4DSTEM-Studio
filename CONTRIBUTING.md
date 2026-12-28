@@ -31,6 +31,7 @@ the app's minimum system is macOS 26. Open `FourDSTEMStudio.xcodeproj` and build
 xcodebuild -project FourDSTEMStudio.xcodeproj -scheme FourDSTEMStudio -destination 'platform=macOS' build
 tools/run-tests.sh unit         # the unit tests: run these before you open a pull request
 tools/run-tests.sh core         # checks that Core/ never reaches up into the app
+tools/run-tests.sh ipad         # builds the iPad app for the Simulator
 tools/run-tests.sh inventory    # repository checks (notices, large files, harness list)
 tools/run-tests.sh scientific   # the parity harnesses against py4DSTEM (slow; needs Python)
 ```

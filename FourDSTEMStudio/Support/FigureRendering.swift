@@ -222,11 +222,7 @@ enum FigureRendering {
             ctx.strokeOnPicture(CGPath(rect: CGRect(x: m.center.x - m.outer, y: m.center.y - m.outer, width: 2 * m.outer, height: 2 * m.outer), transform: nil),
                                 with: color)
         case .point:
-            let arm = ApertureOutline.crossArm
-            let cross = CGMutablePath()
-            cross.move(to: CGPoint(x: m.center.x - arm, y: m.center.y)); cross.addLine(to: CGPoint(x: m.center.x + arm, y: m.center.y))
-            cross.move(to: CGPoint(x: m.center.x, y: m.center.y - arm)); cross.addLine(to: CGPoint(x: m.center.x, y: m.center.y + arm))
-            ctx.strokeOnPicture(cross, with: color)
+            ctx.strokeOnPicture(PatternMarks.outline(at: [m.center], radius: nil).cgPath, with: color)
         }
     }
 

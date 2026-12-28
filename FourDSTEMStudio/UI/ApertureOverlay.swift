@@ -74,23 +74,21 @@ enum ApertureOutline {
     /// Both edges, a square and a crosshair: the ink of what the reader measures with. The inner edge was cyan, which is the colour of a
     /// detected disk now; its dash and its place say which edge it is, without a second colour.
     static let color = MarkInk.measure.color
-    /// A point detector's crosshair arm, in view points.
-    static let crossArm: CGFloat = 8
     /// A handle's diameter, in view points.
     static let handleDiameter: CGFloat = 12
 
     /// The outline's view-space sizes in the pane's zoomed layer. The overlay sits inside the pane's `scaleEffect`, so a width
     /// drawn there is multiplied by the zoom on screen; dividing by it keeps the outline, its dash and its handles the same size on
-    /// screen at any zoom (drive 15, 2026-10-14: at ×4 the 1.5 pt line drew 6 pt), as `EllipseFitAnnulusOverlay` already does.
-    /// Exports draw at zoom 1 and use the constants above.
+    /// screen at any zoom (drive 15, 2026-10-14: at ×4 the 1.5 pt line drew 6 pt). Exports draw at zoom 1.
     struct Strokes: Equatable {
-        /// `line` is one point: the handles' own thin edge. The outline's widths are divided by `strokedOnPicture(zoom:)`.
-        let line: CGFloat, handle: CGFloat, crossArm: CGFloat
+        /// One point: the handles' own thin edge, and the measure of the centre's cross. The outline's widths are divided by
+        /// `strokedOnPicture(zoom:)`.
+        let line: CGFloat
+        let handle: CGFloat
         init(zoom: CGFloat) {
             let z = zoom.isFinite && zoom > 0 ? zoom : 1
             line = 1 / z
             handle = ApertureOutline.handleDiameter / z
-            crossArm = ApertureOutline.crossArm / z
         }
     }
 }
@@ -246,21 +244,20 @@ struct ApertureOverlay: View, Equatable {
 
     @ViewBuilder
     private func point(center: CGPoint, scaleX: CGFloat, scaleY: CGFloat) -> some View {
-        // Crosshair marking the single detector pixel.
-        let arm = strokes.crossArm
-        let cross = Path { p in
-            p.move(to: CGPoint(x: center.x - arm, y: center.y)); p.addLine(to: CGPoint(x: center.x + arm, y: center.y))
-            p.move(to: CGPoint(x: center.x, y: center.y - arm)); p.addLine(to: CGPoint(x: center.x, y: center.y + arm))
-        }
-        cross.strokedOnPicture(ApertureOutline.color, zoom: zoom)
-        centerHandle(center: center, scaleX: scaleX, scaleY: scaleY)
+        // The cross of a reading marks the single detector pixel, which stays in sight in its free middle, and is its own handle.
+        centerHandle(center: center, scaleX: scaleX, scaleY: scaleY, color: ApertureOutline.color)
     }
 
     // MARK: Handles
 
-    private func centerHandle(center: CGPoint, scaleX: CGFloat, scaleY: CGFloat) -> some View {
-        handle(color: .white)
-            .position(center)
+    /// The centre is the cross every centre on a pattern has, with a free middle: a filled handle covered the direct beam it is set on. The
+    /// disc round it takes the drag.
+    private func centerHandle(center: CGPoint, scaleX: CGFloat, scaleY: CGFloat, color: Color = .white) -> some View {
+        PatternMarks.outline(at: [.zero], radius: nil)
+            .applying(CGAffineTransform(translationX: center.x, y: center.y).scaledBy(x: strokes.line, y: strokes.line))
+            .strokedOnPicture(color, zoom: zoom)
+            .contentShape(Path(ellipseIn: CGRect(x: center.x - strokes.handle, y: center.y - strokes.handle,
+                                                 width: 2 * strokes.handle, height: 2 * strokes.handle)))
             .gesture(
                 DragGesture(coordinateSpace: .local)
                     .onChanged { value in

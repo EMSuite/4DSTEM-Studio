@@ -254,15 +254,17 @@ final class FigureExportTests: XCTestCase {
         XCTAssertEqual(b.cx, 130, accuracy: 0.3); XCTAssertEqual(b.cy, 122, accuracy: 0.3)
     }
 
-    /// A point detector is a crosshair of fixed arms (8 view points), not scaled with the radius. Mutation: arms scaled by the
-    /// magnification or drawn as a circle - red.
+    /// A point detector is a cross of fixed reach (8 view points), not scaled with the radius, its middle free so that the one pixel it reads
+    /// stays in sight, as on the pane. Mutation: arms scaled by the magnification, drawn as a circle or through the middle - red.
     func testAPointIsACrosshair() throws {
         let r = raster(try XCTUnwrap(FigureRendering.rendered(detectorPanel(Aperture(centerX: 32, centerY: 30, inner: 0, outer: 20), .point),
                                                               magnification: 4, deviceScale: 1)))
         let b = blob(r, score: yellow)
         XCTAssertEqual(Double(b.minX), 122, accuracy: 1.5); XCTAssertEqual(Double(b.maxX), 138, accuracy: 1.5)
         XCTAssertEqual(Double(b.minY), 114, accuracy: 1.5); XCTAssertEqual(Double(b.maxY), 130, accuracy: 1.5)
-        XCTAssertLessThan(b.count, 120, "two thin lines, not a disc")
+        XCTAssertLessThan(b.count, 120, "four thin arms, not a disc")
+        let middle = r.rgb(130, 122)
+        XCTAssertTrue(abs(middle.r - 100) < 3 && abs(middle.b - 100) < 3, "the pixel it reads is untouched (\(middle))")
     }
 
     /// At 2x the same outline is drawn at twice the pixels, not enlarged afterwards: the ring's radius doubles and its width does too.

@@ -1222,10 +1222,7 @@ extension AppState {
         let origins = replay.lineage.nodes.filter { $0.kind == "calibration_origin" }
         // A "restored" node only says that an earlier origin is back in force; the node that made that origin knows more.
         let described = origins.last { node in
-            guard node.parameters["method"] != "restored" else { return false }
-            guard let x = node.parameters["origin_x_px"].flatMap(Double.init),
-                  let y = node.parameters["origin_y_px"].flatMap(Double.init) else { return false }
-            return abs(x - savedX) <= 1e-3 && abs(y - savedY) <= 1e-3
+            node.parameters["method"] != "restored" && Self.originRun(node.parameters, isAtX: savedX, y: savedY)
         }
         let active = replay.lineage.activeNodes().last { $0.kind == "calibration_origin" }
         let olderManual = active.flatMap { $0.parameters["method"] == "manual" && $0.parameters["origin_x_px"] == nil ? $0 : nil }
@@ -1510,14 +1507,14 @@ extension AppState {
         phaseContrast.parallaxAlignment = nil
         let restored = superseded?.provenance ?? parked?.provenance
         statusText = "Fitted origin restored — \(restored?.displayName ?? "origin")"
-        // The active origin node says "manual" (`recordOriginSetAsideRun`): it must stop, for a parked recorded centre too, whose
-        // node names no fit because none made it.
+        // The active origin node says "manual" (`recordOriginSetAsideRun`): it must stop, for a parked recorded centre too. That
+        // one gets the run back that measured it, with what the app held against it; without such a run no fit is named.
         let concern = calibrationSession.provenance.restoredOriginConcern(for: calibrationSession.calibration)
         if superseded == nil, concern == .setByHand {
             recordOriginSetAsideRun()   // the parked centre came from a session where it was set by hand: the record keeps saying so
         } else {
             recordOriginRestoredRun(fitParameters: superseded != nil ? superseded?.lineage
-                : ["method": "restored", OriginCalibration.ProbeRadiusSource.lineageKey: "unknown"])
+                : parked?.run ?? ["method": "restored", OriginCalibration.ProbeRadiusSource.lineageKey: "unknown"])
         }
         scheduleLiveVirtualDetector()
     }
@@ -1577,7 +1574,10 @@ extension AppState {
         // previous manual centre is simply replaced.
         if calibration.originProvenance != .manual,
            let x0 = calibration.recordedOriginX, let y0 = calibration.recordedOriginY {
-            calibrationSession.parkedRecordedOrigin = .init(x: x0, y: y0, provenance: calibration.originProvenance)
+            let run = replay.lineage.activeNodes().last { $0.kind == "calibration_origin" }?.parameters
+            calibrationSession.parkedRecordedOrigin = .init(
+                x: x0, y: y0, provenance: calibration.originProvenance,
+                run: run.flatMap { $0["method"] != "manual" && Self.originRun($0, isAtX: Double(x0), y: Double(y0)) ? $0 : nil })
             canRestoreFittedOrigin = true
             if supersededFittedOrigin == nil {
                 statusText = "Manual origin — the file's recorded center set aside (Restore Fitted Origin in Calibration undoes this)"

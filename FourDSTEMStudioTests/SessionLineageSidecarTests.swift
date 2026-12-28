@@ -624,8 +624,11 @@ final class FitAnywayRestoresOnReopenTests: XCTestCase {
         XCTAssertTrue(scattered.contains { $0.contains("origin is flagged") }, "\(scattered)")
         let good = try await reasons(here.merging(["method": "centreOfMass", "fit_rms_px": "0.2"]) { $1 })
         XCTAssertEqual(good, [])
-        // A flagged origin that was set aside for one by hand and then restored is still the flagged one.
+        // A node that only says "restored" does not hide the run that measured the origin. (The strain run keeps that run's node:
+        // without a run that used it, the next origin takes its place, as in the test below.)
         var restored = originLineage(here.merging(["method": "centreOfMass", "fit_rms_px": "1.8"]) { $1 })
+        restored.recordRun(kind: "strain", parameters: ["basis_mode": "consensus"], frame: SessionLineage.Frame(),
+                           at: Date(timeIntervalSince1970: 1))
         restored.recordRun(kind: "calibration_origin", parameters: here.merging(["method": "restored"]) { $1 },
                            frame: SessionLineage.Frame(), at: Date(timeIntervalSince1970: 2))
         let back = try await reopen(saved: saved, lineage: restored).braggQualityReasons(originKind: .recordedMean)
@@ -633,6 +636,25 @@ final class FitAnywayRestoresOnReopenTests: XCTestCase {
         // After a rewind the active node can describe another origin than the one saved.
         let another = try await reasons(["method": "centreOfMass", "fit_rms_px": "1.8", "origin_x_px": "33.0", "origin_y_px": "32.0"])
         XCTAssertEqual(another, [], "another origin's node says nothing about this one")
+    }
+
+    /// #568: a flagged origin from a session, set aside for a centre by hand and restored, is still the flagged one after the
+    /// next save and reopen. The centre by hand takes the run's place in the record, so Restore has to write the run back.
+    /// Mutation: Restore records "restored" for it - red.
+    func testARestoredOriginKeepsItsFlagThroughTheNextReopen() async throws {
+        let saved = PixelCalibration(qx0Mean: 33, qy0Mean: 32)   // py4DSTEM's qx0 is the app's y
+        let state = try await reopen(saved: saved, lineage: originLineage(
+            ["method": "centreOfMass", "fit_rms_px": "1.8", "origin_x_px": "32.0", "origin_y_px": "33.0"]))
+        state.setManualOrigin(x: 40, y: 41)
+        XCTAssertEqual(state.replay.lineage.nodes.filter { $0.kind == "calibration_origin" }.map { $0.parameters["method"] },
+                       ["manual"], "precondition: the centre by hand took the run's place")
+        state.restoreFittedOrigin()
+        XCTAssertEqual(state.calibrationSession.calibration.originProvenance, .sessionMean)
+        let node = state.replay.lineage.activeNodes().last { $0.kind == "calibration_origin" }
+        XCTAssertEqual(node?.parameters["method"], "centreOfMass")
+        XCTAssertEqual(node?.parameters["fit_rms_px"], "1.8")
+        let again = try await reopen(saved: saved, lineage: state.replay.lineage).braggQualityReasons(originKind: .recordedMean)
+        XCTAssertTrue(again.contains { $0.contains("origin is flagged") }, "\(again)")
     }
 
     private var savedEllipse: PixelCalibration {

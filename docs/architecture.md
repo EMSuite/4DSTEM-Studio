@@ -25,10 +25,11 @@ builds `Core/` as `DSTEMCore` and `Session/` as `DSTEMSession`, standalone
 SwiftPM targets whose own comment states the purpose: `swift build` fails the
 moment `Core/` reaches upward into `App/`, `UI/` or `Support/` — run as
 `tools/run-tests.sh core`. The Xcode app target does not compile them a
-second time: an explicit exception list in `project.pbxproj` excludes every
-`Core/`/`Session/` file from the app target, which links the packages
-instead. A `Session/` file missing from that list is compiled into both;
-check `FourDSTEMStudio.SwiftFileList` under DerivedData. Declarations use the `package` access level throughout (app
+second time: it takes the folders `App/`, `UI/`, `Support/` and `Resources/`
+and links the packages; `Core/`, `Session/` and `Training/` stand in the project
+to be read and belong to no target. So a new file needs no change to the project,
+whichever folder it goes to (`ProjectFoldersTests`). The iPad target `FourDSTEMStudioPad` has its
+own folder beside them and is empty so far; it will compile the same four. Declarations use the `package` access level throughout (app
 and test targets set `SWIFT_PACKAGE_NAME = "$(SRCROOT:file:lower:c99extidentifier)"`, the identity SwiftPM gives the local package from the checkout folder, so a clone in any folder builds; `tools/run-tests.sh inventory` refuses a literal name); a file compiled into
 both the app target and a standalone `tools/` harness guards the imports
 with `#if canImport(DSTEMCore) import DSTEMCore import DSTEMSession #endif`. `tools/run-tests.sh inventory` backs the UI half: it greps
@@ -176,8 +177,8 @@ CSV, py4DSTEM `BraggVectors`, calibrated reduced `DataCube` with the recipe.
 
 ## Project structure and where files go
 
-Synchronized folder groups: any file under `FourDSTEMStudio/` joins the app target.
-Placement is wiring.
+Synchronized folders: a file under `App/`, `UI/`, `Support/` or `Resources/` joins the app target, one under
+`Core/`, `Session/` or `Training/` its package target. Placement is wiring.
 
 | Putting in… | goes under… |
 |---|---|

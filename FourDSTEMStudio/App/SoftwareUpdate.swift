@@ -7,6 +7,7 @@
 //        to check by itself (once a day); the check is one HTTPS request for the feed, with no system profile.
 //
 
+import DSTEMCore
 import Foundation
 #if SPARKLE
 import Sparkle

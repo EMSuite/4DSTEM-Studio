@@ -27,9 +27,10 @@ extension AppState {
         if !preprocess, routesOpenToNewWindow(url, configure: true) { return }
         // As `openFile`: the load's own busy state would hide a save in flight, and Load would cancel it unwritten.
         if !preprocess, sessionSaveIsInFlight {
-            statusText = "Still saving the session file — open \(url.lastPathComponent) when the save finishes"; return
+            statusText = Self.openWaitsForSave(url); return
         }
-        if !preprocess, askBeforeInterruptingRun(.open(url, configure: true)) { return }   // a run or its results would go (#313, #583)
+        if !preprocess { unsavedWork.giveUp([]) }   // agreed to for a sheet before this one
+        if !preprocess, askBeforeOpening(url, configure: true) { return }   // a run or its results would go (#313, #583)
         // Review a6 / owner card D2 (a): a dataset another window holds is refused before this window changes, and
         // the open claims its file while in flight. A Preprocess source is only read — never a session, never its
         // sidecar — so it is neither refused nor claimed.

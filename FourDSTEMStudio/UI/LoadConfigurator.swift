@@ -193,7 +193,7 @@ struct LoadConfigurator: View {
                 Spacer()
                 Button("Cancel") { appState.discardPendingLoad() }
                     .keyboardShortcut(.cancelAction)
-                Button("Load") { appState.commitPendingLoad() }
+                Button("Load") { appState.loadPending() }
                     .keyboardShortcut(.defaultAction)
                     // The beam guard REFUSES the load, it does not warn: on a
                     // first open there is no calibration for the re-reference

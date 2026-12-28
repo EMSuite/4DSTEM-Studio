@@ -99,13 +99,18 @@ package nonisolated struct ResultLook: Equatable, Sendable {
         return .turn(turn)
     }
 
-    /// The values the colour map's ends stand for; nil for an image without a finite value.
-    package static func ends(of image: FloatImage, scale: Scale) -> (low: Double, high: Double)? {
-        if case .turn(let turn) = scale { return (turn.lowerBound, turn.upperBound) }
+    /// The smallest and the largest finite value; nil for an image without one. A pass over every pixel: the owner of what is on screen
+    /// keeps the answer (`ResultPresentation`).
+    package static func extremes(of image: FloatImage) -> (low: Double, high: Double)? {
         let (low, high) = image.minMax
-        guard low.isFinite, high.isFinite else { return nil }
-        guard scale == .symmetric else { return (Double(low), Double(high)) }
-        let magnitude = Double(max(abs(low), abs(high)))
+        return low.isFinite && high.isFinite ? (Double(low), Double(high)) : nil
+    }
+
+    /// The values the colour map's ends stand for, from the image's extremes; nil for an image without a finite value.
+    package static func ends(_ extremes: (low: Double, high: Double)?, scale: Scale) -> (low: Double, high: Double)? {
+        if case .turn(let turn) = scale { return (turn.lowerBound, turn.upperBound) }
+        guard let extremes, scale == .symmetric else { return extremes }
+        let magnitude = max(abs(extremes.low), abs(extremes.high))
         return (-magnitude, magnitude)
     }
 
@@ -127,7 +132,7 @@ package nonisolated struct ResultLook: Equatable, Sendable {
     package func window(of image: FloatImage, colormap: ColormapKind) -> (low: Float, high: Float) {
         let scale = scale(for: colormap), full: (Float, Float) = (0, 1)
         if case .turn = scale { return full }
-        guard opening != .fullRange, let ends = Self.ends(of: image, scale: scale), ends.high > ends.low else { return full }
+        guard opening != .fullRange, let ends = Self.ends(Self.extremes(of: image), scale: scale), ends.high > ends.low else { return full }
         let edges: (low: Double, high: Double)
         switch opening {
         case .fullRange: return full
@@ -193,15 +198,28 @@ package nonisolated struct ResultLook: Equatable, Sendable {
         return "\(percent.formatted(.number.precision(.fractionLength(percent < 10 ? 1 : 0)))) % of the points lie beyond"
     }
 
-    /// The share of the image's points whose value lies outside `low` to `high`, 0 to 1.
-    package static func shareBeyond(_ image: FloatImage, low: Double, high: Double) -> Double {
+    /// The longest line `beyondText` writes: its place beside the bar is kept, so the map does not move when a first point comes to lie beyond.
+    package static var longestBeyondText: String { beyondText(1e-9) ?? "" }
+
+    /// The share of the points whose value lies outside `low` to `high`, 0 to 1. `sorted` are the points' values, or a sample of a large
+    /// map's (`sample`: 65 536 of them, right to a few hundredths of a percent), so a dragged handle costs two searches and not a pass over
+    /// the map. `extremes` are the whole map's: one point beyond, which a sample may miss, still counts.
+    package static func shareBeyond(_ sorted: [Float], extremes: (low: Double, high: Double), low: Double, high: Double) -> Double {
+        guard !sorted.isEmpty else { return 0 }
         let slack = (high - low) * 1e-5, from = Float(low - slack), to = Float(high + slack)
-        var finite = 0, beyond = 0
-        for value in image.pixels where value.isFinite {
-            finite += 1
-            if value < from || value > to { beyond += 1 }
+        let beyond = firstIndex(in: sorted) { $0 >= from } + sorted.count - firstIndex(in: sorted) { $0 > to }
+        guard beyond == 0 else { return Double(beyond) / Double(sorted.count) }
+        return Float(extremes.low) < from || Float(extremes.high) > to ? 0.5 / Double(sorted.count) : 0
+    }
+
+    /// The place of the first value that passes, where all after it pass too; the count for none.
+    private static func firstIndex(in sorted: [Float], where passes: (Float) -> Bool) -> Int {
+        var low = 0, high = sorted.count
+        while low < high {
+            let middle = (low + high) / 2
+            if passes(sorted[middle]) { high = middle } else { low = middle + 1 }
         }
-        return finite == 0 ? 0 : Double(beyond) / Double(finite)
+        return low
     }
 }
 

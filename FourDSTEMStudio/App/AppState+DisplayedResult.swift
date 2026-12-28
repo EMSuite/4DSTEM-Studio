@@ -344,9 +344,7 @@ extension AppState {
     /// Raw-value endpoints of the quality field currently being inspected, for
     /// its colorbar. `nil` when no quality field is being inspected.
     var displayedQualityValueRange: (low: Double, high: Double)? {
-        guard let field = displayedQualityField else { return nil }
-        let (low, high) = field.image.minMax
-        return (Double(low), Double(high))
+        resultPresentation.qualityValueRange(field: displayedQualityField, version: displayedResultVersion)
     }
 
     /// Display-normalized pixels of the active analysis canvas, cached per

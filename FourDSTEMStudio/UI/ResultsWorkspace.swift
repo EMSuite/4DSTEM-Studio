@@ -355,7 +355,7 @@ struct ComparisonPanel: Identifiable {
                 // The window the result pane opens with: a strain map to 99.8 % of its points, an image without its few hot pixels.
                 let window = product.look.window(of: image, colormap: colormap)
                 self.pixels = ResultLook.normalized(image, scale: scale).map { ComparisonColourScale.part($0, in: window) }
-                self.valueRange = ResultLook.ends(of: image, scale: scale).map { ends in
+                self.valueRange = ResultLook.ends(ResultLook.extremes(of: image), scale: scale).map { ends in
                     let span = ends.high - ends.low
                     return (ends.low + span * Double(window.low), ends.low + span * Double(window.high))
                 }
@@ -447,12 +447,16 @@ struct ProductComparisonView: View {
     @State private var sampleCursors: [String: ComparisonSamplePoint] = [:]
 
     private let panels: [ComparisonPanel]
+    // Both read every value of A and B, and the body runs at every move of the pointer: worked out here, once for each pair.
+    private let canShareScale: Bool, rangesDiffer: Bool
 
     init(a: DisplayedProduct, b: DisplayedProduct, sameScale: Binding<Bool>) {
         self.a = a
         self.b = b
         self._sameScale = sameScale
-        let shared = sameScale.wrappedValue ? ComparisonColourScale.sharedRange(a, b) : nil
+        let common = ComparisonColourScale.sharedRange(a, b), shared = sameScale.wrappedValue ? common : nil
+        self.canShareScale = common != nil
+        self.rangesDiffer = ComparisonColourScale.rangesDiffer(a, b)
         var built = [
             // The colours of the result's kind, as in the result pane: a strain map with its zero in the middle, an image in gray.
             ComparisonPanel(a, label: "A", colormap: a.look.family.colormap, sharedRange: shared),
@@ -474,7 +478,7 @@ struct ProductComparisonView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             header
-            if !sameScale, ComparisonColourScale.rangesDiffer(a, b) {
+            if !sameScale, rangesDiffer {
                 Text("A and B each use their own colour range, so the same colour can mean different values. Same scale gives both one range.")
                     .font(.caption).foregroundStyle(.secondary)
                     .accessibilityIdentifier("result.comparison.rangeNote")
@@ -541,7 +545,7 @@ struct ProductComparisonView: View {
 
     @ViewBuilder
     private var scaleToggle: some View {
-        if ComparisonColourScale.sharedRange(a, b) != nil {
+        if canShareScale {
             Toggle("Same scale", isOn: $sameScale)
                 .toggleStyle(.checkbox)
                 .controlSize(.small)

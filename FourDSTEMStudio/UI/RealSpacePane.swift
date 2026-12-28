@@ -37,6 +37,7 @@ struct RealSpacePane: View {
     @State var zoomModel = PaneZoomModel()
     /// The size of the colour bar and the keys, read back so they find a place beside the map (`MapKeysPlacement`).
     @State var keysSize = CGSize.zero
+    @State var phaseKey = PhaseKeyRows()
     var zp: ZoomPan { zoomModel.state }
     /// The pointer's sample lives in a reference holder that THIS view never
     /// reads: a hover tick writes it, and only `CursorReadout` and

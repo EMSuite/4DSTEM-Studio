@@ -47,6 +47,24 @@ final class ResultLookTests: XCTestCase {
         XCTAssertEqual(-500 + span * Double(window.high), 199, accuracy: 0.5)
     }
 
+    /// The share is counted in a sorted sample, so a dragged handle does not read the whole map at every step; the one point a sample
+    /// misses still counts. Mutation: the sample's own ends only - red.
+    func testTheShareBeyondIsTheWholeMapsAndMissesNoPoint() throws {
+        var state: UInt32 = 7
+        let plain: [Float] = (0..<262_144).map { _ in state = state &* 1_664_525 &+ 1_013_904_223; return Float(state >> 8) / 16_777_216 }
+        let sorted = ResultLook.sample(image(plain, width: 512)), extremes = try XCTUnwrap(ResultLook.extremes(of: image(plain, width: 512)))
+        XCTAssertLessThanOrEqual(sorted.count, 65_536)
+        XCTAssertEqual(ResultLook.shareBeyond(sorted, extremes: extremes, low: 0.1, high: 0.8), 0.3, accuracy: 0.01)
+        XCTAssertEqual(ResultLook.shareBeyond(sorted, extremes: extremes, low: extremes.low, high: extremes.high), 0)
+        for place in [0, 1, 2, 3, 511, 512, 131_077] {
+            var pixels = plain
+            pixels[place] = 9
+            let picture = image(pixels, width: 512)
+            let share = ResultLook.shareBeyond(ResultLook.sample(picture), extremes: try XCTUnwrap(ResultLook.extremes(of: picture)), low: 0, high: 1)
+            XCTAssertEqual(ResultLook.beyondText(share), ResultLook.longestBeyondText, "a point at \(place)")
+        }
+    }
+
     /// The window of a large image comes from a small sample of it, so a dragged detector stays quick, and is the whole image's to 0.2 %.
     /// Mutation: a sample of 200 - red.
     func testTheWindowOfALargeImageIsNearlyTheWholeImages() {
@@ -62,12 +80,13 @@ final class ResultLookTests: XCTestCase {
         var pixels = (0..<2_000).map { Float(sin(Double($0))) * 0.0117 }
         pixels[3] = 0.5; pixels[1_500] = -0.31
         let picture = image(pixels, width: 50), look = ResultLook.of(kind: "strain_exx")
-        let ends = try XCTUnwrap(ResultLook.ends(of: picture, scale: look.scale(for: .rdbu)))
+        let extremes = try XCTUnwrap(ResultLook.extremes(of: picture))
+        let ends = try XCTUnwrap(ResultLook.ends(extremes, scale: look.scale(for: .rdbu)))
         XCTAssertEqual(ends.low, -0.5); XCTAssertEqual(ends.high, 0.5)
         let window = look.window(of: picture, colormap: .rdbu)
         let low = ends.low + Double(window.low), high = ends.low + Double(window.high)
         XCTAssertEqual(high, 0.012, accuracy: 1e-6); XCTAssertEqual(low, -0.012, accuracy: 1e-6)
-        XCTAssertEqual(ResultLook.shareBeyond(picture, low: low, high: high), 2.0 / 2_000, accuracy: 1e-9)
+        XCTAssertEqual(ResultLook.shareBeyond(ResultLook.sample(picture), extremes: extremes, low: low, high: high), 2.0 / 2_000, accuracy: 1e-9)
         XCTAssertEqual(ResultLook.beyondText(2.0 / 2_000), "\(0.1.formatted()) % of the points lie beyond", "in the reader's own number format")
     }
 
@@ -209,5 +228,17 @@ final class ResultWindowTests: XCTestCase {
         // Its two ends are one colour, so no window and no gamma takes them apart.
         shown.displayRangeLo = 0.2; shown.resultGamma = 2
         XCTAssertEqual(shown.displayRangeLo, 0); XCTAssertEqual(shown.displayRangeHi, 1); XCTAssertEqual(shown.resultGamma, 1)
+    }
+
+    /// The range is read from the map once for each product, also for a caller that bumps the version later. Mutation: the caches kept
+    /// over a replaced product - red.
+    func testAReplacedProductHasItsOwnRange() {
+        let shown = ResultPresentation()
+        shown.publish(product("strain_exx", strain))
+        XCTAssertEqual(shown.resultExtremes?.high, Double(Float(0.4)))
+        XCTAssertGreaterThan(shown.shareBeyondWindow, 0)
+        shown.replaceProduct(product("strain_eyy", strain.map { $0 == 0.4 ? 0 : $0 }))
+        XCTAssertEqual(shown.resultExtremes?.high ?? 0, 0.01, accuracy: 1e-6)
+        XCTAssertEqual(shown.shareBeyondWindow, 0)
     }
 }

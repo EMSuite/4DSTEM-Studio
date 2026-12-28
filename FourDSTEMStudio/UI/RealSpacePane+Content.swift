@@ -9,6 +9,7 @@ import ShellMetal
 import SwiftUI
 #if canImport(DSTEMCore)   // absent when a tools/ harness compiles this file into one module
 import DiffractoCore
+import DiffractoOrientation
 import DSTEMCore
 import DSTEMSession
 #endif
@@ -292,7 +293,9 @@ extension RealSpacePane {
                 // as a quantity and sat illegibly over the map.
                 if qualityField == nil, appState.displayedResultKind == "phase_map",
                    let map = appState.phaseMapping.map {
-                    CategoricalLegend(title: nil, rows: CategoricalLegendRows.phaseMap(map, detail: appState.phaseMapping.runDetail))
+                    CategoricalLegend(title: nil, rows: phaseKey.rows(phases: map.phaseNames, version: appState.displayedResultVersion) {
+                        CategoricalLegendRows.phaseMap(map, detail: appState.phaseMapping.runDetail)
+                    })
                 }
                 let groupRows = qualityField == nil && appState.displayedResultKind == "diffraction_groups"
                     ? appState.diffractionGroups.result.flatMap { result in
@@ -558,5 +561,19 @@ private nonisolated struct PointCross: Shape {
         }
         if ring != nil { path.addEllipse(in: CGRect(x: rect.midX - near, y: rect.midY - near, width: 2 * near, height: 2 * near)) }
         return path
+    }
+}
+
+/// The phase map's key, worked out once for each result: its counts read every position of the map several times, and the pane's body runs at
+/// every step of a zoom. A plain reference, so filling it draws nothing again.
+@MainActor
+final class PhaseKeyRows {
+    private var held: (version: Int, phases: [String], rows: [CategoricalLegendRow])?
+
+    func rows(phases: [String], version: Int, make: () -> [CategoricalLegendRow]) -> [CategoricalLegendRow] {
+        if let held, held.version == version, held.phases == phases { return held.rows }
+        let rows = make()
+        held = (version, phases, rows)
+        return rows
     }
 }

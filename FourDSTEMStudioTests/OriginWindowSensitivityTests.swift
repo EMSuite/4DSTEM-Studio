@@ -9,7 +9,7 @@ import DSTEMCore
 /// A QUANTITY, never a verdict: no test here asserts a gate, because none
 /// exists. What is pinned is that the number tells the two probe shapes apart
 /// — the S14-D mechanism:
-/// a probe with a ring outside its core is moved about a pixel by the window,
+/// a probe with a ring outside its core is moved a little by the window,
 /// a compact one is not moved at all.
 ///
 /// The fixtures are the S14-D F2 shapes, noiseless, on a 64 x 64 detector so a
@@ -28,12 +28,25 @@ final class OriginWindowSensitivityTests: XCTestCase {
     /// both readings at the same window): the compact test stays green, this
     /// one goes red.
     ///
-    /// 0.99 px since the origin starts at the pattern's smoothed maximum (#608); 2.93 px from the brightest square, whose
-    /// start was itself off the centre of the ring.
+    /// 0.11 px since the origin starts in the middle of the ring (#608); 2.93 px from the brightest square, whose start was
+    /// itself off the centre, and the passes run away from the centre of a ring.
     func testARingedProbeMovesWithTheWindow() async throws {
         let sensitivity = try await sensitivity(ring: true)
-        XCTAssertGreaterThan(sensitivity, 0.5,
-                             "a probe with a ring outside its core must read > 0.5 px, got \(sensitivity)")
+        XCTAssertGreaterThan(sensitivity, 0.05,
+                             "a probe with a ring outside its core must read > 0.05 px, got \(sensitivity)")
+    }
+
+    /// The ringed probe's fitted origin is its own centre: 0.04 px off (#608); 4 px from the brightest square of a fixed grid,
+    /// with nothing to show it but the sensitivity. Mutation: that start - red.
+    func testARingedProbesOriginIsItsCentre() async throws {
+        let source = RingedProbeSource(ring: true)
+        let d = try await source.discoverPrimaryDataset()
+        let run = try await OriginCalibration.tiledRun(data: FourDArray(reader: source, descriptor: d), descriptor: d)
+        let origin = try XCTUnwrap(run).origin
+        for ry in 0..<d.ry { for rx in 0..<d.rx {
+            XCTAssertEqual(origin.fittedX[ry * d.rx + rx], 31 + 0.25 * Float(rx), accuracy: 0.1, "row \(ry), column \(rx)")
+            XCTAssertEqual(origin.fittedY[ry * d.rx + rx], 31 + 0.25 * Float(ry), accuracy: 0.1, "row \(ry), column \(rx)")
+        } }
     }
 
     /// `tiledRun` carries the same number — the app reads it from there. Break
@@ -50,7 +63,7 @@ final class OriginWindowSensitivityTests: XCTestCase {
             data: data, descriptor: d, probeRadius: fit.probeRadius)
         let direct = try XCTUnwrap(directRun)
         XCTAssertEqual(reported, direct, accuracy: 1e-6)
-        XCTAssertGreaterThan(reported, 0.5)
+        XCTAssertGreaterThan(reported, 0.05)
     }
 
     // MARK: - Fixtures

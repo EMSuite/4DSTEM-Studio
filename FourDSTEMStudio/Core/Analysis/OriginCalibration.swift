@@ -623,14 +623,14 @@ package nonisolated enum OriginCalibration {
 
     // MARK: - Window pull (the origin gate's bias test, 2026-10-31)
 
-    /// Passes and margin of the per-position refine the app runs (`VirtualDetector.tiledMeasuredOrigins`: CuboKit's
-    /// `.iteratedWindow()` with its defaults).
+    /// Passes and margin of the per-position refine the app runs (`VirtualDetector.tiledMeasuredOrigins`): CuboKit's defaults.
     package static let originRefinePasses = 4
     package static let originRefineMargin: Float = 1.5
 
     /// Where the refine starts: the maximum of the pattern filtered with a Gaussian of the probe radius, as py4DSTEM's
-    /// `get_origin`. The kit's default, the brightest square of a fixed grid, loses a beam that lies across four squares to a
-    /// weaker Bragg disk that fills one, on every pattern alike, so that no residual shows it (#608).
+    /// `get_origin` does, but with nothing outside the detector, where py4DSTEM repeats the edge and lets a Bragg disk there win.
+    /// The kit's default, the brightest square of a fixed grid, loses a beam that lies across four squares to a weaker Bragg disk
+    /// that fills one, on every pattern alike, so that no residual shows it (#608).
     package static let originStart = IteratedWindowSeed.smoothedPeak
     package static let originEstimator = OriginEstimator.iteratedWindow(
         passes: originRefinePasses, minimumMargin: Double(originRefineMargin), seed: originStart)
@@ -660,8 +660,8 @@ package nonisolated enum OriginCalibration {
     /// - `f` from the mean pattern stands for every pattern; at low dose single patterns scatter about it and, the bound
     ///   being convex in `f`, the mean understates their average a little;
     /// - structure inside the window that is not centred on the beam (a ring cut by the window, the S14-D bullseye) is a
-    ///   different bias this does not see: the ringed fixture of `OriginWindowSensitivityTests` reads 0 here with its
-    ///   fit 4 px off.
+    ///   different bias this does not see: the ringed fixture of `OriginWindowSensitivityTests` read 0 here with its
+    ///   fit 4 px off, before the refine started in the middle of the ring (#608).
     /// A window that covers the whole detector has no outside to read a background from: nil, so unknown, not refused.
     ///
     /// `f` is read on the MEAN pattern: the window centred on the mean fitted origin, intensities clamped at 0, the
@@ -719,9 +719,9 @@ package nonisolated enum OriginCalibration {
     /// `max(k r, r + 1.5)`; on a probe with a ring outside its core (the S14-D
     /// bullseye) that window cuts the ring, the true centre is an unstable fixed
     /// point, and the answer walks — 3.87 px between k = 1.2 and 2 on
-    /// bullseye_sim, against ≤ 0.03 px on six compact cubes. Compact probes do not
-    /// care which window they get; ringed ones do, and this reads which kind the
-    /// scan is without choosing a window for it. nil when it cannot be measured.
+    /// bullseye_sim, against ≤ 0.03 px on six compact cubes, from the kit's default
+    /// start. From `originStart` the answer stays near the centre in both windows
+    /// (0.11 px on the ringed fixture, 2.93 px before). nil when it cannot be measured.
     package nonisolated static func windowSensitivityPixels(
         data: FourDArray,
         descriptor d: DatasetDescriptor,

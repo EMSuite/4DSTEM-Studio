@@ -50,7 +50,7 @@ let package = Package(
         // (virtual imaging, mean and max, centre of mass, origins) CuboKit's since 2026-10-15.
         .package(url: "https://github.com/EMSuite/DiffractoKit", from: "0.30.0"),
         // One commit, not a version: 0.13.0 with the origin's start at the smoothed maximum (CuboKit#134), which no release has yet.
-        .package(url: "https://github.com/EMSuite/CuboKit", revision: "4c00f70aab05931ab84a8603a4d9d30ac7575433"),
+        .package(url: "https://github.com/EMSuite/CuboKit", revision: "6bc1a5b1548e6299bf562bae9fdc97952cce4228"),
         // The exact-length 2D FFT (FFT2D) is ImagoKit's ImagoCore since 2026-10-15 (GPL-3.0 from 0.1.1; the app's copy was its origin,
         // the same arithmetic) and FFT1D (ACOM) is ImagoFFT's since 0.1.1. Only DSTEMCore uses it.
         .package(url: "https://github.com/EMSuite/ImagoKit", from: "0.9.1"),

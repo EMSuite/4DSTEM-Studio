@@ -16,14 +16,14 @@ import DSTEMCore
 /// |---|---|---|---|---|---|
 /// | 2000, 0   | 0.015 px (0.015) | 0.015 px | 0.015 | 4.00 | 0.000 |
 /// | 50, 0.5   | 0.018 px (0.018) | 0.021 px | 0.060 | 4.01 | 0.046 |
-/// | 10, 0.5   | 0.033 px (0.042) | 0.480 px | 0.257 | 4.81 | 0.666 |
-/// | 3, 0.5    | 0.33 px (2.69)   | 4.59 px  | 3.37  | 8.26 | 1.54  |
-/// | 1, 0.2    | 0.52 px (3.19)   | 2.80 px  | 11.9  | 9.13 | 2.76  |
+/// | 10, 0.5   | 0.028 px (0.042) | 0.480 px | 0.257 | 4.81 | 0.676 |
+/// | 3, 0.5    | 0.40 px (2.69)   | 4.59 px  | 1.43  | 8.26 | 1.26  |
+/// | 1, 0.2    | 0.39 px (3.19)   | 2.80 px  | 2.58  | 9.13 | 2.03  |
 ///
 /// The brightest square pulled every pattern the same way, so the residual test alone (full-scan RMS residual at most the
 /// probe radius) trusted fits 2.7 and 3.2 px off: the residual measures scatter about the fit, not the fit's bias, and the
 /// radius it is compared with grows with the noise (8.3 px for a 4 px probe). The smoothed maximum scatters evenly about the
-/// beam instead: the fit is better, the residual larger. Since 2026-10-31 the gate also reads the window pull
+/// beam instead. Since 2026-10-31 the gate also reads the window pull
 /// (`OriginCalibration.windowPull`): how far background inside the origin window can have pulled the refine. Measured
 /// with the 4-pass refine, window from the max-pattern radius:
 ///
@@ -31,12 +31,12 @@ import DSTEMCore
 /// |---|---|---|---|---|---|
 /// | 2000, 0   | 4.74  | 1.000 | 0.000 px | 0.015 px | trusted |
 /// | 50, 0.5   | 5.43  | 0.971 | 0.000 px | 0.018 px | trusted |
-/// | 10, 0.5   | 9.39  | 0.717 | 0.072 px | 0.033 px | trusted |
-/// | 5, 0.5    | 12.65 | 0.410 | 1.84 px  | 0.143 px | refused |
-/// | 3, 0.5    | 15.12 | 0.226 | 6.5 px   | 0.33 px  | refused |
-/// | 1, 0.2    | 14.82 | 0.201 | 7.2 px   | 0.52 px  | refused |
+/// | 10, 0.5   | 9.39  | 0.717 | 0.072 px | 0.028 px | trusted |
+/// | 5, 0.5    | 12.65 | 0.410 | 1.84 px  | 0.156 px | refused |
+/// | 3, 0.5    | 15.12 | 0.226 | 6.5 px   | 0.40 px  | refused |
+/// | 1, 0.2    | 14.82 | 0.201 | 7.3 px   | 0.39 px  | refused |
 ///
-/// Window sensitivity reads 0.14 px on the in-app demo cube (Bragg spots inside the wide window, fit 0.002 px off), where the
+/// Window sensitivity reads 0.09 px on the in-app demo cube (Bragg spots inside the wide window, fit 0.002 px off), where the
 /// pull bound reads below 0.001 px.
 final class NoisyOriginTests: XCTestCase {
 
@@ -75,8 +75,8 @@ final class NoisyOriginTests: XCTestCase {
         }
     }
 
-    /// Ten counts per pixel in the disk: the app's iterated window stays within 0.1 px (0.033) where py4DSTEM's single
-    /// masked centre of mass is 0.48 px off. Window sensitivity reads 0.67 px, the pull bound 0.072 px: trusted.
+    /// Ten counts per pixel in the disk: the app's iterated window stays within 0.1 px (0.028) where py4DSTEM's single
+    /// masked centre of mass is 0.48 px off. Window sensitivity reads 0.68 px, the pull bound 0.072 px: trusted.
     func testLowDoseFitStaysWithinATenthOfAPixel() async throws {
         let r = try await run(peak: 10, background: 0.5)
         XCTAssertLessThan(r.fitError, 0.1)
@@ -85,9 +85,9 @@ final class NoisyOriginTests: XCTestCase {
         XCTAssertLessThan(try XCTUnwrap(r.pull), 0.2)
     }
 
-    /// Three and one counts per pixel: the fits are 0.33 and 0.52 px off (2.7 and 3.2 px before the start at the smoothed
+    /// Three and one counts per pixel: the fits are 0.40 and 0.39 px off (2.7 and 3.2 px before the start at the smoothed
     /// maximum), but nothing in the data vouches for that: the background holds four fifths of the window, and the window
-    /// pull (6.5 and 7.2 px against a 1 px limit) refuses them. Break it by dropping `originWindowPullIsAcceptable` from
+    /// pull (6.5 and 7.3 px against a 1 px limit) refuses them. Break it by dropping `originWindowPullIsAcceptable` from
     /// `originFitIsSane` (the 3-count fit passes the residual test), or by the start at the brightest square (the fit error).
     func testVeryLowDoseFitsTheBeamAndTheGateStillRefusesIt() async throws {
         for (peak, background) in [(3.0, 0.5), (1.0, 0.2)] {
@@ -98,7 +98,7 @@ final class NoisyOriginTests: XCTestCase {
         }
     }
 
-    /// Five counts per pixel: the fit is good to 0.15 px but the bound (1.85 px) cannot show it, so the gate refuses.
+    /// Five counts per pixel: the fit is good to 0.16 px but the bound (1.84 px) cannot show it, so the gate refuses.
     /// Pinned so the conservative side of the 1 px limit is a decision on record, not a surprise.
     func testTheGateRefusesWhatItCannotVouchFor() async throws {
         let r = try await run(peak: 5, background: 0.5)
@@ -108,7 +108,7 @@ final class NoisyOriginTests: XCTestCase {
     }
 
     /// The in-app demo cube: Bragg spots at 17 and 24.5 px around a 4.5 px disk. The wide window of the sensitivity
-    /// reaches the spots (0.14 px), the shipped window does not, and the fit is 0.002 px off; the pull bound reads below
+    /// reaches the spots (0.09 px), the shipped window does not, and the fit is 0.002 px off; the pull bound reads below
     /// 0.001 px.
     func testTheDemoCubeIsTrusted() async throws {
         let source = DemoFourDDataSource(includesCalibration: false)
@@ -119,7 +119,7 @@ final class NoisyOriginTests: XCTestCase {
         calibration.origin = fit.origin
         calibration.probeRadius = fit.meanProbeRadius
         XCTAssertLessThan(try XCTUnwrap(fit.origin.windowPullBoundPixels), 0.01)
-        XCTAssertGreaterThan(try XCTUnwrap(fit.windowSensitivityPixels), 0.1, "fixture: the wide window sees the spots")
+        XCTAssertGreaterThan(try XCTUnwrap(fit.windowSensitivityPixels), 0.05, "fixture: the wide window sees the spots")
         XCTAssertTrue(calibration.originFitIsSane)
         XCTAssertNil(calibration.originFitRefusal)
     }
@@ -205,7 +205,7 @@ final class WindowPullTests: XCTestCase {
         XCTAssertEqual(Double(pull.boundPixels), pow(1 - f, 4) * 6, accuracy: 1e-5)
     }
 
-    /// The refine is CuboKit's `.iteratedWindow()` with its default passes and margin, started where py4DSTEM starts (#608).
+    /// The refine is CuboKit's `.iteratedWindow()` with its default passes and margin, started at the smoothed maximum (#608).
     /// Break it by changing any of the three.
     func testThePassesAndMarginAreTheRefines() {
         XCTAssertEqual(OriginCalibration.originEstimator, .iteratedWindow(seed: .smoothedPeak))

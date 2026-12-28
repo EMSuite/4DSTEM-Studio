@@ -186,7 +186,7 @@ struct PaneColormapChip<Chip: View>: View {
                 }
             }
             // A map that closes on itself spans its whole turn: there is no window to set.
-            if pane == .result, let image = result.resultImage, !result.resultColormap.isCyclic {
+            if pane == .result, appState.resultHasContrast, let image = result.resultImage {
                 Section("Histogram") {
                     contrastRow(result)
                     HistogramView(

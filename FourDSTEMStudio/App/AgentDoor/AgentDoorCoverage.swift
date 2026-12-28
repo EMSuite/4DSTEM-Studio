@@ -143,6 +143,7 @@ enum AgentDoorCoverage {
         "inspector.sessionSidecarUnreadable": .seen,
         "inspector.spectrumOnly.note": .seen,
         "pane.acom.reliabilityThreshold": .tool("set_acom"),
+        "pane.result.contrast": .tool("set_view"),
         "pattern.compactControls": .tool("set_view"),   // its menu: pattern source (set_imaging), fit overlay, claimed disks
         "pattern.cursorReadout": .seen,
         "pattern.displayMode": .tool("set_imaging"),
@@ -218,6 +219,7 @@ enum AgentDoorCoverage {
         "preview.\\(label.replacingOccurrences(of: \" \", with: \"\"))": .seen,
         "preview.summary": .seen,
         "reconstruct.stage.\\(number)": .tool("run_reconstruction_step"),
+        "result.beyondWindow": .seen,   // in numbers: fraction_beyond_range
         "result.compactControls": .tool("set_view"),   // its menu: quality field (show_quality_field), orientation, mirror
         "result.comparison": .tool("compare_results"),
         "result.comparison.clear": .tool("compare_results"),

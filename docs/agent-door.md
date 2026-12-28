@@ -225,8 +225,10 @@ saving or removing it stays the person's.
 `set_view` (behind "Let agents run analyses") sets what the window shows, so an agent reads the screen as the person does:
 one pane's zoom (`pane` pattern, result or comparison; `zoom` fit, in or out, as View > Zoom does, about the centre), the
 result's display `orientation` (0, 90, 180, 270) and `mirrored` (display only, not the R–Q rotation), the pattern's
-`fit_overlay`, and the comparison's `same_scale`. Nothing computed changes. `get_window`'s `view.display` says each pane's zoom
-(null when the pane is not on screen) and the rest.
+`fit_overlay`, the comparison's `same_scale`, and the result's `contrast`: `automatic` (the window its kind opens with) or
+`full_range`. A window set by hand stays the person's; it reads as `by_hand`. Nothing computed changes. `get_window`'s
+`view.display` says each pane's zoom (null when the pane is not on screen) and the rest, with `fraction_beyond_range`, the share
+of the points whose value lies outside the result's window; both are null where the pane shows nothing with a contrast range.
 
 ## For scripts (issues #330, #514, #515)
 

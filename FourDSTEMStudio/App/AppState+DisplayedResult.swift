@@ -336,6 +336,12 @@ extension AppState {
         resultMayHaveValuesBeyond ? ResultLook.beyondText(resultPresentation.shareBeyondWindow) : nil
     }
 
+    /// Whether the result pane shows one picture of values with a contrast window to set.
+    var resultHasContrast: Bool {
+        !showsACOMRegionReference && displayedQualityField == nil && resultPresentation.resultImage != nil
+            && !resultPresentation.resultColormap.isCyclic
+    }
+
     /// Whether a contrast window can leave points out that the bar has to name: the line's place beside the bar is kept for these.
     var resultMayHaveValuesBeyond: Bool {
         !showsACOMRegionReference && resultPresentation.look.family != .intensity && !resultPresentation.resultColormap.isCyclic

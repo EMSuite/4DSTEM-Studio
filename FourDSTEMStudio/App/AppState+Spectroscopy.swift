@@ -142,36 +142,57 @@ extension AppState {
     }
 
     func openAsSpectrumImageIfApplicable(_ url: URL, access: SpectrumOpenAccess = SpectrumOpenAccess()) async -> Bool {
-        let ext = url.pathExtension.lowercased()
-        // The extension picks the candidates (FormatoKit's rule); any other file is a 4D open and is never sniffed here.
-        guard ext == "msa" || ext == "emd" || ext == "dm4" else { return false }
-        let path = url.path
+        guard Self.mayHoldSpectra(url) else { return false }
         let accessed = access.start(url)
         defer { if accessed { access.stop(url) } }
-        let sniff = access.kind
-        // One detached pass sniffs the file (FormatoKit's route, then the spectrum kind): both open an HDF5 file under the HDF5
-        // lock, so neither runs on the main actor, and the file is not routed twice (design review 2026-10-22).
-        let (route, kind) = await Task.detached(priority: .userInitiated) { () -> (OpenRoute, SpectrumFileKind) in
-            let route = FileRouting.route(path: path)
-            guard route != .singleSpectrum, ext == "emd" || ext == "dm4" else { return (route, .other) }
-            return (route, sniff(path))
+        return await openSpectra(await Self.spectra(in: url, sniff: access.kind), of: url, access: access)
+    }
+
+    /// What a file holds for the Spectroscopy room; `none` is a 4D open.
+    nonisolated enum SpectrumContent {
+        case none
+        /// A single spectrum (.msa, EMSA/MAS): a one-pixel spectrum image.
+        case msa
+        /// A Velox file with only single spectra is not a spectrum image to the kit: its first spectrum opens as a one-pixel image.
+        case veloxSpectrum(LoadedSpectrumImage, liveTimeSeconds: Double?, realTimeSeconds: Double?)
+        case image(SpectrumFileKind)
+    }
+
+    /// The extension picks the candidates (FormatoKit's rule); any other file is a 4D open and is never sniffed.
+    nonisolated static func mayHoldSpectra(_ url: URL) -> Bool { ["msa", "emd", "dm4"].contains(url.pathExtension.lowercased()) }
+
+    /// One detached pass sniffs the file (FormatoKit's route, then the spectrum kind): both open an HDF5 file under the HDF5 lock,
+    /// so neither runs on the main actor, and the file is not routed twice (design review 2026-10-22). The caller holds the file's
+    /// security scope.
+    nonisolated static func spectra(in url: URL, sniff: @escaping @Sendable (String) -> SpectrumFileKind) async -> SpectrumContent {
+        let ext = url.pathExtension.lowercased(), path = url.path
+        return await Task.detached(priority: .userInitiated) { () -> SpectrumContent in
+            if FileRouting.route(path: path) == .singleSpectrum { return .msa }
+            guard ext == "emd" || ext == "dm4" else { return .none }   // an .msa whose content is not one: a 4D open decides
+            let kind = sniff(path)
+            if kind != .other { return .image(kind) }
+            guard ext == "emd", let single = FileRouting.veloxSpectrum(path: path) else { return .none }
+            return .veloxSpectrum(single.image, liveTimeSeconds: single.liveTimeSeconds, realTimeSeconds: single.realTimeSeconds)
         }.value
-        // A single spectrum (.msa, EMSA/MAS): a one-pixel spectrum image in the Spectroscopy room.
-        if route == .singleSpectrum {
+    }
+
+    /// Opens what `spectra(in:)` found. False, having touched nothing, for a file that holds none.
+    func openSpectra(_ content: SpectrumContent, of url: URL, access: SpectrumOpenAccess) async -> Bool {
+        let path = url.path, kind: SpectrumFileKind
+        switch content {
+        case .none: return false
+        case .msa:
             do { openSpectrumImage(try FileRouting.spectrumImage(msaPath: path)) } catch { present(error) }
             return true
-        }
-        guard ext == "emd" || ext == "dm4" else { return false }   // an .msa whose content is not one: a 4D open decides
-        // A Velox file with only single spectra is not a spectrum image to the kit (`kind` is .other): its first spectrum opens as a
-        // one-pixel image, the detector's live and real time said in the status line and the session log.
-        if kind == .other, ext == "emd", let single = await Task.detached(priority: .userInitiated, operation: { FileRouting.veloxSpectrum(path: path) }).value {
-            openSpectrumImage(single.image)
-            let times = [single.liveTimeSeconds.map { String(format: "live time %.4g s", locale: .autoupdatingCurrent, $0) },
-                         single.realTimeSeconds.map { String(format: "real time %.4g s", locale: .autoupdatingCurrent, $0) }].compactMap { $0 }
+        case .veloxSpectrum(let image, let liveTime, let realTime):
+            openSpectrumImage(image)
+            // The detector's live and real time are said in the session log.
+            let times = [liveTime.map { String(format: "live time %.4g s", locale: .autoupdatingCurrent, $0) },
+                         realTime.map { String(format: "real time %.4g s", locale: .autoupdatingCurrent, $0) }].compactMap { $0 }
             if !times.isEmpty { activityLog.record("\(url.lastPathComponent): single spectrum, " + times.joined(separator: ", ")) }
             return true
+        case .image(let found): kind = found
         }
-        guard kind != .other else { return false }
         // One window rule (owner's reverse case, R2 round 2): a window that holds a 4D cube does not take a spectrum image
         // from a file open either; it goes to a NEW window, as a 4D file does from a spectrum-only one. (The joint GMS
         // attach does not come through here.)

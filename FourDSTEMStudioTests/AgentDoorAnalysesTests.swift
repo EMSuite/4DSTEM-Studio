@@ -356,6 +356,18 @@ final class AgentDoorAnalysesTests: XCTestCase {
 
         let nothingPending = try await call("set_open_options", ["detector_bin": 2, "action": "load"])
         XCTAssertTrue(nothingPending.refused)
+
+        // Load during a run would stop it: refused as an open is (#606).
+        let reader = DemoFourDDataSource()
+        state.promotionRun.replace(with: PendingLoad(
+            source: try await reader.discoverPrimaryDataset(), reader: reader, url: root.appendingPathComponent("next.h5"),
+            accessedSecurityScope: false, fileByteCount: nil))
+        let run = state.beginCancellableOperation("Phase mapping", status: "Mapping…")
+        let duringARun = try await call("set_open_options", ["action": "load"])
+        XCTAssertEqual(duringARun.text, RunInterruptionWording.doorRefusal(operation: "Phase mapping"))
+        XCTAssertFalse(run.isCancelled)
+        XCTAssertNotNil(state.promotionRun.pendingLoad)
+        state.finishCancellableOperation(run)
         withExtendedLifetime(state) {}
     }
 

@@ -63,7 +63,7 @@ final class SoftwareUpdateTests: XCTestCase {
         // nothing names their symbols): they are kept as needed, so the store executable differs from the download's only by Sparkle.
         XCTAssertEqual(count(#"MACEM_STORE_LDFLAGS_YES = "-Wl,-dead_strip_dylibs -Wl,-needed_framework,FormatoLibHDF5 -Wl,-needed_framework,FormatoLibSZ -Wl,-needed_framework,FormatoLibAEC";"#), 3)
         XCTAssertTrue(project.contains(#"rm -rf \"${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}/Sparkle.framework\""#))
-        XCTAssertTrue(project.contains(#""Info-Direct.plist","#), "the download's plist is not copied as a resource")
+        XCTAssertFalse(project.contains("Info-Direct.plist in Resources"), "the download's plist is not copied as a resource")
         // The bundle identifier, one setting a drive copy overrides (MACEM_APP_ID): the release value stays the App Store record's.
         XCTAssertTrue(try text("Config/Version.xcconfig").contains("\nMACEM_APP_ID = com.mac4dstem.mac4DSTEM\n"))
         XCTAssertEqual(count(#"PRODUCT_BUNDLE_IDENTIFIER = "$(MACEM_APP_ID)";"#), 3)

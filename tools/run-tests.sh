@@ -405,7 +405,7 @@ inventory() {
 
   echo "== bundled folder references (every file must be tracked)"
   local ref bf why
-  for ref in $(grep 'lastKnownFileType = folder' "$ROOT/FourDSTEMStudio.xcodeproj/project.pbxproj" | sed -nE 's/.*path = ([^;]+);.*/\1/p' | tr -d '"'); do
+  for ref in $(grep 'lastKnownFileType = folder;' "$ROOT/FourDSTEMStudio.xcodeproj/project.pbxproj" | sed -nE 's/.*path = ([^;]+);.*/\1/p' | tr -d '"'); do
     if [[ ! -d "$ROOT/$ref" ]]; then echo "  MISSING   $ref"; rc=1; continue; fi
     printf "  %-36s %7s files\n" "$ref" "$(find "$ROOT/$ref" -type f | wc -l | tr -d ' ')"
     for bf in $(cd "$ROOT" && find "$ref" -type f); do

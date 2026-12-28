@@ -755,10 +755,10 @@ final class AppState {
     @ObservationIgnored var analysisSettingsDataset: (filePath: String, datasetPath: String)?
 
     /// Fitted origin maps displaced by a manual aperture-center drag, with the
-    /// fit's own lineage parameters (a manual record can collapse into the fit's
-    /// node in place, so Restore re-records the fit from these).
+    /// fit's own lineage node (a manual record can take that node's place, so
+    /// Restore records the fit again from it).
     @ObservationIgnored var supersededFittedOrigin:
-        (maps: OriginMaps, provenance: OriginProvenance, lineage: [String: String]?)?
+        (maps: OriginMaps, provenance: OriginProvenance, run: SessionLineage.Node?)?
     var canRestoreFittedOrigin = false
 
     /// A whole-scan product computed earlier this session and still retained,

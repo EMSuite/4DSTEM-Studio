@@ -110,8 +110,7 @@ extension AppState {
         if superseded == nil, concern == .setByHand {
             recordOriginSetAsideRun()   // the parked centre came from a session where it was set by hand: the record keeps saying so
         } else {
-            recordOriginRestoredRun(fitParameters: superseded != nil ? superseded?.lineage
-                : parked?.run ?? ["method": "restored", OriginCalibration.ProbeRadiusSource.lineageKey: "unknown"])
+            if superseded != nil { recordOriginRestoredRun(fit: superseded?.run) } else { recordOriginRun(parked?.run) }
         }
         scheduleLiveVirtualDetector()
     }
@@ -150,9 +149,8 @@ extension AppState {
         // ignore the manual value — so they move to the recoverable
         // superseded slot instead of being destroyed.
         if let displaced = calibration.origin {
-            let fitLineage = replay.lineage.activeNodes()
-                .first { $0.kind == "calibration_origin" }?.parameters
-            supersededFittedOrigin = (displaced, calibration.originProvenance, fitLineage)
+            let fit = replay.lineage.activeNodes().first { $0.kind == "calibration_origin" }
+            supersededFittedOrigin = (displaced, calibration.originProvenance, fit)
             canRestoreFittedOrigin = true
             statusText = "Manual origin — fitted origin set aside (Restore Fitted Origin in Calibration undoes this)"
         }
@@ -161,10 +159,13 @@ extension AppState {
         // previous manual centre is simply replaced.
         if calibration.originProvenance != .manual,
            let x0 = calibration.recordedOriginX, let y0 = calibration.recordedOriginY {
-            let run = replay.lineage.activeNodes().last { $0.kind == "calibration_origin" }?.parameters
+            let run = replay.lineage.activeNodes().last { $0.kind == "calibration_origin" }
+            let loaded = SessionLineage.Frame(loadedView.specification)
             calibrationSession.parkedRecordedOrigin = .init(
                 x: x0, y: y0, provenance: calibration.originProvenance,
-                run: run.flatMap { $0["method"] != "manual" && Self.originRun($0, isAtX: Double(x0), y: Double(y0)) ? $0 : nil })
+                run: run.flatMap {
+                    $0.parameters["method"] != "manual" && Self.originRun($0, isAtX: Double(x0), y: Double(y0), in: loaded) ? $0 : nil
+                })
             canRestoreFittedOrigin = true
             if supersededFittedOrigin == nil {
                 statusText = "Manual origin — the file's recorded center set aside (Restore Fitted Origin in Calibration undoes this)"

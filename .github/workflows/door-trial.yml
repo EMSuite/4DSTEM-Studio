@@ -1,0 +1,31 @@
+# Trial, on this branch only: does a test program built from a commit hold the agent door open for an outside client?
+# Never merged; the branch goes when the trial is read.
+name: Door trial
+on:
+  push:
+    branches: [claude/project-thread-c2tm5e]
+permissions:
+  contents: read
+concurrency:
+  group: door-trial
+  cancel-in-progress: true
+env:
+  DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+jobs:
+  door:
+    runs-on: macos-26
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with: { path: trial }
+      - uses: actions/checkout@v7
+        with: { path: stable, ref: v5.5.0 }
+      - uses: actions/checkout@v7
+        with: { path: new, ref: integration }
+      - name: Metal toolchain
+        run: xcrun -sdk macosx metal --version >/dev/null 2>&1 || sudo xcodebuild -downloadComponent MetalToolchain
+      - name: Stable
+        run: trial/door-trial/try.sh stable
+      - name: New
+        if: always()
+        run: trial/door-trial/try.sh new

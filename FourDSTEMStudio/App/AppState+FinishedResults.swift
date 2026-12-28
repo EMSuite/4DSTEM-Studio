@@ -50,7 +50,9 @@ extension AppState {
             let isCropped = loadedView.specification.scanCrop != nil
             held.append(.init(mode: mode, caption: caption, extent: extent == .wholeScan && isCropped ? .region : extent,
                               step: producer?.id,
-                              unrecordedProvenance: unrecordedProvenance, changedSettings: changed,
+                              unrecordedProvenance: unrecordedProvenance,
+                              qScaleProvenance: mode == .acom ? acomSession.lastRunSemantics?.scale.provenance.rawValue : nil,
+                              changedSettings: changed,
                               // Groups and phases are not in the linear record, so its silence says nothing about them.
                               isInRecipe: producer != nil || recipe != nil || settingsReplaySignature(for: mode) == nil))
         }
@@ -84,7 +86,12 @@ extension AppState {
     private func recipeStep(ofKind kind: String) -> (parameters: [String: String], isInLoadedView: Bool)? {
         guard let step = replay.record.steps.first(where: { $0.kind == kind }) else { return nil }
         let loaded = ReplayParameterFrame.of(loadedView.specification)
-        let recorded = replay.parameterFrame ?? loaded
+        // The step's own frame: the recipe's is a mixed one as soon as a run on this view joins it.
+        let recorded = switch replay.lineage.activeNodes().last(where: { $0.kind == kind })?.frame {
+        case let frame?: frame == SessionLineage.Frame()
+            ? ReplayParameterFrame.detectorIdentity : .detectorReduced(bin: frame.bin, crop: frame.crop)
+        case nil: replay.parameterFrame ?? loaded
+        }
         if recorded == loaded { return (step.parameters, true) }
         guard loaded == .detectorIdentity, let transform = recorded.sourceTransform,
               case .success(let carried) = ReplayRecordFrameMap.map(step, through: transform) else {
@@ -102,8 +109,8 @@ extension AppState {
         if let run = lineageNode(named: image.product.provenance["lineage_step"], kind: kind) { return (image.product, run) }
         let detector = Aperture.replayParameters(shape: image.shape.rawValue, aperture: image.aperture)
         guard let recipe = recipeStep(ofKind: kind), recipe.isInLoadedView, recipe.parameters == detector else { return nil }
-        // Reopened at full extent, the run on record is the smaller view's.
-        guard sessionLoadSpecification ?? loadedView.specification == loadedView.specification else { return (image.product, nil) }
+        // Known only when the session file was made on this view: after Reopen at Full Extent the run is the smaller view's.
+        guard sessionLoadSpecification == loadedView.specification else { return (image.product, nil) }
         let run = replay.lineage.activeNodes().first { $0.kind == kind && $0.source != "v1" && $0.parameters == detector }
         return (image.product, run)
     }

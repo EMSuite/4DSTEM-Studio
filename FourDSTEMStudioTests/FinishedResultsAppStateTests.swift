@@ -81,6 +81,7 @@ final class FinishedResultsAppStateTests: XCTestCase {
         let state = AppState()
         let shape = state.resultPresentation.virtualShape
         let step = run("virtual_detector", Aperture.replayParameters(shape: shape.rawValue, aperture: state.aperture), in: state)
+        state.sessionLoadSpecification = state.loadedView.specification
         state.resultPresentation.holdVirtualImage(.init(product: virtualImage(step: nil), epoch: state.datasetSession.epoch,
                                                         aperture: state.aperture, shape: shape))
         let result = try XCTUnwrap(state.finishedResults.first)
@@ -200,6 +201,10 @@ final class FinishedResultsAppStateTests: XCTestCase {
                                                         aperture: full, shape: shape))
         XCTAssertEqual(state.finishedResults.map(\.mode), [.virtualDetector])
         XCTAssertEqual(state.finishedResults.first?.changes, [])
+        XCTAssertNil(state.finishedResults.first?.step, "the run on record is the smaller view's")
+        _ = state.replay.record(kind: "dpc", parameters: ["origin_reference": "global center"], under: .detectorIdentity)
+        XCTAssertEqual(state.replay.parameterFrame, .mixed, "precondition")
+        XCTAssertEqual(state.finishedResults.map(\.mode), [.virtualDetector], "a later run on this view does not take it away")
     }
 
     /// Mutation: the quality field left on, so the residual shows under the strain map's name - red.

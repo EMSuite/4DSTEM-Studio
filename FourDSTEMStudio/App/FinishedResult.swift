@@ -189,6 +189,8 @@ enum FinishedResultList {
         let step: String?
         /// Of a map that records no run (part of the scan): what a picture saved of it carries, to know it by.
         var unrecordedProvenance: [String: String] = [:]
+        /// Where the run took its Q scale from, where its record does not say (orientation): "exploratory" is none in force.
+        var qScaleProvenance: String?
         /// The recorded settings that differ in the task's controls now, by their keys in the recipe.
         var changedSettings: [String] = []
         /// Without a recorded run, whether the recipe still holds a run of the task.
@@ -253,7 +255,7 @@ enum FinishedResultList {
                 unnamed.removeAll(where: isOfThisMap)
             }
             var (changes, untold) = node.map {
-                state(since: $0, isHeld: true, pictures, in: lineage, active: active, inForce: inForce) }
+                state(since: $0, held: map, pictures, in: lineage, active: active, inForce: inForce) }
                 ?? (map.isInRecipe ? [] : [.notInRecipe], noRun)
             for key in map.changedSettings {
                 guard let part = calibrationSettings[key] else {
@@ -276,7 +278,7 @@ enum FinishedResultList {
             let first = pictures[0]
             let mode = AnalysisMode.owningResult(productKind: first.kind)
             let run = node.map {
-                state(since: $0, isHeld: false, pictures, in: lineage, active: active, inForce: inForce) } ?? ([], noRun)
+                state(since: $0, held: nil, pictures, in: lineage, active: active, inForce: inForce) } ?? ([], noRun)
             return FinishedResult(
                 id: id, mode: mode, title: mode?.resultTitle ?? first.displayName, caption: first.displayName,
                 extent: extent(of: first, inForce: inForce), step: node?.id, finished: node?.recorded, isHeld: false,
@@ -307,7 +309,7 @@ enum FinishedResultList {
     static let noVoltage = "No voltage is set, so whether it changed since this was made cannot be told."
 
     /// What changed since a run, and why more may have. Of the run's saved `pictures` only what its node leaves out is read.
-    private static func state(since node: SessionLineage.Node, isHeld: Bool, _ pictures: [SessionResultDescriptor],
+    private static func state(since node: SessionLineage.Node, held: Held?, _ pictures: [SessionResultDescriptor],
                               in lineage: SessionLineage, active: Set<String>, inForce: InForce)
         -> (changes: [FinishedResult.Change], untold: String?) {
         /// A cleared calibration is none.
@@ -335,7 +337,7 @@ enum FinishedResultList {
         }
         // On another view a detector pixel is another size and the session's calibration may not have been taken over, so no
         // number of the run is compared with one in force; the runs it stood on still are.
-        if (!isHeld && inForce.isSavedOnAnotherView) || (inForce.frame != nil && node.frame != inForce.frame) {
+        if (held == nil && inForce.isSavedOnAnotherView) || (inForce.frame != nil && node.frame != inForce.frame) {
             return (changes + offPath(), otherView)
         }
         var untold: String?
@@ -347,14 +349,15 @@ enum FinishedResultList {
         // Not every change of the Q scale is a run: one typed away is not, nor a voltage that moves a scale in mrad.
         if let then = qScaleKeys[node.kind].flatMap({ node.parameters[$0] }).flatMap(Double.init),
            !changes.contains(where: { [.replaced(.qScale), .cleared(.qScale), .added(.qScale)].contains($0) }) {
-            let provenance = ([node.parameters] + pictures.map(\.provenance)).lazy.compactMap { $0["q_scale_provenance"] }.first
+            let provenance = held?.qScaleProvenance
+                ?? ([node.parameters] + pictures.map(\.provenance)).lazy.compactMap { $0["q_scale_provenance"] }.first
             // An exploratory scale is the run's own, taken because there was none.
             let isExploratory = provenance == "exploratory"
             if let now = inForce.qStep {
                 if abs(now - then) > 1e-4 * abs(then) { changes.append(isExploratory ? .added(.qScale) : .replaced(.qScale)) }
             } else if inForce.qStepNeedsVoltage {
                 untold = untold ?? noVoltage
-            } else if usedQNode || (provenance != nil && !isExploratory) {
+            } else if !isExploratory, usedQNode || provenance != nil {
                 changes.append(.cleared(.qScale))
             }
         }

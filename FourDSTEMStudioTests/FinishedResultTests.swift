@@ -286,6 +286,8 @@ final class FinishedResultTests: XCTestCase {
         let step = record("acom", ["scale_inv_angstrom_per_pixel": "0.02"], at: 2, in: &lineage)
         XCTAssertEqual(results(held: [.init(mode: .acom, caption: "", extent: .wholeScan, step: step)], lineage)[0].changes,
                        [.cleared(.qScale)], "the run it stood on is known, the scale is gone")
+        XCTAssertEqual(results(held: [.init(mode: .acom, caption: "", extent: .wholeScan, step: step, qScaleProvenance: "exploratory")],
+                               lineage)[0].changes, [], "made after the scale was typed away")
     }
 
     /// Orientation templates are drawn at the voltage's wavelength, and no file names it. Mutation: no word about it - red.

@@ -126,7 +126,7 @@ extension AppState {
     /// Returns false, having touched nothing, for every other file, so the 4D open that follows is exactly as before.
     ///
     /// Off the main actor: sniffing the file and decoding it (~3.6 s for a 1.7 GB Velox file) run in detached tasks, the
-    /// open is bracketed as a load (spinner, Cancel) like the 4D open, and a cancel drops the result. A spectrum image
+    /// open is bracketed as a load (progress, Cancel) like the 4D open, and a cancel stops the read at its next step (#572). A spectrum image
     /// holds no security-scoped access after the read (it is read whole) and is not added to Recents (a Recent re-opens through
     /// `openFile`, which routes it again, but Recents carry sidecar semantics that spectrum images do not have yet).
     /// The security-scope calls and the sniff, injectable so a test can see the order. The sniff MUST run inside the scope: for
@@ -136,6 +136,10 @@ extension AppState {
         var start: (URL) -> Bool = { $0.startAccessingSecurityScopedResource() }
         var stop: (URL) -> Void = { $0.stopAccessingSecurityScopedResource() }
         var kind: @Sendable (String) -> SpectrumFileKind = { SpectrumImageOpener.kind(ofFileAt: $0) }
+        /// The read itself, asked for a cancel at each step and reporting how far it is.
+        var read: @Sendable (String, SpectrumFileKind, @escaping @Sendable () -> Bool, @escaping @Sendable (Double) -> Void) throws -> LoadedSpectrumImage = {
+            try SpectrumImageOpener.open(path: $0, kind: $1, cancelled: $2, progress: $3)
+        }
     }
 
     func openAsSpectrumImageIfApplicable(_ url: URL, access: SpectrumOpenAccess = SpectrumOpenAccess()) async -> Bool {
@@ -180,17 +184,25 @@ extension AppState {
         let load = beginDatasetLoading("Opening \(url.lastPathComponent)…")
         errorMessage = nil
         defer { finishDatasetLoading(owner: load) }
-        beginDatasetLoadingStage(kind == .veloxSpectrumImage
+        let reading = kind == .veloxSpectrumImage
             ? "Reading the spectrum stream of \(url.lastPathComponent)…"
-            : "Reading the EDS spectrum image of \(url.lastPathComponent)…")
+            : "Reading the EDS spectrum image of \(url.lastPathComponent)…"
+        beginDatasetLoadingStage(reading)
+        let progress: @Sendable (Double) -> Void = { [weak self] fraction in
+            Task { @MainActor [weak self] in
+                guard let self, self.datasetSession.owns(load), !load.isCancelled else { return }   // a late report never covers "Cancelling…"
+                self.datasetSession.reportLoadingProgress(fraction, reading)
+            }
+        }
+        let read = access.read
         do {
             let image = try await Task.detached(priority: .userInitiated) {
-                try SpectrumImageOpener.open(path: path, kind: kind)
+                try read(path, kind, { load.isCancelled }, progress)
             }.value
             if load.isCancelled || datasetSession.loadWasCancelled { statusText = "Load cancelled"; return true }
             openSpectrumImage(image)
         } catch {
-            present(error)
+            if load.isCancelled { statusText = "Load cancelled" } else { present(error) }
         }
         return true
     }

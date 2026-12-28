@@ -117,6 +117,9 @@ package final class DatasetSession {
         return true
     }
 
+    /// Whether `token` is the load now running, not one that ended or was superseded.
+    package func owns(_ token: AnalysisCancellationToken) -> Bool { loadCancellation === token }
+
     @discardableResult
     package func requestCancellation() -> Bool {
         guard let token = loadCancellation, !isCancellingLoad else { return false }

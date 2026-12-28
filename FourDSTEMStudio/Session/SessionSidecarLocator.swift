@@ -237,7 +237,7 @@ package final class SessionSidecarLocator {
             // catch below already clears the dead key.
             let url = try URL(
                 resolvingBookmarkData: data,
-                options: [.withSecurityScope, .withoutUI, .withoutMounting],
+                options: .grant,
                 relativeTo: nil,
                 bookmarkDataIsStale: &stale
             )
@@ -293,7 +293,7 @@ package final class SessionSidecarLocator {
 
     package func remember(_ url: URL, forSourcePath path: String) throws {
         let data = try url.bookmarkData(
-            options: .withSecurityScope,
+            options: .readWriteGrant,
             includingResourceValuesForKeys: nil,
             relativeTo: nil
         )

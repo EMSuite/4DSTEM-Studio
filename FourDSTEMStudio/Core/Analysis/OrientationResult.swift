@@ -193,7 +193,7 @@ package nonisolated enum ACOMEulerFrame: Equatable {
     }
 }
 
-package nonisolated struct OrientationMap {
+package nonisolated struct OrientationMap: Sendable {
     package let width: Int
     package let height: Int
     package let matchingBackend: ACOMMatchingBackend

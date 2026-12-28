@@ -286,6 +286,7 @@ package nonisolated enum BraggVectorEMDWriter {
         replayRecord: SessionReplayRecord? = nil,
         source: SessionSourceStamp? = nil,
         vectorsWithoutRecipe: Bool = false,
+        workingMaps: [StoredWorkingMap] = [],
         cancellation: AnalysisCancellationToken? = nil,
         progress: (@Sendable (Double) -> Void)? = nil
     ) throws -> String? {
@@ -312,7 +313,7 @@ package nonisolated enum BraggVectorEMDWriter {
                     qWidth: qWidth, qHeight: qHeight,
                     calibration: calibration, preserving: existing, to: destination,
                     loadSpecification: loadSpecification, replayRecord: replayRecord, source: source,
-                    vectorsWithoutRecipe: vectorsWithoutRecipe,
+                    vectorsWithoutRecipe: vectorsWithoutRecipe, workingMaps: workingMaps,
                     cancellation: cancellation, progress: progress)
     }
 
@@ -328,6 +329,7 @@ package nonisolated enum BraggVectorEMDWriter {
         replayRecord: SessionReplayRecord? = nil,
         source: SessionSourceStamp? = nil,
         vectorsWithoutRecipe: Bool = false,
+        workingMaps: [StoredWorkingMap] = [],
         cancellation: AnalysisCancellationToken? = nil,
         progress: (@Sendable (Double) -> Void)? = nil
     ) throws -> String? {
@@ -347,7 +349,7 @@ package nonisolated enum BraggVectorEMDWriter {
                     qWidth: qWidth, qHeight: qHeight,
                     calibration: calibration, preserving: existing, to: destination,
                     loadSpecification: loadSpecification, replayRecord: replayRecord, source: source,
-                    vectorsWithoutRecipe: vectorsWithoutRecipe,
+                    vectorsWithoutRecipe: vectorsWithoutRecipe, workingMaps: workingMaps,
                     cancellation: cancellation, progress: progress)
     }
 
@@ -370,6 +372,7 @@ package nonisolated enum BraggVectorEMDWriter {
         // labels. A non-nil value replaces it.
         diskCentreLabelsJSON: String? = nil,
         supportedSchema: Int = SessionSidecarFormat.currentSchema,
+        workingMaps: [StoredWorkingMap] = [],
         cancellation: AnalysisCancellationToken? = nil,
         progress: (@Sendable (Double) -> Void)? = nil
     ) throws -> String? {
@@ -388,6 +391,40 @@ package nonisolated enum BraggVectorEMDWriter {
                     loadSpecification: loadSpecification, replayRecord: replayRecord, source: source,
                     diskCentreLabelsJSON: diskCentreLabelsJSON,
                     supportedSchema: supportedSchema,
+                    workingMaps: workingMaps,
+                    cancellation: cancellation, progress: progress)
+    }
+
+    /// Save the session's work with no picture of it (Save Session, #576): the calibration, the disks when the session holds any, the
+    /// labels, the maps and the recipe. What the session does not hold is kept from the file, as in every other save.
+    @discardableResult
+    package static func mergeSessionWork(
+        vectors: BraggVectors?,
+        workingMaps: [StoredWorkingMap],
+        qWidth: Int,
+        qHeight: Int,
+        calibration: PixelCalibration,
+        to destination: URL,
+        loadSpecification: LoadSpecification? = nil,
+        replayRecord: SessionReplayRecord? = nil,
+        source: SessionSourceStamp? = nil,
+        diskCentreLabelsJSON: String? = nil,
+        vectorsWithoutRecipe: Bool = false,
+        cancellation: AnalysisCancellationToken? = nil,
+        progress: (@Sendable (Double) -> Void)? = nil
+    ) throws -> String? {
+        HDF5Serial.acquire(); defer { HDF5Serial.release() }
+        if let vectors { try validate(vectors: vectors, qWidth: qWidth, qHeight: qHeight) }
+        guard qWidth > 0, qHeight > 0 else {
+            throw WriterError.invalidDimensions("the diffraction shape must be positive")
+        }
+        let existing = FileManager.default.fileExists(atPath: destination.path) ? destination : nil
+        return try publish(vectors: vectors, map: nil, rgbaMap: nil,
+                    qWidth: qWidth, qHeight: qHeight,
+                    calibration: calibration, preserving: existing, to: destination,
+                    loadSpecification: loadSpecification, replayRecord: replayRecord, source: source,
+                    diskCentreLabelsJSON: diskCentreLabelsJSON,
+                    vectorsWithoutRecipe: vectorsWithoutRecipe, workingMaps: workingMaps,
                     cancellation: cancellation, progress: progress)
     }
 
@@ -418,6 +455,34 @@ package nonisolated enum BraggVectorEMDWriter {
             qWidth: qWidth, qHeight: qHeight, calibration: calibration,
             preserving: destination, to: destination, removingKind: kind,
             loadSpecification: loadSpecification, replayRecord: replayRecord, source: source,
+            cancellation: cancellation, progress: progress
+        )
+    }
+
+    /// Atomically remove the kept map of one analysis; its saved pictures, and everything else, stay (#576).
+    @discardableResult
+    package static func removeWorkingMap(
+        _ kind: StoredWorkingMap.Kind,
+        qWidth: Int,
+        qHeight: Int,
+        calibration: PixelCalibration,
+        from destination: URL,
+        loadSpecification: LoadSpecification? = nil,
+        replayRecord: SessionReplayRecord? = nil,
+        source: SessionSourceStamp? = nil,
+        cancellation: AnalysisCancellationToken? = nil,
+        progress: (@Sendable (Double) -> Void)? = nil
+    ) throws -> String? {
+        HDF5Serial.acquire(); defer { HDF5Serial.release() }
+        guard qWidth > 0, qHeight > 0,
+              FileManager.default.fileExists(atPath: destination.path) else {
+            throw WriterError.invalidDimensions("the session file does not exist")
+        }
+        return try publish(
+            vectors: nil, map: nil, rgbaMap: nil,
+            qWidth: qWidth, qHeight: qHeight, calibration: calibration,
+            preserving: destination, to: destination, loadSpecification: loadSpecification, replayRecord: replayRecord, source: source,
+            removingWorkingMaps: [kind],
             cancellation: cancellation, progress: progress
         )
     }
@@ -480,6 +545,8 @@ package nonisolated enum BraggVectorEMDWriter {
         diskCentreLabelsJSON: String? = nil,
         supportedSchema: Int = SessionSidecarFormat.currentSchema,
         vectorsWithoutRecipe: Bool = false,
+        workingMaps: [StoredWorkingMap] = [],
+        removingWorkingMaps: Set<StoredWorkingMap.Kind> = [],
         cancellation: AnalysisCancellationToken?,
         progress: (@Sendable (Double) -> Void)?
     ) throws -> String? {
@@ -500,6 +567,7 @@ package nonisolated enum BraggVectorEMDWriter {
                         loadSpecification: loadSpecification, replayRecord: replayRecord, source: source,
                         diskCentreLabelsJSON: diskCentreLabelsJSON, supportedSchema: supportedSchema,
                         vectorsWithoutRecipe: vectorsWithoutRecipe,
+                        workingMaps: workingMaps, removingWorkingMaps: removingWorkingMaps,
                         cancellation: cancellation, progress: progress
                     )
                 }

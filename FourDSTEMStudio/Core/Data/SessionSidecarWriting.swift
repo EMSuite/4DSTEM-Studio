@@ -30,6 +30,8 @@ nonisolated extension BraggVectorEMDWriter {
         diskCentreLabelsJSON: String?,
         supportedSchema: Int,
         vectorsWithoutRecipe: Bool = false,
+        workingMaps: [StoredWorkingMap] = [],
+        removingWorkingMaps: Set<StoredWorkingMap.Kind> = [],
         cancellation: AnalysisCancellationToken?,
         progress: (@Sendable (Double) -> Void)?
     ) throws -> String? {
@@ -159,12 +161,16 @@ nonisolated extension BraggVectorEMDWriter {
         // opaque HDF5 objects so an app save is not destructive to external
         // tooling.
         if let existing, let existingFile, existingFile.isGroup(rootPath) {
-            let reserved = Set(["metadatabundle", "braggvectors"] + existingResults.map(\.id))
+            let reserved = Set(["metadatabundle", "braggvectors", workingMapsGroup] + existingResults.map(\.id))
             for name in existingFile.children(of: rootPath) where !reserved.contains(name) {
                 try checkCancellation(cancellation)
                 try session.copyObject(from: existing, "\(rootPath)/\(name)", to: "\(rootPath)/\(name)")
             }
         }
+
+        // The analyses' own results (#576): the ones this save holds, and the file's for the analyses it says nothing about.
+        let carriedMaps: (url: URL, file: SidecarFile)? = if let existing, let existingFile { (existing, existingFile) } else { nil }
+        try writeWorkingMaps(workingMaps, removing: removingWorkingMaps, carriedFrom: carriedMaps, into: session, cancellation: cancellation)
 
         var resultNodeNames: [String] = []
         var copiedNodeNames = Set<String>()

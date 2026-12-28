@@ -40,7 +40,7 @@ package enum StrainComponent: String, CaseIterable, Identifiable {
 
 // nonisolated: pure data/math (the S3-rider pattern) — presentation code in
 // StrainFrame.swift derives from it off the default actor.
-package nonisolated struct StrainMap {
+package nonisolated struct StrainMap: Sendable {
     package let width: Int
     package let height: Int
     package let exx: [Float]
@@ -106,7 +106,8 @@ package nonisolated struct StrainMap {
     }
 }
 
-package nonisolated struct StrainFitDiagnostics: Sendable {
+/// Codable as the session file keeps it (`WorkingMapCodec`): a value added later is optional, so that maps saved before are still read.
+package nonisolated struct StrainFitDiagnostics: Sendable, Equatable, Codable {
     package let automaticBasis: Bool
     package let referenceMaskApplied: Bool
     package let basisObservationCount: Int

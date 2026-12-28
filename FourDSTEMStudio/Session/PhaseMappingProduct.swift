@@ -615,7 +615,7 @@ package final class PhaseMappingProduct {
     /// and, when they are used, the per-position origin maps. Q is compared
     /// separately (`RunRecord.invAngstromPerPixel`). There was no such
     /// fingerprint in the code to reuse.
-    package struct CalibrationStamp: Sendable, Equatable {
+    package nonisolated struct CalibrationStamp: Sendable, Equatable, Codable {
         package var originX: Float
         package var originY: Float
         /// a, b, theta — empty when the calibration has no valid ellipse.
@@ -623,7 +623,7 @@ package final class PhaseMappingProduct {
         /// Size and FNV-1a digest of the fitted origin maps; nil when there are none.
         package var originMaps: OriginMapsStamp?
 
-        package struct OriginMapsStamp: Sendable, Equatable {
+        package nonisolated struct OriginMapsStamp: Sendable, Equatable, Codable {
             package var width: Int, height: Int, count: Int
             package var digest: UInt64
         }

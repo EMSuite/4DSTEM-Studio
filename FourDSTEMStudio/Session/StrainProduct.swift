@@ -100,6 +100,11 @@ package final class StrainProduct {
     /// The badge is Quantitative only when it is empty (#414, #539). Snapshotted for the same reason as `originProvenance`.
     package private(set) var qualityReasons: [String] = []
 
+    /// The origin and ellipse the map was computed with, and the basis a manual run indexed with (nil for an automatic one): what a
+    /// saved session needs to say whether the map still applies, and to put its controls back (#576).
+    package private(set) var calibrationStamp: PhaseMappingProduct.CalibrationStamp?
+    package private(set) var inputBasis: (g1: (x: Float, y: Float), g2: (x: Float, y: Float))?
+
     // Run controls. `clear()` leaves them (a reopen of the same file keeps
     // them); another dataset resets them (`resetSettingsForNewDataset`), and a
     // replayed recipe overwrites them explicitly before running.
@@ -161,9 +166,12 @@ package final class StrainProduct {
     /// the manual fields so switching the basis picker to Manual starts from
     /// the lattice that actually fit.
     package func publish(_ newMap: StrainMap, originProvenance: [String: String] = [:], withoutEllipse: Bool = false,
-                         qualityReasons: [String] = []) {
+                         qualityReasons: [String] = [], calibration: PhaseMappingProduct.CalibrationStamp? = nil,
+                         inputBasis: (g1: (x: Float, y: Float), g2: (x: Float, y: Float))? = nil) {
         failureCause = nil
         map = newMap
+        calibrationStamp = calibration
+        self.inputBasis = inputBasis
         self.originProvenance = originProvenance
         computedWithoutEllipse = withoutEllipse
         self.qualityReasons = qualityReasons

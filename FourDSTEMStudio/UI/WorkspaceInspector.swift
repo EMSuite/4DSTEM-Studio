@@ -250,6 +250,10 @@ struct DatasetInfoSections: View {
                 mono: true
             )
             InspectorValueRow("Size as float32", displayByteString(descriptor.byteCountAsFloat32))
+            if let note = descriptor.openingNote {
+                InspectorNote(note)
+                    .accessibilityIdentifier("dataset.openingNote")
+            }
         }
     }
 

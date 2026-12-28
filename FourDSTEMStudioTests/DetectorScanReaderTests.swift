@@ -3,7 +3,8 @@
 //  DECTRIS ARINA scans and NanoMEGAS blockfiles through the app's reader: shape, scan step, voltage, the crops and the stored counts,
 //  the masked pixels that hold no count, and the refusals. The ARINA files are FormatoKit's planted ones (its tools/arina/make_fixtures.py):
 //  wide is 3 x 4 patterns of 24 x 40 in two data files, with the detector's mask on pixel (3, 5), which holds "no count" in every
-//  pattern, and on (23, 39), which holds counts; square is 9 patterns of 16 x 16 and no scan shape, with a 0.125 nm step in square.h5; partial states 4 x 6 over the same patterns.
+//  pattern, and on (23, 39), which holds counts; square is 9 patterns of 16 x 16 and no scan shape, with a 0.125 nm step in square.h5; partial states 4 x 6 over the same patterns;
+//  strong is 2 x 2 patterns of 16 x 16 as uint32, masked in pixel (5, 6), which holds "no count".
 //  The blockfiles are written here. The real scans the kit was checked on are named in FormatoKit's docs/parity.md.
 //  Red before: no reader; a master file was refused as an HDF5 file without a datacube, a .blo as an unknown format.
 //
@@ -42,15 +43,18 @@ final class DetectorScanReaderTests: XCTestCase {
         XCTAssertEqual(voltage, 200)
         let none = await wide.pixelCalibration()
         XCTAssertNil(none?.rSize, "no file states a step")
-        XCTAssertEqual(wide.openingNote, "The detector masks 2 of its pixels: where they hold no count they read as 0.")
+        XCTAssertEqual(source.openingNote, "The detector masks 2 of its pixels: where they hold no count they read as 0.")
 
         let square = try DetectorScanReader(arinaMaster: fixture("square_master.h5"))
-        let shape = try await square.discoverPrimaryDataset().shape
-        XCTAssertEqual(shape, [3, 3, 16, 16])
+        let nine = try await square.discoverPrimaryDataset()
+        XCTAssertEqual(nine.shape, [3, 3, 16, 16])
         let step = await square.pixelCalibration()
         XCTAssertEqual(try XCTUnwrap(step?.rSize), 1.25, accuracy: 1e-12)
         XCTAssertEqual(CalibrationUnitConversion.canonicalEditableRealUnit(step?.rUnits), "Å")
-        XCTAssertEqual(square.openingNote, "The file does not state the scan's shape: its 9 patterns were read as a square of 3 x 3.")
+        let note = "The file does not state the scan's shape: its 9 patterns were read as a square of 3 x 3."
+        XCTAssertEqual(nine.openingNote, note)
+        let cropped = try LoadView(source: nine, specification: LoadSpecification(scanCrop: AxisCrop(yOffset: 0, xOffset: 0, height: 2, width: 2)))
+        XCTAssertEqual(cropped.descriptor.openingNote, note, "a crop of the scan is still a crop of the assumed square")
     }
 
     /// A scan of 4 x 6 positions that was stopped after nine patterns keeps its shape and says so.
@@ -59,7 +63,7 @@ final class DetectorScanReaderTests: XCTestCase {
         let reader = try DetectorScanReader(arinaMaster: fixture("partial_master.h5"))
         let source = try await reader.discoverPrimaryDataset()
         XCTAssertEqual(source.shape, [4, 6, 16, 16])
-        XCTAssertEqual(reader.openingNote, "The scan was stopped after 9 of its 24 patterns: the missing ones read as 0.")
+        XCTAssertEqual(source.openingNote, "The scan was stopped after 9 of its 24 patterns: the missing ones read as 0.")
         let last = try await reader.readPattern(LoadView(fullExtentOf: source), ry: 3, rx: 5)
         XCTAssertEqual(last, [Float](repeating: 0, count: 256))
         let stored = try await reader.readPattern(LoadView(fullExtentOf: source), ry: 1, rx: 2)
@@ -102,6 +106,18 @@ final class DetectorScanReaderTests: XCTestCase {
         XCTAssertEqual(counts.map(Float.init), Array(expected[(4 * pattern)...]))
     }
 
+    /// The same at 32 bits. Mutation: clear 8 and 16 bit counts only, or two of the four bytes - red.
+    func testAMaskedPixelOf32BitsWithoutACountReadsAsZero() async throws {
+        let reader = try DetectorScanReader(arinaMaster: fixture("strong_master.h5"))
+        let source = try await reader.discoverPrimaryDataset()
+        XCTAssertEqual(source.dtypeDescription, "uint32 (ARINA)")
+        let pattern = try await reader.readPattern(LoadView(fullExtentOf: source), ry: 1, rx: 1)
+        XCTAssertEqual(pattern[5 * 16 + 6], 0)
+        let brightest = try XCTUnwrap(pattern.max())
+        XCTAssertGreaterThan(brightest, 65_535, "the counts keep their 32 bits")
+        XCTAssertLessThan(brightest, 4_000_000_000)
+    }
+
     /// Mutation: ignore the crop's offsets when the masked pixels are placed - red.
     func testACroppedAndBinnedViewKeepsThePixelsInPlace() async throws {
         let reader = try DetectorScanReader(arinaMaster: fixture("wide_master.h5"))
@@ -133,6 +149,25 @@ final class DetectorScanReaderTests: XCTestCase {
         }
     }
 
+    /// What the HDF5 layer cannot read is said with the scan's name and what to do, without the folders above it.
+    /// Mutation: pass the HDF5 layer's own sentence through - red.
+    func testADamagedOrForbiddenDataFileIsSaidInPlainWords() throws {
+        try copy(["wide_master.h5", "wide_data_000001.h5", "wide_data_000002.h5"])
+        let master = directory.appendingPathComponent("wide_master.h5").path, data = directory.appendingPathComponent("wide_data_000002.h5")
+        func refusal() -> String {
+            do { _ = try DetectorScanReader(arinaMaster: master); return "it opened" } catch {
+                XCTAssertTrue(error is VendorRawError)
+                return error.localizedDescription
+            }
+        }
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: data.path)
+        XCTAssertTrue(refusal().hasSuffix("may not read one of the files of wide_master.h5. Allow access to their folder, or copy the scan to a "
+            + "folder of your own."), refusal())
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: data.path)
+        try Data(contentsOf: data).prefix(700).write(to: data)
+        XCTAssertEqual(refusal(), "One of the files of wide_master.h5 is not complete or not an HDF5 file. Copy all files of the scan again.")
+    }
+
     /// Mutation: route the master as HDF5, or let a data file open alone - red.
     func testTheMasterFileOpensAndADataFilePointsToIt() async throws {
         XCTAssertEqual(FileRouting.route(path: fixture("wide_master.h5")), .arina)
@@ -156,11 +191,50 @@ final class DetectorScanReaderTests: XCTestCase {
         XCTAssertNil(CompanionFolder.need(for: directory.appendingPathComponent("scan.h5")), "any other HDF5 file")
     }
 
+    /// The scan step may be in `<name>.h5`, and the data files of a renamed master have names that only the master knows.
+    /// Mutation: look at the first data file only - red.
+    func testTheFolderIsAskedForTheStepFileAndARenamedMaster() throws {
+        try copy(["square_master.h5", "square.h5"])
+        let step = directory.appendingPathComponent("square.h5"), master = directory.appendingPathComponent("square_master.h5")
+        XCTAssertNil(CompanionFolder.need(for: master))
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: step.path)
+        XCTAssertNotNil(CompanionFolder.need(for: master))
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: step.path)
+
+        let renamed = directory.appendingPathComponent("grain 3_master.h5")
+        try FileManager.default.moveItem(at: master, to: renamed)
+        XCTAssertNil(CompanionFolder.need(for: renamed), "the folder can be listed")
+        try FileManager.default.setAttributes([.posixPermissions: 0o300], ofItemAtPath: directory.path)   // its files open, it does not list
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: directory.path) }
+        XCTAssertNotNil(CompanionFolder.need(for: renamed))
+    }
+
+    /// Mutation: read on without asking whether the disk is there, or ask again after it was gone - red.
+    func testAReadAfterTheDiskWentSaysSo() async throws {
+        final class Disk: @unchecked Sendable { var isThere = true }   // set between awaited reads only
+        let blockfile = try writeBlockfile("disk.blo", rows: 2, columns: 2, side: 8, step: (1, 1))
+        for name in ["wide_master.h5", "disk.blo"] {
+            let disk = Disk(), watch = MappingLiveness { disk.isThere }
+            let reader = name == "disk.blo" ? try DetectorScanReader(blockfile: blockfile, liveness: watch)
+                : try DetectorScanReader(arinaMaster: fixture(name), liveness: watch)
+            let view = LoadView(fullExtentOf: try await reader.discoverPrimaryDataset())
+            _ = try await reader.readPattern(view, ry: 0, rx: 0)
+            disk.isThere = false
+            for _ in 0..<2 {
+                do { _ = try await reader.readPattern(view, ry: 0, rx: 0); XCTFail("\(name) was read from a disk that is gone") } catch {
+                    XCTAssertEqual(error.localizedDescription, "\(name) is no longer reachable: its disk was disconnected. Reconnect it and reopen.")
+                }
+                disk.isThere = true   // the old file stays dead after a reconnect
+            }
+        }
+    }
+
     // MARK: NanoMEGAS
 
     /// A blockfile of `rows` x `columns` patterns of `side` x `side` bytes, ending after `stored` of them. Pixel `i` of pattern `n` is
     /// (31 n + i) mod 251. The layout is RosettaSciIO's `rsciio/blockfile/_api.py`.
-    private func writeBlockfile(_ name: String, rows: Int, columns: Int, side: Int, step: (x: Double, y: Double), stored: Int? = nil) throws -> String {
+    private func writeBlockfile(_ name: String, rows: Int, columns: Int, side: Int, step: (x: Double, y: Double), volts: UInt32 = 200_000,
+                                stored: Int? = nil) throws -> String {
         func little<T: FixedWidthInteger>(_ value: T) -> [UInt8] { withUnsafeBytes(of: value.littleEndian) { Array($0) } }
         var head = Array("IMGBLO".utf8)
         head += little(UInt16(0x0102))
@@ -168,7 +242,7 @@ final class DetectorScanReaderTests: XCTestCase {
         for number in [side, 0, columns, rows, 0] { head += little(UInt16(number)) }
         head += little(step.x.bitPattern)
         head += little(step.y.bitPattern)
-        head += little(UInt32(200_000))
+        head += little(volts)
         head += little(UInt16(8000))
         head += little(UInt32(1500))
         head += little(Double(46000).bitPattern)
@@ -185,7 +259,7 @@ final class DetectorScanReaderTests: XCTestCase {
         return url.path
     }
 
-    /// Mutation: take the steps in the wrong order, or drop the voltage - red.
+    /// Mutation: drop the step or the voltage, name another unit, or keep a voltage of 0 - red.
     func testABlockfileOpensWithItsStepAndVoltage() async throws {
         let path = try writeBlockfile("scan.blo", rows: 3, columns: 4, side: 16, step: (2.5, 2.5))
         XCTAssertEqual(FileRouting.route(path: path), .blockfile)
@@ -199,24 +273,29 @@ final class DetectorScanReaderTests: XCTestCase {
         XCTAssertNil(calibration?.qSize, "centimetres on the camera are no reciprocal pixel size")
         let voltage = await AcceleratingVoltage.kilovolts(from: reader)
         XCTAssertEqual(voltage, 200)
-        XCTAssertNil((reader as? DetectorScanReader)?.openingNote)
+        XCTAssertNil(source.openingNote)
         let pattern = try await reader.readPattern(LoadView(fullExtentOf: source), ry: 1, rx: 2)
         let planted: [Float] = (0..<256).map { (i: Int) in Float((186 + i) % 251) }
         XCTAssertEqual(pattern, planted, "pattern 6 of the file")
+
+        let unstated = try DetectorScanReader(blockfile: try writeBlockfile("unstated.blo", rows: 2, columns: 2, side: 8, step: (1, 1), volts: 0))
+        let none = await AcceleratingVoltage.kilovolts(from: unstated)
+        XCTAssertNil(none, "0 V is a field nobody filled in")
     }
 
     /// Mutation: say nothing about the missing patterns, or take one of two different steps - red.
     func testAShortBlockfileAndUnevenStepsAreSaid() async throws {
         let short = try DetectorScanReader(blockfile: try writeBlockfile("short.blo", rows: 3, columns: 4, side: 8, step: (1, 1), stored: 7))
-        XCTAssertEqual(short.openingNote, "The file ends after 7 of its 12 patterns: the missing ones read as 0.")
         let source = try await short.discoverPrimaryDataset()
+        XCTAssertEqual(source.openingNote, "The file ends after 7 of its 12 patterns: the missing ones read as 0.")
         let last = try await short.readPattern(LoadView(fullExtentOf: source), ry: 2, rx: 3)
         XCTAssertEqual(last, [Float](repeating: 0, count: 64))
 
         let uneven = try DetectorScanReader(blockfile: try writeBlockfile("uneven.blo", rows: 2, columns: 2, side: 8, step: (2, 3)))
         let calibration = await uneven.pixelCalibration()
         XCTAssertNil(calibration)
-        XCTAssertEqual(uneven.openingNote, "The scan steps differ (2 nm along x, 3 nm along y): no scan step was taken from the file.")
+        let note = try await uneven.discoverPrimaryDataset().openingNote
+        XCTAssertEqual(note, "The scan steps differ (2 nm along x, 3 nm along y): no scan step was taken from the file.")
     }
 
     func testAnotherDatasetsViewIsRefused() async throws {

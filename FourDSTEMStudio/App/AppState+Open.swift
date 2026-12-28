@@ -581,14 +581,10 @@ extension AppState {
         // the map that produced it, not on its own later trigger.
         precipitateClassification.clear()
         clearCalibration()
-        // A DM4 whose axis units cannot be trusted opens WITHOUT its pixel
-        // sizes, and the reason goes to the log — the status line is what the
-        // log records — so the empty readiness rows are explained, not mute.
-        if let dm4 = reader as? DM4Reader, let note = await dm4.calibrationNote {
-            statusText = note
-        }
-        // A scan taken as square, a file cut short, the detector's masked pixels: said the same way.
-        if let note = (reader as? DetectorScanReader)?.openingNote { statusText = note }
+        // How the file was read (a DM4 opened WITHOUT its pixel sizes because its axis units cannot be trusted, a scan taken
+        // as a square, a file cut short) goes to the log, and the status line is what the log records. The load's own stage
+        // lines replace it at once: `runOpeningAnalysis` puts it back, and the Dataset section keeps it.
+        if let note = sourceDescriptor.openingNote { statusText = note }
         // The aperture centre the FILE recorded, in SOURCE detector pixels — the only
         // aperture position `CalibrationReReference` may move. The default above is a
         // VIEW-frame value (already binned / cropped); re-referencing it a second time

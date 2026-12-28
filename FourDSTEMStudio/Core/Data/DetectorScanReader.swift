@@ -13,6 +13,7 @@ import Foundation
 import FormatoArina
 import FormatoBlockfile
 import FormatoCore
+import FormatoHDF5
 
 package actor DetectorScanReader: FourDDataSource {
     private let path: String
@@ -22,17 +23,17 @@ package actor DetectorScanReader: FourDDataSource {
     private let kilovolts: Double?
     /// Pixels the detector masks, as row times columns plus column.
     private let maskedPixels: [Int]
-    /// The disk watch of a mapped file (the blockfile), opened BEFORE the kit maps it. The ARINA files are read, not mapped.
-    private let liveness: MappingLiveness?
+    /// The disk watch, opened BEFORE the kit opens the file. A blockfile is mapped: without the watch a read after its disk went
+    /// ends the app. The ARINA files are read: there the watch only words the refusal.
+    private let liveness: MappingLiveness
     /// THE LATCH (as `DM4Reader`): set by the first read that finds the disk gone, never cleared.
     private var diskGone = false
-    /// What the person has to know about how the file was read, for the status line; nil when there is nothing.
-    package nonisolated let openingNote: String?
 
-    /// An ARINA scan by its master file.
-    package init(arinaMaster path: String) throws {
+    /// An ARINA scan by its master file. `liveness` replaces the real disk watch, for tests.
+    package init(arinaMaster path: String, liveness injected: MappingLiveness? = nil) throws {
+        let watch = try injected ?? vendorLiveness(path: path)
         let scan: ArinaReader
-        do { scan = try ArinaReader(path: path) } catch { throw Self.refusal(error) }
+        do { scan = try ArinaReader(path: path) } catch { throw Self.refusal(error, path: path) }
         let shape = scan.signal.array.shape, positions = shape[0] * shape[1]
         var notes: [String] = []
         if scan.scanSource == .assumedSquare {
@@ -46,13 +47,13 @@ package actor DetectorScanReader: FourDDataSource {
         }
         self.init(path: path, signal: scan.signal, datasetPath: "/entry/data", format: "ARINA",
                   // The detector writes one pattern per chunk.
-                  chunkShape: [1, 1, shape[2], shape[3]], maskedPixels: scan.maskedPixels, liveness: nil, notes: notes)
+                  chunkShape: [1, 1, shape[2], shape[3]], maskedPixels: scan.maskedPixels, liveness: watch, notes: notes)
     }
 
-    package init(blockfile path: String) throws {
-        let watch = try vendorLiveness(path: path)
+    package init(blockfile path: String, liveness injected: MappingLiveness? = nil) throws {
+        let watch = try injected ?? vendorLiveness(path: path)
         let scan: BlockfileReader
-        do { scan = try BlockfileReader(path: path) } catch { throw Self.refusal(error) }
+        do { scan = try BlockfileReader(path: path) } catch { throw Self.refusal(error, path: path) }
         let shape = scan.signal.array.shape, positions = shape[0] * shape[1]
         var notes: [String] = []
         if scan.storedPatterns < positions {
@@ -63,14 +64,13 @@ package actor DetectorScanReader: FourDDataSource {
     }
 
     private init(path: String, signal: FormatoLazySignal, datasetPath: String, format: String, chunkShape: [Int]?, maskedPixels: [Int],
-                 liveness: MappingLiveness?, notes: [String]) {
+                 liveness: MappingLiveness, notes: [String]) {
         self.path = path
         array = signal.array
-        descriptor = DatasetDescriptor(filePath: path, datasetPath: datasetPath, shape: signal.array.shape,
-                                       dtypeDescription: "\(signal.array.dataType.rawValue) (\(format))", chunkShape: chunkShape)
         self.maskedPixels = maskedPixels
         self.liveness = liveness
-        kilovolts = signal.metadata["Acquisition_instrument.TEM.beam_energy"]?.value.number
+        // 0 is a field nobody filled in.
+        kilovolts = signal.metadata["Acquisition_instrument.TEM.beam_energy"]?.value.number.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
         // The scan step only: the detector's pixel is in nobody's reciprocal unit (a blockfile states centimetres on the camera).
         let y = signal.axes[0], x = signal.axes[1]
         var notes = notes
@@ -83,13 +83,26 @@ package actor DetectorScanReader: FourDDataSource {
         } else {
             calibration = PixelCalibration(rSize: x.scale, rUnits: x.units)
         }
-        openingNote = notes.isEmpty ? nil : notes.joined(separator: " ")
+        descriptor = DatasetDescriptor(filePath: path, datasetPath: datasetPath, shape: signal.array.shape,
+                                       dtypeDescription: "\(signal.array.dataType.rawValue) (\(format))", chunkShape: chunkShape,
+                                       openingNote: notes.isEmpty ? nil : notes.joined(separator: " "))
     }
 
-    /// The kit's sentence as it stands: it names the file and what to do.
-    private static func refusal(_ error: Error) -> VendorRawError {
-        if let error = error as? VendorRawError { return error }
-        return .refused(error.localizedDescription)
+    /// The scan readers' sentences stand as they are: they name the file and what to do. The HDF5 layer's name an operation and
+    /// not the file: those are worded here.
+    private static func refusal(_ error: Error, path: String) -> VendorRawError {
+        let name = displayFileName(path)
+        switch error {
+        case let error as VendorRawError: return error
+        case HDF5FileError.library: return .refused(error.localizedDescription)
+        case HDF5FileError.notPermitted:
+            return .refused("\(AppName.display) may not read one of the files of \(name). Allow access to their folder, or copy the scan to a folder of your own.")
+        case HDF5FileError.cannotOpen:
+            return .refused("One of the files of \(name) is not complete or not an HDF5 file. Copy all files of the scan again.")
+        case is HDF5FileError:
+            return .refused("The files of \(name) are damaged and cannot be read. Copy all files of the scan again.")
+        default: return .refused(error.localizedDescription)
+        }
     }
 
     package func discoverPrimaryDataset() throws -> DatasetDescriptor { descriptor }
@@ -97,9 +110,8 @@ package actor DetectorScanReader: FourDDataSource {
     /// One pattern is one unit in both formats: a scan crop skips patterns, a detector crop is cut out of a pattern read whole.
     package nonisolated func loadPushdown(for view: LoadView) -> LoadPushdown { .scanOnly }
 
-    /// One check per public read of a mapped file; latches on the first failure.
+    /// One check per public read; latches on the first failure.
     private func requireDiskAlive() throws {
-        guard let liveness else { return }
         if !diskGone, !liveness.isAlive() { diskGone = true }
         if diskGone { throw VendorRawError.volumeGone(displayFileName(path)) }
     }
@@ -117,7 +129,7 @@ package actor DetectorScanReader: FourDDataSource {
     private func stored(_ view: LoadView, viewRows: Range<Int>, viewColumns: Range<Int>) throws -> FormatoArray {
         try requireDiskAlive()
         let slab = try vendorStoredSlab(array, view: view, viewRows: viewRows, viewColumns: viewColumns,
-                                        detector: (descriptor.qy, descriptor.qx), path: path, refusal: { error, _ in Self.refusal(error) })
+                                        detector: (descriptor.qy, descriptor.qx), path: path, refusal: Self.refusal(_:path:))
         return try withoutFlags(slab, crop: view.readDetectorCrop)
     }
 

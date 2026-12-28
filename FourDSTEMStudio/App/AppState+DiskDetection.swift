@@ -257,6 +257,7 @@ extension AppState {
         let accessed = url.startAccessingSecurityScopedResource()
         defer { if accessed { url.stopAccessingSecurityScopedResource() } }
         do {
+            try await CompanionFolderAccess.grantFolderIfNeeded(for: url)   // companions of other names need the folder (#120)
             let reader = try await Self.makeReader(for: url)
             let vacuumDescriptor = try await reader.discoverPrimaryDataset()
             let vacuumData = FourDArray(reader: reader, descriptor: vacuumDescriptor)

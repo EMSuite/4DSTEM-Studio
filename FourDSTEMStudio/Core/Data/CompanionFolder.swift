@@ -46,11 +46,12 @@ package nonisolated enum CompanionFolder {
             let name = url.lastPathComponent, end = "_master.h5"
             guard name.lowercased().hasSuffix(end) else { return nil }
             let folder = url.deletingLastPathComponent(), base = name.dropLast(end.count)
-            let hidden = ["\(base)_data_000001.h5", "\(base).h5"].filter {
-                let beside = folder.appendingPathComponent($0).path
-                return FileManager.default.fileExists(atPath: beside) && !canOpen(beside)
-            }
-            guard !hidden.isEmpty else { return nil }
+            let beside = ["\(base)_data_000001.h5", "\(base).h5"].map { folder.appendingPathComponent($0).path }
+                .filter { FileManager.default.fileExists(atPath: $0) }
+            // A renamed master names data files that cannot be guessed here: ask when the folder cannot be listed, as for `hdr`.
+            let hidden = beside.isEmpty ? (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) == nil
+                : !beside.allSatisfy(canOpen)
+            guard hidden else { return nil }
             return Need(description: "the master file of a DECTRIS ARINA scan (the patterns are in its _data_ files)", folder: folder)
         default:
             return nil

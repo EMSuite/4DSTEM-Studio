@@ -228,6 +228,7 @@ extension AppState {
             "source_shape": descriptor.shape,
             "source_shape_order": descriptor.is4D ? "scan rows, scan columns, detector rows, detector columns" : "as stored",
             "dtype": descriptor.dtypeDescription,
+            "opening_note": AgentJSON.orNull(descriptor.openingNote),
             "loaded_view": loadedView.summary ?? "whole file",
             "binning_notice": AgentJSON.orNull(loadedView.binningNotice),
         ] as [String: Any]

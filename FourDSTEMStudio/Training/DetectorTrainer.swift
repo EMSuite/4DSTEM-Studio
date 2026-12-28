@@ -168,20 +168,30 @@ package nonisolated enum DetectorTraining {
 
     /// The process's physical footprint now (MB).
     package static func footprintMB() -> Double {
+        vmInfo().map { Double($0.phys_footprint) / 1_048_576 } ?? .nan
+    }
+
+    private static func vmInfo() -> task_vm_info_data_t? {
         var info = task_vm_info_data_t()
         var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
         let kr = withUnsafeMutablePointer(to: &info) {
             $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count) }
         }
-        return kr == KERN_SUCCESS ? Double(info.phys_footprint) / 1_048_576 : .nan
+        return kr == KERN_SUCCESS ? info : nil
     }
+
     /// The process's lifetime-maximum physical footprint (MB): the kernel's own high-water mark, not a sample.
     package static func lifetimeMaxFootprintMB() -> Double {
+        #if os(macOS)
         var info = rusage_info_v4()
         let kr = withUnsafeMutablePointer(to: &info) {
             $0.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(getpid(), RUSAGE_INFO_V4, $0) }
         }
         return kr == 0 ? Double(info.ri_lifetime_max_phys_footprint) / 1_048_576 : .nan
+        #else
+        // iPadOS has no `proc_pid_rusage`; the same high-water mark is in the task's memory ledger.
+        return vmInfo().map { Double($0.ledger_phys_footprint_peak) / 1_048_576 } ?? .nan
+        #endif
     }
 }
 
@@ -233,6 +243,21 @@ package nonisolated final class DetectorTrainer: @unchecked Sendable {
         }
     }
 
+    /// Whether MPSGraph runs here. Never in the iPad Simulator: `MPSGraphDevice` ends the process there, although
+    /// `MPSSupportsMTLDevice` says true.
+    package static var isSupported: Bool {
+        #if targetEnvironment(simulator)
+        false
+        #else
+        MTLCreateSystemDefaultDevice() != nil
+        #endif
+    }
+
+    private static func gpu() throws -> (any MTLDevice, any MTLCommandQueue) {
+        guard isSupported, let dev = MTLCreateSystemDefaultDevice(), let queue = dev.makeCommandQueue() else { throw TrainingError.noMetalDevice }
+        return (dev, queue)
+    }
+
     private static func tensorData(_ dev: MPSGraphDevice, _ floats: [Float], _ shape: [NSNumber]) -> MPSGraphTensorData {
         floats.withUnsafeBytes { MPSGraphTensorData(device: dev, data: Data($0), shape: shape, dataType: .float32) }
     }
@@ -251,7 +276,7 @@ package nonisolated final class DetectorTrainer: @unchecked Sendable {
             throw TrainingError.badSample(index: 0, reason: "\(inputs.count) input values is not a whole number of (3, \(S), \(S)) patterns")
         }
         let n = inputs.count / xs
-        guard let dev = MTLCreateSystemDefaultDevice(), let queue = dev.makeCommandQueue() else { throw TrainingError.noMetalDevice }
+        let (dev, queue) = try gpu()
         let gdev = MPSGraphDevice(mtlDevice: dev)
         let g = MPSGraph(); let net = DetectorGraph.make(g, activations: .float32)
         let x = g.placeholder(shape: [NSNumber(value: n), 3, NSNumber(value: S), NSNumber(value: S)], dataType: .float32, name: "x")
@@ -280,7 +305,7 @@ package nonisolated final class DetectorTrainer: @unchecked Sendable {
             throw TrainingError.badSample(index: i, reason: "\(s.inputs.count) input values, expected \(xs)")
         }
         try DetectorTraining.admit(availableBytes: availableMemory())
-        guard let dev = MTLCreateSystemDefaultDevice(), let queue = dev.makeCommandQueue() else { throw TrainingError.noMetalDevice }
+        let (dev, queue) = try Self.gpu()
         let gdev = MPSGraphDevice(mtlDevice: dev)
         let wts = try DetectorWeights.load(fromPackage: parentPackage)
         let shapes = DetectorWeights.shapes.map { $0.map { NSNumber(value: $0) } }, counts = DetectorWeights.elementCounts

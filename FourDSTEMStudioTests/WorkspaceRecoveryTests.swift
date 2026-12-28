@@ -33,7 +33,27 @@ final class WorkspaceRecoveryTests: XCTestCase {
             asked.append(options); return Data([7])
         }
         XCTAssertEqual(data, Data([7]))
+        #if os(macOS)
         XCTAssertEqual(asked, [[.withSecurityScope, .securityScopeAllowOnlyReadAccess]])
+        #else
+        XCTAssertEqual(asked, [[]], "the iPad has one kind of bookmark")
+        #endif
+    }
+
+    /// Made and resolved by the system: the bookmark follows its file when it is renamed. Red under: resolving by the stored path.
+    func testABookmarkFollowsItsFile() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("bookmark-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("scan.h5")
+        try Data([1, 2, 3]).write(to: file)
+        guard let bookmark = try? WorkspaceRecoveryStore.bookmark(for: file) else {
+            throw XCTSkip("this host cannot make a security-scoped bookmark")
+        }
+        try FileManager.default.moveItem(at: file, to: folder.appendingPathComponent("renamed.h5"))
+        let found = try WorkspaceRecoveryStore.resolve(bookmark).url
+        XCTAssertEqual(found.lastPathComponent, "renamed.h5")
+        XCTAssertEqual(try Data(contentsOf: found), Data([1, 2, 3]))
     }
 
     /// Both refused (no access at all): the error still reaches the caller.

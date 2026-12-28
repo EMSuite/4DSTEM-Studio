@@ -2,7 +2,7 @@
 //  FinishedResultsDemoSessionTests.swift
 //  The list of finished results over a whole session on the bundled demo, from real runs: groups, strain, orientation and phases,
 //  another origin, the pictures saved, the session opened again. It reads what the agent door's list_results and
-//  get_result_thumbnail answer with (`FinishedResult.agentEntry`, `AppState.finishedResultPicture`), without a door.
+//  get_result_thumbnail answer with (`FinishedResult.agentEntry`, `AppState.finishedResultDrawing`), without a door.
 //
 
 import XCTest
@@ -43,7 +43,8 @@ extension FinishedResultsAppStateTests {
     }
 
     /// Plan item 2.28's check. Mutations: a run missing from the list or listed twice, a map opened with another map's numbers,
-    /// the changed origin not said or said of the groups, which use none, or an entry that differs after the reopen - red.
+    /// the changed origin not said or said of the groups, which use none, or an entry that differs
+    /// after the reopen in more than being read from the file - red.
     func testFourRunsAreFourResultsBeforeAndAfterAReopen() async throws {
         let suite = "mac4dstem.tests.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
@@ -88,7 +89,7 @@ extension FinishedResultsAppStateTests {
             XCTAssertEqual(entry.changes, [], "\(room)")
             XCTAssertEqual(entry.agentEntry["current"] as? Bool, true, "\(room)")
             XCTAssertEqual(entry.agentEntry["recorded"] as? Bool, true, "\(room)")
-            let drawn = try await state.finishedResultPicture(entry)
+            let drawn = try state.finishedResultDrawing(entry)?()
             pictures[room] = try XCTUnwrap(drawn, "\(room) has no picture").rgba
             await state.openFinishedResult(entry)
             XCTAssertEqual(state.navigation.analysisMode, room)
@@ -132,7 +133,10 @@ extension FinishedResultsAppStateTests {
             for key in ["id", "title", "extent", "lineage_step", "finished", "current", "state"] {
                 XCTAssertEqual(after.agentEntry[key] as? AnyHashable, before.agentEntry[key] as? AnyHashable, "\(room) \(key)")
             }
-            let drawn = try await reopened.finishedResultPicture(after)
+            // An orientation picture does not record the voltage it was made with, and the reopened window has only the picture.
+            XCTAssertEqual(before.agentEntry["recorded"] as? Bool, true, "\(room)")
+            XCTAssertEqual(after.agentEntry["recorded"] as? Bool, room != .acom, "\(room)")
+            let drawn = try reopened.finishedResultDrawing(after)?()
             XCTAssertEqual(drawn?.rgba, pictures[room], "\(room) has the same picture")
             await reopened.openFinishedResult(after)
             XCTAssertEqual(reopened.resultPresentation.product?.origin, .restoredFromSidecar, "\(room)")

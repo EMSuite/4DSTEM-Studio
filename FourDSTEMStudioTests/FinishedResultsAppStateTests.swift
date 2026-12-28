@@ -93,6 +93,21 @@ final class FinishedResultsAppStateTests: XCTestCase {
         XCTAssertEqual(state.resultPresentation.resultImage?.pixels, [1, 2, 3, 4])
     }
 
+    /// A detector crop from the corner keeps every pixel's number, so its image and the full one's have the same recipe. Mutation:
+    /// the full view's image credited to the run on the crop - red.
+    func testAnImageOfTheFullDetectorIsNotTheRunOnACropOfIt() throws {
+        let state = AppState()
+        let shape = state.resultPresentation.virtualShape
+        let crop = ReplayParameterFrame.detectorReduced(bin: 1, crop: AxisCrop(yOffset: 0, xOffset: 0, height: 48, width: 48))
+        let parameters = Aperture.replayParameters(shape: shape.rawValue, aperture: state.aperture)
+        _ = state.replay.record(kind: "virtual_detector", parameters: parameters, under: crop)
+        state.sessionLoadSpecification = state.loadedView.specification
+        state.resultPresentation.holdVirtualImage(.init(product: virtualImage(step: nil), epoch: state.datasetSession.epoch,
+                                                        aperture: state.aperture, shape: shape))
+        let result = try XCTUnwrap(state.finishedResults.first { $0.mode == .virtualDetector })
+        XCTAssertNil(result.step, "the run on record is the crop's")
+    }
+
     /// Mutation: a saved strain picture on screen kept when the map in memory is opened - red.
     func testOpeningTheHeldMapShowsItsNumbersOverASavedPicture() async throws {
         let state = windowWithStrain()

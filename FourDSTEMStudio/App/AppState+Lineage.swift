@@ -71,6 +71,13 @@ extension AppState {
         recordLineageRun(kind: "calibration_origin", parameters: parameters)
     }
 
+    /// Whether an origin run's recorded centre is this one, in detector pixels. A run without a centre describes none.
+    static func originRun(_ parameters: [String: String], isAtX x: Double, y: Double) -> Bool {
+        guard let recordedX = parameters["origin_x_px"].flatMap(Double.init),
+              let recordedY = parameters["origin_y_px"].flatMap(Double.init) else { return false }
+        return abs(recordedX - x) <= 1e-3 && abs(recordedY - y) <= 1e-3
+    }
+
     /// `restoreFittedOrigin` put the fitted maps back. The lineage's active origin
     /// must stop saying "manual", and rewind cannot do it (it refuses to restore
     /// an origin — only its mean is recorded), so the fit is recorded again: the

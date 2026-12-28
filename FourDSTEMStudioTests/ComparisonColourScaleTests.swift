@@ -71,6 +71,21 @@ final class ComparisonColourScaleTests: XCTestCase {
         XCTAssertEqual(panel.pixels, [0.375, 0.5, 0.625, 0.75])
     }
 
+    /// A, B and A - B open as the result pane opens the same map: one bad fit does not wash a strain map out, and the bar prints the window.
+    /// Mutation: the panel over its own minimum to maximum - red.
+    func testAPanelOpensWithTheWindowOfTheResultPane() {
+        let pixels: [Float] = (0..<1_000).map { $0 == 7 ? 0.4 : $0 == 8 ? .nan : Float($0 % 21 - 10) * 0.001 }
+        let strain = DisplayedProduct(kind: "strain_exx", displayName: "Strain", payload: .scalar(FloatImage(width: 40, height: 25, pixels: pixels)),
+                                      domain: .scan, sampling: ProductSampling(row: nil, column: nil, units: nil), valueUnits: "strain", quantitativeStatus: .relative)
+        let panel = ComparisonPanel(strain, label: "A", colormap: strain.look.family.colormap)
+        XCTAssertEqual(panel.valueRange?.low ?? 0, -0.01, accuracy: 1e-6)
+        XCTAssertEqual(panel.valueRange?.high ?? 0, 0.01, accuracy: 1e-6)
+        XCTAssertEqual(panel.pixels[10], 0.5, accuracy: 1e-4, "no strain is the middle colour")
+        XCTAssertEqual(panel.pixels[20], 1, accuracy: 1e-4, "1 % strain is the end of the map, not a shade of white")
+        XCTAssertEqual(panel.pixels[7], 1, "the bad fit has the end's colour")
+        XCTAssertEqual(panel.pixels[8], FloatImage.invalidDisplayValue)
+    }
+
     func testNoDataStaysNoDataOnASharedScale() throws {
         let a = scalar([0, .nan, 2, 4]), b = scalar([0, 1, 2, 8])
         let shared = try XCTUnwrap(ComparisonColourScale.sharedRange(a, b))

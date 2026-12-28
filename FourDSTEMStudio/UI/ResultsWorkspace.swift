@@ -281,6 +281,11 @@ nonisolated enum ComparisonColourScale {
         guard span > 0 else { return image.pixels.map { $0.isFinite ? 0 : invalid } }
         return image.pixels.map { $0.isFinite ? ($0 - low) / span : invalid }
     }
+
+    /// A normalised value's place in a window of the scale; "no data" stays what it is.
+    static func part(_ value: Float, in window: (low: Float, high: Float)) -> Float {
+        value < 0 || window == (0, 1) ? value : min(max((value - window.low) / (window.high - window.low), 0), 1)
+    }
 }
 
 /// One comparison panel's already-rendered pixels and the version that
@@ -347,8 +352,13 @@ struct ComparisonPanel: Identifiable {
                 self.pixels = ComparisonColourScale.normalized(image, low: -reach, high: reach)
                 self.valueRange = (Double(-reach), Double(reach))
             case (nil, _), (_, .turn):
-                self.pixels = ResultLook.normalized(image, scale: scale)
-                self.valueRange = ResultLook.ends(of: image, scale: scale)
+                // The window the result pane opens with: a strain map to 99.8 % of its points, an image without its few hot pixels.
+                let window = product.look.window(of: image, colormap: colormap)
+                self.pixels = ResultLook.normalized(image, scale: scale).map { ComparisonColourScale.part($0, in: window) }
+                self.valueRange = ResultLook.ends(of: image, scale: scale).map { ends in
+                    let span = ends.high - ends.low
+                    return (ends.low + span * Double(window.low), ends.low + span * Double(window.high))
+                }
             }
             self.hasMasked = product.validityMask.contains(false)
         case .rgba(let image):

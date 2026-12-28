@@ -117,6 +117,21 @@ final class LegacySessionDiskRestoreTests: XCTestCase {
                       file: file, line: line)
     }
 
+    /// #583: disks a session gives back are in its file, whatever the dataset
+    /// before held. Mutation: `unsavedWork.clear()` at the load removed - red.
+    func testDisksRestoredFromTheFileAreNotUnsaved() async throws {
+        let state = try await open(loaded: .fullExtent).state
+        state.unsavedWork.landed(.disks)   // found by a run of this window
+        XCTAssertEqual(state.unsavedResults, [.disks], "precondition")
+        let source = DemoFourDDataSource()
+        let full = try await source.discoverPrimaryDataset()
+        let load = state.beginDatasetLoading("Opening another dataset…")
+        await state.activate(descriptor: full, reader: source, specification: .fullExtent, runInitialAnalysis: false)
+        state.finishDatasetLoading(owner: load)
+        XCTAssertNotNil(state.resultPresentation.braggVectors, state.statusText)
+        XCTAssertEqual(state.unsavedResults, [])
+    }
+
     /// Mutation it catches: either gate back (the unrecorded view refused at
     /// whole file, or the missing disk-detection step dropping the grid).
     func testASchema5SessionGivesItsStoredDisksBackOnTheWholeFile() async throws {
@@ -183,8 +198,10 @@ final class LegacySessionDiskRestoreTests: XCTestCase {
         XCTAssertFalse(state.replay.record.isEmpty)
         XCTAssertNil(state.replay.record.steps.first { $0.kind == SessionPeakRestore.diskStepKind })
         state.statusText = ""
+        state.unsavedWork.landed(.disks)
         state.saveCurrentResultToSessionSidecar()
         try await waitForSave(state)
+        XCTAssertEqual(state.unsavedResults, [], "the file gives the disks back, so nobody is asked about them (#583)")
 
         let saved = try BraggVectorEMDWriter.loadSession(from: opened.sidecar)
         XCTAssertNotNil(saved.replayRecord, "the recipe without a disk step travels with the save")

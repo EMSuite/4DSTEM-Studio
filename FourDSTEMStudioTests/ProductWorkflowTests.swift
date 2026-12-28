@@ -261,6 +261,23 @@ final class ProductWorkflowTests: XCTestCase {
         XCTAssertTrue((ProductWorkflow.guidance(for: .dpc, readiness: ProductWorkflowReadiness()).first ?? "").contains("add origin"))
     }
 
+    /// #588: with an origin set and no probe radius, parallax (which reads none) asks for nothing and single-slice ptychography
+    /// asks for the radius. Mutation: either row back on `hasOriginProbe` alone - red ("Calibrate the diffraction origin").
+    func testReconstructionAsksForWhatIsMissing() {
+        var readiness = ProductWorkflowReadiness(hasRotation: true, hasQScale: true, hasRScale: true, hasVoltage: true)
+        for mode in [AnalysisMode.ptychography, .singleslicePtychography] {
+            XCTAssertEqual(ProductWorkflow.prerequisites(for: mode, readiness: readiness), ["Calibrate the diffraction origin"])
+        }
+        readiness.hasOrigin = true
+        XCTAssertEqual(ProductWorkflow.prerequisites(for: .ptychography, readiness: readiness), [])
+        XCTAssertEqual(ProductWorkflow.prerequisites(for: .singleslicePtychography, readiness: readiness), ["Set the probe radius"])
+        readiness.hasTypedPtychographyProbeRadius = true
+        XCTAssertEqual(ProductWorkflow.prerequisites(for: .singleslicePtychography, readiness: readiness), [])
+        readiness.hasOrigin = false
+        XCTAssertEqual(ProductWorkflow.prerequisites(for: .singleslicePtychography, readiness: readiness),
+                       ["Calibrate the diffraction origin"], "a typed radius is no origin")
+    }
+
     func testPrerequisitesAreActionableAndTaskSpecific() {
         let empty = ProductWorkflowReadiness()
         XCTAssertTrue(ProductWorkflow.prerequisites(

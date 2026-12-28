@@ -77,6 +77,19 @@ final class CentreOfMassScatterHintTests: XCTestCase {
         XCTAssertFalse(row(state).contains("Origin from Bragg Peaks"), row(state))
     }
 
+    /// #584. Mutation: the hint kept for an origin set by hand -> the row calls one disk a spot pattern -> red.
+    func testAnOriginSetByHandDropsTheHintOfTheFitBeforeIt() async throws {
+        let source = JitteredBeamSource(jitter: 3)
+        let state = AppState()
+        await state.activate(descriptor: try await source.discoverPrimaryDataset(), reader: source, runInitialAnalysis: false)
+        await state.calibrateOrigin()
+        XCTAssertTrue(row(state).contains(hint), "fixture: \(row(state))")
+        state.useDetectorCentreAsOrigin()
+        XCTAssertFalse(row(state).contains("Origin from Bragg Peaks"), row(state))
+        state.restoreFittedOrigin()
+        XCTAssertTrue(row(state).contains(hint), "the fit is back, and so is its hint: \(row(state))")
+    }
+
     func testATightCentreOfMassSaysNothingNew() async throws {
         let source = JitteredBeamSource(jitter: 0)
         let state = AppState()

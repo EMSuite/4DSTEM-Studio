@@ -6,6 +6,9 @@
 `before.h5` is the dark-field image exported when it was made, `<scan>.mac4dstem.h5` the session it was saved to, and
 `after.h5` the same image exported after the app had quit and the scan had been opened again. All three must hold the same
 numbers, and those must be the sum of every pattern over the detector the session records.
+
+`origin/<scan>.mac4dstem.h5` is the session of the journey that calibrates the origin (#608). Its mean must be py4DSTEM's, for a
+scan listed in ORIGINS; for another scan it is printed.
 """
 import json
 import sys
@@ -15,6 +18,10 @@ import h5py
 import numpy as np
 
 KIND = "virtual_annulus"
+
+# The mean origin (row, column) of py4DSTEM 0.14.18's `get_origin` with `fit_origin`'s plane, in pixels, and the farthest the app's may
+# lie from it. On the nanowire the app's was 0.18 px away on 28 Dec 2026, and 1.57 px when its search started at the brightest square.
+ORIGINS = {"twinned_nanowire": ((71.317, 71.846), 0.5)}
 
 
 def text(value):
@@ -58,6 +65,27 @@ def detector_sum(scan, detector):
         return np.stack([cube[row][:, mask].sum(axis=-1, dtype=np.float64) for row in range(cube.shape[0])])
 
 
+def check_origin(scan, session):
+    """The mean origin a session holds, against py4DSTEM's for this scan."""
+    found = {}
+
+    def visit(name, node):
+        if isinstance(node, h5py.Dataset) and name.rsplit("/", 1)[-1] in ("qx0_mean", "qy0_mean"):
+            found.setdefault(name.rsplit("/", 1)[-1], []).append(float(node[()]))
+
+    with h5py.File(session, "r") as file:
+        file.visititems(visit)
+    assert sorted(found) == ["qx0_mean", "qy0_mean"], f"{session.name} holds no mean origin"
+    assert all(len(set(values)) == 1 for values in found.values()), f"{session.name} holds two mean origins: {found}"
+    row, column = found["qx0_mean"][0], found["qy0_mean"][0]
+    print(f"origin saved: row {row:.3f}, column {column:.3f} px")
+    if scan.stem in ORIGINS:
+        (expected_row, expected_column), limit = ORIGINS[scan.stem]
+        distance = float(np.hypot(row - expected_row, column - expected_column))
+        assert distance < limit, f"the origin lies {distance:.2f} px from py4DSTEM's ({expected_row}, {expected_column}), over {limit} px"
+        print(f"PASS: {distance:.2f} px from py4DSTEM's")
+
+
 def check(scan, folder):
     before, after = saved_map(folder / "before.h5"), saved_map(folder / "after.h5")
     session = folder / f"{scan.stem}.mac4dstem.h5"
@@ -71,4 +99,8 @@ def check(scan, folder):
 
 
 if __name__ == "__main__":
-    check(Path(sys.argv[1]), Path(sys.argv[2]))
+    scan, folder = Path(sys.argv[1]), Path(sys.argv[2])
+    if (folder / "after.h5").exists():
+        check(scan, folder)
+    if (origin_session := folder / "origin" / f"{scan.stem}.mac4dstem.h5").exists():
+        check_origin(scan, origin_session)

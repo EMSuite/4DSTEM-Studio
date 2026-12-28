@@ -6,6 +6,8 @@
 // once the journey has passed, reads the written files back with h5py (tools/lib/check-saved-files.py): the numbers before and after the
 // reopening are the same, and are the detector's own sum over the scan. CI runs it on GitHub's Macs, nightly and by hand, on a public
 // scan of a twinned nanowire (.github/workflows/ci.yml, `saving`).
+// The same scan has diffraction disks as strong as its beam, so a second journey calibrates its origin and saves it, and the script
+// compares the saved origin with py4DSTEM's (#608).
 //
 // Not covered: that the app may still read the session after a restart. Xcode signs a sandboxed app built for testing so that it may
 // read every file, so a lost permission would not show here. Writing has no such leave: it goes through the panels.
@@ -73,6 +75,28 @@ final class SavingJourney: Journey {
         let before = try XCTUnwrap(pixels(of: folder.appendingPathComponent("before.png")), "before.png is no picture")
         let after = try XCTUnwrap(pixels(of: folder.appendingPathComponent("after.png")), "after.png is no picture")
         XCTAssertEqual(before, after, "the picture of the saved image changed over the reopening")
+    }
+
+    func testTheCalibratedOriginIsSavedToTheSession() throws {
+        let other = try scanToOpen()   // a copy of its own, so that this session is not the other journey's
+        let scan = other.deletingLastPathComponent().appendingPathComponent("origin").appendingPathComponent(other.lastPathComponent)
+        let session = scan.deletingPathExtension().appendingPathExtension("mac4dstem.h5")
+
+        step("open the scan") { open(scan) }
+        step("calibrate the origin") {
+            wait(for: "workspace.prepare").click()
+            click(reveal(wait(for: "calibration.action.originProbe", timeout: 30)))
+            // The readiness row states the fit only once there is one; the action's own title stays when the fit is flagged.
+            let fitted = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'RMS' OR value CONTAINS 'RMS'")).firstMatch
+            XCTAssertTrue(fitted.waitForExistence(timeout: 120), "the readiness row states no fit")
+            waitIdle()
+        }
+        step("save it to the session") {
+            wait(for: "workspace.results").click()
+            click(wait(for: "result.saveSession"))
+            save(to: session, keepingItsPlace: true)
+            wait(for: "session.savedResult", timeout: 60)
+        }
     }
 
     func testASpectrumIsExportedAsATable() throws {

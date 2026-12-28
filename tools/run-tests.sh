@@ -475,6 +475,7 @@ ui_tests() (
   saved="$(mktemp -d /private/tmp/4dstem-ui-saved.XXXXXX)"
   trap 'rm -rf "${saved:?}"' EXIT
   cp "$scan" "$saved/"
+  mkdir "$saved/origin"; cp "$scan" "$saved/origin/"   # the journey that saves an origin has a session of its own (#608)
   scan="$saved/${scan:t}"
   export TEST_RUNNER_MAC4DSTEM_UI_SCAN="$scan"
   # GitHub's Macs hold no certificate: there the app, its helpers and the journeys are signed to run locally, with the same sandbox.
@@ -494,14 +495,14 @@ ui_tests() (
   ran="$(xcrun xcresulttool get test-results summary --path "$gate/ui.xcresult" --format json 2>/dev/null \
     | /usr/bin/python3 -I -c 'import json, sys; print(json.load(sys.stdin).get("totalTestCount", 0))' 2>/dev/null)" || ran=0
   if (( rc == 0 && ${ran:-0} == 0 )); then echo "ui: no journey ran (${*:-all})"; rc=1; fi
-  if (( rc == 0 )) && [[ $# -eq 0 || " $* " == *" all "* || " $* " == *" SavingJourney "* ]] && [[ ! -f "$saved/after.h5" ]]; then
-    echo "ui: SavingJourney passed and left no after.h5 in $saved"; rc=1
+  if (( rc == 0 )) && [[ $# -eq 0 || " $* " == *" all "* || " $* " == *" SavingJourney "* ]] && { [[ ! -f "$saved/after.h5" ]] || [[ -z "$(print -l "$saved"/origin/*.mac4dstem.h5(N))" ]]; }; then
+    echo "ui: SavingJourney passed and left no after.h5, or no session with an origin, in $saved"; rc=1
   fi
-  if [[ -f "$saved/after.h5" ]]; then
+  if [[ -f "$saved/after.h5" || -n "$(print -l "$saved"/origin/*.mac4dstem.h5(N))" ]]; then
     . "$ROOT/tools/lib/python.sh"
     resolve_mac4dstem_python "$ROOT" && "$PYTHON_BIN" "$ROOT/tools/lib/check-saved-files.py" "$scan" "$saved" || rc=1
   fi
-  rm -f "$scan"   # the copy
+  rm -f "$scan" "$saved/origin/${scan:t}"   # the copies
   rm -rf "$gate/ui-saved"; cp -R "$saved" "$gate/ui-saved"
   "$ROOT/tools/lib/ui-screenshots.sh" "$gate/ui.xcresult" "$gate/ui-screenshots/$sha" || true
   echo "ui: screenshots in $gate/ui-screenshots/$sha"

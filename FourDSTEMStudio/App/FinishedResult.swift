@@ -50,6 +50,8 @@ struct FinishedResult: Identifiable, Equatable, Sendable {
         case pictureQScale
         /// A saved picture: the precipitates in it were counted from another smallest size.
         case pictureObjectSize
+        /// A saved picture of a parallax alignment that went further afterwards.
+        case pictureAlignment
         /// A saved picture: its scale is another scan step than the one in force.
         case pictureScanStep
     }
@@ -96,8 +98,15 @@ struct FinishedResult: Identifiable, Equatable, Sendable {
 
 extension FinishedResult {
 
+    /// What changed and what cannot be told. Once the run itself is out of date, what else may have changed adds nothing.
     static func stateSentence(changes: [Change], untold: String?) -> String? {
-        let sentences = [sentence(for: changes), untold].compactMap(\.self)
+        let isRunOutOfDate = changes.contains { change in
+            switch change {
+            case .replaced, .cleared, .added, .imagingConditions, .disksDetectedAgain, .settings: true
+            case .notInRecipe, .pictureRotation, .pictureQScale, .pictureObjectSize, .pictureAlignment, .pictureScanStep: false
+            }
+        }
+        let sentences = [sentence(for: changes), isRunOutOfDate ? nil : untold].compactMap(\.self)
         return sentences.isEmpty ? nil : sentences.joined(separator: " ")
     }
 
@@ -133,6 +142,7 @@ extension FinishedResult {
         if changes.contains(.pictureRotation) { picture.append("the scan rotation or transpose changed") }
         if changes.contains(.pictureQScale) { picture.append("the Q scale changed") }
         if changes.contains(.pictureObjectSize) { picture.append("the smallest precipitate size changed") }
+        if changes.contains(.pictureAlignment) { picture.append("the alignment went further") }
         if changes.contains(.pictureScanStep) { picture.append("the scan step changed") }
         if !picture.isEmpty { sentences.append("The picture was saved before \(joined(picture)).") }
         return sentences.isEmpty ? nil : sentences.joined(separator: " ")
@@ -196,8 +206,14 @@ enum FinishedResultList {
         var dpcFrame: [String: String] = [:]
         var scanStep: Double?
         var scanStepUnits: String?
-        /// The Q scale in Å⁻¹ per detector pixel, nil without one (or in mrad without a voltage).
+        /// The Q scale in Å⁻¹ per detector pixel, nil without one.
         var qStep: Double?
+        /// The Q scale is in mrad and no voltage is set, so `qStep` is nil although there is one.
+        var qStepNeedsVoltage = false
+        /// The session file's pictures were made on another view of the data than the one loaded (Reopen at Full Extent).
+        var isSavedOnAnotherView = false
+        /// That other view was a part of the scan.
+        var isSavedOnPartOfScan = false
         var dataset = 0
         /// How the calibration a parallax or ptychography run resolved compares with the one in force.
         var imagingConditions: (SessionLineage.Node) -> Comparison = { _ in .same }
@@ -233,7 +249,7 @@ enum FinishedResultList {
                 pictures = unnamed.filter(isOfThisMap)
                 unnamed.removeAll(where: isOfThisMap)
             }
-            var (changes, untold) = node.map { state(since: $0, in: lineage, active: active, inForce: inForce) }
+            var (changes, untold) = node.map { state(since: $0, pictures, in: lineage, active: active, inForce: inForce) }
                 ?? (map.isInRecipe ? [] : [.notInRecipe], noRun)
             for key in map.changedSettings {
                 guard let part = calibrationSettings[key] else {
@@ -255,10 +271,11 @@ enum FinishedResultList {
             let saved = pictures.map { savedPicture($0, in: lineage, active: active, inForce: inForce) }
             let first = pictures[0]
             let mode = AnalysisMode.owningResult(productKind: first.kind)
-            let run = node.map { state(since: $0, in: lineage, active: active, inForce: inForce) } ?? ([], noRun)
+            let run = node.map { state(since: $0, pictures, in: lineage, active: active, inForce: inForce) } ?? ([], noRun)
             return FinishedResult(
                 id: id, mode: mode, title: mode?.resultTitle ?? first.displayName, caption: first.displayName,
-                extent: extent(of: first), step: node?.id, finished: node?.recorded, isHeld: false, savedPictures: saved,
+                extent: extent(of: first, inForce: inForce), step: node?.id, finished: node?.recorded, isHeld: false,
+                savedPictures: saved,
                 // Its first picture is all there is to see, so what is known about that picture is said with the run's state.
                 changes: run.changes + saved[0].changes, untold: run.untold ?? saved[0].untold, dataset: inForce.dataset)
         }
@@ -281,17 +298,21 @@ enum FinishedResultList {
     }
 
     private static let noRun = "The session does not say which run made this, so a later change of calibration cannot be told."
+    static let otherView = "It was made on another view of the data, so a later change of calibration cannot be told."
+    static let noVoltage = "No voltage is set, so whether it changed since this was made cannot be told."
 
-    /// What changed since a run, by its node alone, and why more may have.
-    private static func state(since node: SessionLineage.Node, in lineage: SessionLineage, active: Set<String>,
-                              inForce: InForce) -> (changes: [FinishedResult.Change], untold: String?) {
+    /// What changed since a run, and why more may have. Of the run's saved `pictures` only what its node leaves out is read.
+    private static func state(since node: SessionLineage.Node, _ pictures: [SessionResultDescriptor], in lineage: SessionLineage,
+                              active: Set<String>, inForce: InForce) -> (changes: [FinishedResult.Change], untold: String?) {
         /// A cleared calibration is none.
         func present(_ id: String?) -> String? {
             id.flatMap(lineage.node(id:)).flatMap { SessionLineage.isClearedCalibration($0) ? nil : $0.id }
         }
         var changes: [FinishedResult.Change] = []
+        var usedQNode = false
         for use in lineage.calibrationUses(of: node) {
             guard let part = FinishedResult.Change.Calibration(lineageKind: use.kind) else { continue }
+            if part == .qScale { usedQNode = present(use.used) != nil }
             switch (present(use.used), present(use.active)) {
             case let (used?, now?) where used != now: changes.append(.replaced(part))
             case (_?, nil): changes.append(.cleared(part))
@@ -300,11 +321,23 @@ enum FinishedResultList {
             }
         }
         var untold: String?
-        if changes.isEmpty {
-            switch inForce.imagingConditions(node) {
-            case .same: break
-            case .different: changes.append(.imagingConditions)
-            case .untold(let reason): untold = reason
+        switch inForce.imagingConditions(node) {
+        case .same: break
+        case .different: if changes.isEmpty { changes.append(.imagingConditions) }
+        case .untold(let reason): untold = reason
+        }
+        // Not every change of the Q scale is a run: one typed away is not, nor a voltage that moves a scale in mrad.
+        if let then = qScaleKeys[node.kind].flatMap({ node.parameters[$0] }).flatMap(Double.init),
+           !changes.contains(where: { [.replaced(.qScale), .cleared(.qScale), .added(.qScale)].contains($0) }) {
+            let provenance = ([node.parameters] + pictures.map(\.provenance)).lazy.compactMap { $0["q_scale_provenance"] }.first
+            // An exploratory scale is the run's own, taken because there was none.
+            let isExploratory = provenance == "exploratory"
+            if let now = inForce.qStep {
+                if abs(now - then) > 1e-4 * abs(then) { changes.append(isExploratory ? .added(.qScale) : .replaced(.qScale)) }
+            } else if inForce.qStepNeedsVoltage {
+                untold = untold ?? noVoltage
+            } else if usedQNode || (provenance != nil && !isExploratory) {
+                changes.append(.cleared(.qScale))
             }
         }
         // Off the path because the disks were detected again, not because a rewind put older ones back.
@@ -317,6 +350,9 @@ enum FinishedResultList {
         }
         return (changes, untold)
     }
+
+    /// Where a run records its Q scale in Å⁻¹ per detector pixel. The tolerance is the replay's (`scaleRelativeTolerance`).
+    private static let qScaleKeys = ["acom": "scale_inv_angstrom_per_pixel", "phase_mapping": "q_scale_inv_angstrom_per_pixel"]
 
     /// The run a saved picture names, as `AppState.lineageNode` accepts it: a recorded node of the picture's own kind. A
     /// picture of precipitate objects belongs to the phase map they were read from.
@@ -352,13 +388,17 @@ enum FinishedResultList {
         let fit = "aberration_fit"
         let isOnlyAligned = earlier.parameters.keys.allSatisfy { alignment.contains($0) || calibration.contains($0) || $0 == fit }
         let progress = isOnlyAligned ? alignment.union([fit]) : [fit]
-        func levels(_ node: SessionLineage.Node) -> Int { node.parameters["alignment_levels"].flatMap(Int.init) ?? 0 }
-        return later.recorded >= earlier.recorded && later.frame == earlier.frame && levels(later) >= levels(earlier)
+        return later.recorded >= earlier.recorded && later.frame == earlier.frame
+            && alignmentLevels(later) >= alignmentLevels(earlier)
             && earlier.parameters.allSatisfy { progress.contains($0.key) || later.parameters[$0.key] == $0.value }
     }
 
-    static func extent(of picture: SessionResultDescriptor) -> FinishedResult.Extent {
-        if picture.provenance["scan_region"] != nil { return .region }
+    private static func alignmentLevels(_ node: SessionLineage.Node) -> Int {
+        node.parameters["alignment_levels"].flatMap(Int.init) ?? 0
+    }
+
+    private static func extent(of picture: SessionResultDescriptor, inForce: InForce) -> FinishedResult.Extent {
+        if picture.provenance["scan_region"] != nil || inForce.isSavedOnPartOfScan { return .region }
         for scope in ACOMRunScope.allCases where picture.kind.hasPrefix("acom_\(scope.resultQualifier)_") {
             return FinishedResult.Extent(scope)
         }
@@ -381,7 +421,15 @@ enum FinishedResultList {
         if let frame, picture.provenance[frame.keys[0]] != nil,
            picture.provenance["qr_rotation_convention"] == frame.now["qr_rotation_convention"]
             || picture.provenance[frame.keys[0]] != frame.now[frame.keys[0]],
-           frame.keys.contains(where: { picture.provenance[$0] != frame.now[$0] }) {
+           frame.keys.contains(where: { key in
+               let (then, now) = (picture.provenance[key], frame.now[key])
+               // A strain tensor is the same half a turn round, a deflection is not.
+               if key == "qr_rotation_deg", picture.kind.hasPrefix("strain_"),
+                  let then = then.flatMap(Double.init), let now = now.flatMap(Double.init) {
+                   return abs((then - now).remainder(dividingBy: 180)) > 0.05
+               }
+               return then != now
+           }) {
             changes.append(.pictureRotation)
         }
         func isTransposed(_ frame: [String: String]) -> Bool {
@@ -401,6 +449,12 @@ enum FinishedResultList {
            ["minimum_object_area_px", "connectivity"].contains(where: { own.parameters[$0] != now.parameters[$0] }) {
             changes.append(.pictureObjectSize)
         }
+        // So does an earlier stage of a parallax run. The preview it starts from stays what it was.
+        if picture.kind != "parallax_preprocess", let own = ownNode(of: picture, in: lineage), own.kind == "parallax",
+           let joined = run(of: picture, in: lineage, active: active).flatMap(lineage.node(id:)),
+           alignmentLevels(own) < alignmentLevels(joined) {
+            changes.append(.pictureAlignment)
+        }
         // A reconstruction has its own pixel size; a scan map has one pixel per scan position.
         if picture.provenance["display_domain"] == ProductDomain.scan.rawValue,
            let then = picture.pixelSizeRow.flatMap({
@@ -418,13 +472,15 @@ enum FinishedResultList {
     /// The Q scale an iDPC phase was integrated with, in Å⁻¹ per detector pixel.
     private static let qStepKey = "reciprocal_angstrom_per_detector_pixel"
 
-    /// What a picture of this kind is drawn with beyond what its run or its own record says. Its run is judged by the origin
-    /// alone (DPC) or by none (detected disks), and these pictures apply more than that when they are drawn.
+    /// What a picture was made with beyond what its run or its own record says. A DPC run is judged by its origin alone and
+    /// detected disks by none, and their pictures apply more than that when they are drawn.
     private static func untold(about picture: SessionResultDescriptor, inForce: InForce) -> String? {
         func notSaid(_ calibration: String) -> String {
             "The file does not say which \(calibration) this picture was drawn with, so a later change of it cannot be told."
         }
+        if inForce.isSavedOnAnotherView { return otherView }
         switch picture.kind {
+        case let kind where kind.hasPrefix("acom_"): return notSaid("voltage")   // its templates are drawn at the wavelength
         case "idpc_phase":   // integrated after the rotation, in rad
             if picture.provenance[qStepKey] == nil { return notSaid("scan rotation, Q scale or voltage") }
             return notSaid("scan rotation")

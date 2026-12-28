@@ -17,13 +17,18 @@ extension AppState {
 
     /// Every finished result of the session, newest first.
     var finishedResults: [FinishedResult] {
-        FinishedResultList.results(held: heldResults, saved: sessionInventory.results, lineage: replay.lineage,
-                                   inForce: FinishedResultList.InForce(
-                                       strainFrame: strainFrameProvenance, dpcFrame: dpcFrameProvenance,
-                                       scanStep: calibrationSession.calibration.rPixelSize,
-                                       scanStepUnits: calibrationSession.calibration.rPixelUnits,
-                                       qStep: qStepInForce, dataset: datasetSession.epoch,
-                                       imagingConditions: { [unowned self] in imagingConditions(of: $0) }))
+        let calibration = calibrationSession.calibration
+        let otherView = sessionLoadSpecification.flatMap { $0 == loadedView.specification ? nil : $0 }
+        let unit = CalibrationUnitConversion.canonicalEditableReciprocalUnit(calibration.qPixelUnits)
+        let inForce = FinishedResultList.InForce(
+            strainFrame: strainFrameProvenance, dpcFrame: dpcFrameProvenance,
+            scanStep: calibration.rPixelSize, scanStepUnits: calibration.rPixelUnits, qStep: qStepInForce,
+            qStepNeedsVoltage: calibration.qPixelSize != nil && unit == "mrad" && calibrationSession.acceleratingVoltage == nil,
+            isSavedOnAnotherView: otherView != nil, isSavedOnPartOfScan: otherView?.scanCrop != nil,
+            dataset: datasetSession.epoch,
+            imagingConditions: { [unowned self] in imagingConditions(of: $0) })
+        return FinishedResultList.results(held: heldResults, saved: sessionInventory.results, lineage: replay.lineage,
+                                          inForce: inForce)
     }
 
     /// The maps the window holds, in the order of the rooms.
@@ -99,7 +104,7 @@ extension AppState {
     private func imagingConditions(of node: SessionLineage.Node) -> FinishedResultList.Comparison {
         guard node.kind == "parallax" || node.kind == "ptychography" else { return .same }
         guard node.frame == SessionLineage.Frame(loadedView.specification) else {
-            return .untold("It was made on another view of the data, so a later change of calibration cannot be told.")
+            return .untold(FinishedResultList.otherView)
         }
         guard case .success(let plan) = ReplayPlanner.parse(SessionReplayRecord.Step(
             kind: node.kind, parameters: node.parameters, recorded: node.recorded)) else {
@@ -135,7 +140,7 @@ extension AppState {
         default: String?.none
         }
         if refusal != nil { return .different }
-        return voltage == nil ? .untold("No voltage is set, so whether it changed since this was made cannot be told.") : .same
+        return voltage == nil ? .untold(FinishedResultList.noVoltage) : .same
     }
 
     /// The Q scale in force in Å⁻¹ per detector pixel.

@@ -258,6 +258,53 @@ final class FinishedResultTests: XCTestCase {
         }
     }
 
+    /// Typing the Q scale away, or another voltage under a scale in mrad, records no run. Mutation: only the runs asked, or the
+    /// scale a run took because there was none read as a lost one - red.
+    func testAQScaleThatChangedWithoutARunIsSaid() {
+        func changes(_ kind: String, _ now: Double?, _ provenance: String, needsVoltage: Bool = false) -> [FinishedResult] {
+            var lineage = SessionLineage()
+            let isPhases = kind == "phase_mapping"
+            var parameters = [isPhases ? "q_scale_inv_angstrom_per_pixel" : "scale_inv_angstrom_per_pixel": "0.02"]
+            if isPhases { parameters["q_scale_provenance"] = provenance }
+            let step = record(kind, parameters, at: 1, in: &lineage)
+            var inForce = List.InForce(); inForce.qStep = now; inForce.qStepNeedsVoltage = needsVoltage
+            return results(saved: [picture(isPhases ? "phase_map" : "acom_full_ipf_z", step: step, ["q_scale_provenance": provenance])],
+                           lineage, inForce)
+        }
+        for (kind, physical) in [("phase_mapping", "physical"), ("acom", "manual")] {
+            XCTAssertEqual(changes(kind, 0.02, physical)[0].changes, [], kind)
+            XCTAssertEqual(changes(kind, 0.04, physical)[0].changes, [.replaced(.qScale)], kind)
+            XCTAssertEqual(changes(kind, nil, physical)[0].changes, [.cleared(.qScale)], kind)
+            XCTAssertEqual(changes(kind, nil, "exploratory")[0].changes, [], kind)
+            XCTAssertEqual(changes(kind, 0.04, "exploratory")[0].changes, [.added(.qScale)], kind)
+            let unknown = changes(kind, nil, physical, needsVoltage: true)[0]
+            XCTAssertEqual(unknown.changes, [], kind)
+            XCTAssertEqual(unknown.untold, List.noVoltage, kind)
+        }
+    }
+
+    /// Orientation templates are drawn at the voltage's wavelength, and no file names it. Mutation: no word about it - red.
+    func testASavedOrientationMapSaysItsVoltageIsNotOnRecord() {
+        let s = session()
+        let result = results(saved: [picture("acom_full_ipf_z", step: s.orientation)], s.lineage)[0]
+        XCTAssertFalse(result.isRecorded)
+        XCTAssertEqual(result.stateSentence,
+                       "The file does not say which voltage this picture was drawn with, so a later change of it cannot be told.")
+        XCTAssertTrue(results(held: held(s), s.lineage).allSatisfy(\.isRecorded), "another voltage takes the held map away")
+    }
+
+    /// After Reopen at Full Extent the file's results are those of the smaller view. Mutation: called current maps of the whole
+    /// scan - red.
+    func testResultsSavedOnAnotherViewSaySo() {
+        let s = session()
+        var inForce = List.InForce(); inForce.isSavedOnAnotherView = true
+        XCTAssertEqual(results(saved: saved(s), s.lineage, inForce).map(\.untold), Array(repeating: List.otherView, count: 4))
+        XCTAssertEqual(results(saved: saved(s), s.lineage, inForce)[2].extent, .wholeScan, "a binned detector is the whole scan")
+        inForce.isSavedOnPartOfScan = true
+        XCTAssertTrue(results(saved: saved(s), s.lineage, inForce).allSatisfy { $0.extent == .region })
+        XCTAssertTrue(results(held: held(s), s.lineage, inForce).allSatisfy { $0.isRecorded && $0.extent == .wholeScan })
+    }
+
     /// Only what turns with the frame is compared, and only in one convention. Mutation: every strain picture compared, or a
     /// missing convention read as a change - red.
     func testASavedPictureInAnotherRotationSaysSo() {
@@ -270,6 +317,8 @@ final class FinishedResultTests: XCTestCase {
         }
         XCTAssertEqual(changes("strain_exx", then, then), [])
         XCTAssertEqual(changes("strain_exx", then, now), [.pictureRotation])
+        var turned = then; turned["qr_rotation_deg"] = "-170.0"
+        XCTAssertEqual(changes("strain_exx", then, turned), [], "a tensor is the same half a turn round")
         XCTAssertEqual(changes("strain_theta", then, now), [], "a lattice rotation does not turn with the frame")
         now["qr_transposed"] = "true"
         XCTAssertEqual(changes("strain_theta", then, now), [.pictureRotation], "but a transpose turns its sign")
@@ -325,8 +374,7 @@ final class FinishedResultTests: XCTestCase {
             return results(saved: saved, lineage)
         }
         let one = list([parallax(0), parallax(1), parallax(3, kde: "0.25")])
-        XCTAssertEqual(one.map(\.changes), [[]])
-        XCTAssertEqual(one.first?.savedPictures.count, 3)
+        XCTAssertEqual(one.first?.savedPictures.map(\.changes), [[.pictureAlignment], [.pictureAlignment], []])
         XCTAssertEqual(list([parallax(1), parallax(1, rotation: "0.4")]).count, 2, "another calibration")
         XCTAssertEqual(list([parallax(3), parallax(0)]).count, 2, "started again")
         XCTAssertEqual(list([parallax(3, kde: "0.25"), parallax(3, kde: "0.5")]).count, 2, "another setting")
@@ -345,6 +393,8 @@ final class FinishedResultTests: XCTestCase {
         let two = record("parallax", ["alignment_levels": "2"], at: 2, in: &lineage)
         let pictures = [picture("parallax_alignment", step: one, id: "p1")]
         XCTAssertEqual(results(saved: pictures, lineage).map(\.step), [two])
+        XCTAssertEqual(results(saved: pictures, lineage)[0].stateSentence, "The picture was saved before the alignment went further.")
+        XCTAssertEqual(results(saved: [picture("parallax_preprocess", step: one)], lineage)[0].changes, [])
         lineage.apply(try lineage.rewindPlan(to: one).get())
         let list = results(saved: pictures, lineage)
         XCTAssertEqual(list.map(\.step), [one])

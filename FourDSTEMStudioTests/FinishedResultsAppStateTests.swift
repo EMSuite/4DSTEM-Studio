@@ -166,6 +166,21 @@ final class FinishedResultsAppStateTests: XCTestCase {
         XCTAssertEqual(state.navigation.analysisMode, mode)
     }
 
+    /// Mutation: the view the session file records not asked - red.
+    func testASessionOfAnotherViewIsSaid() {
+        let state = AppState()
+        let picture = SessionResultDescriptor(
+            id: "result_strain_exx", kind: "strain_exx", displayName: "ε_xx", valueUnits: "", width: 2, height: 2,
+            storage: .scalarFloat32, pixelSizeRow: nil, pixelSizeColumn: nil, pixelUnits: nil,
+            provenance: ["lineage_step": run("strain", in: state)])
+        state.sessionInventory = SessionSidecarInventory(
+            hasSidecar: true, hasBraggVectors: false, hasCalibration: false, results: [picture], currentResultID: nil)
+        XCTAssertNil(state.finishedResults.first?.untold)
+        state.sessionLoadSpecification = LoadSpecification(scanCrop: AxisCrop(yOffset: 0, xOffset: 0, height: 2, width: 2))
+        XCTAssertEqual(state.finishedResults.first?.untold, FinishedResultList.otherView)
+        XCTAssertEqual(state.finishedResults.first?.extent, .region)
+    }
+
     /// Mutation: the quality field left on, so the residual shows under the strain map's name - red.
     func testOpeningAResultShowsTheMapNotItsQualityField() async throws {
         let state = windowWithStrain()

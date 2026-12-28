@@ -11,6 +11,7 @@
 
 import XCTest
 import DSTEMCore
+import FormatoCore
 @testable import FourDSTEMStudio
 
 final class DetectorScanReaderTests: XCTestCase {

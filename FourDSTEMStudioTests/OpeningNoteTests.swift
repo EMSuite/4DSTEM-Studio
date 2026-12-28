@@ -9,6 +9,7 @@
 import XCTest
 import DSTEMCore
 import DSTEMSession
+import ShellLayout
 @testable import FourDSTEMStudio
 
 @MainActor

@@ -2,7 +2,7 @@
 //  FileRouting.swift
 //  Role: Open routes by content (FormatoKit 0.9: `FormatoLoader.sniff`, the extension picks the candidates and the first bytes confirm
 //        them) instead of an extension switch; and the single spectrum of an `.msa` file as a one-pixel spectrum image, and back
-//        (`MSAWriter`) so the Spectroscopy room can read and write the format. The 4D readers stay the app's (EMPAD, MIB and HDF5
+//        (`MSAWriter`) so the Spectroscopy room can read and write the format. The 4D readers stay the app's (EMPAD, MIB, ARINA, blockfile and HDF5
 //        4D files have their own options; the kit names them and says `useDedicatedReader`). Pure: no AppState, no UI.
 //
 
@@ -19,6 +19,10 @@ package nonisolated enum OpenRoute: Equatable, Sendable {
     case digitalMicrograph
     case merlinMIB
     case empad
+    /// A DECTRIS ARINA master file (`_master.h5`): `DetectorScanReader`.
+    case arina
+    /// A NanoMEGAS blockfile (`.blo`): `DetectorScanReader`.
+    case blockfile
     /// HDF5 (py4DSTEM, EMD, Velox with a cube): `H5Reader`.
     case hdf5
     /// A single spectrum (`.msa`): the Spectroscopy room as a one-pixel spectrum image.
@@ -30,7 +34,7 @@ package nonisolated enum OpenRoute: Equatable, Sendable {
 package nonisolated enum FileRouting {
     /// The extensions File › Open and the other dataset pickers offer. HyperSpy's .hspy is HDF5 and routes by its first bytes
     /// like .h5 (#458); it was missing here, so the panel greyed it out.
-    package static let openPanelExtensions = ["h5", "hdf5", "hspy", "emd", "dm4", "dm3", "mib", "raw", "xml"]
+    package static let openPanelExtensions = ["h5", "hdf5", "hspy", "emd", "dm4", "dm3", "mib", "raw", "xml", "blo"]
 
     /// The route for `path`. `.raw` is EMPAD's data file (the kit names only its `.xml`); a file whose extension the kit does not
     /// know but whose first bytes are HDF5 still goes to the HDF5 reader, as every unknown extension did before.
@@ -42,7 +46,15 @@ package nonisolated enum FileRouting {
         case .merlinMIB: return .merlinMIB
         case .empad: return .empad
         // FormatoKit 0.19 names HyperSpy's .hspy (it sniffed as unknown and reached the HDF5 reader by its signature): the same route.
-        case .hdf5, .veloxEMD, .hyperSpy: return .hdf5
+        case .hdf5, .veloxEMD, .hyperSpy:
+            if let master = arinaMaster(ofDataFile: path) {
+                return .refused("\(name) holds a part of a DECTRIS ARINA scan. Open \(master) beside it, which reads all parts.")
+            }
+            return .hdf5
+        case .arina: return .arina
+        case .blockfile: return .blockfile
+        // The kit reads TVIPS streams, but has met no real recording: not opened until one was checked (FormatoKit#97).
+        case .tvips: return .refused("\(name) is a TVIPS recording, which 4DSTEM Studio does not open yet.")
         case .msa: return .singleSpectrum
         case .tiff: return .refused("\(name) is a TIFF image, not a 4D dataset.")
         case .mrc: return .refused("\(name) is an MRC image or stack, not a 4D dataset.")
@@ -65,6 +77,15 @@ package nonisolated enum FileRouting {
         let fd = open(path, O_RDONLY)
         guard fd < 0 else { close(fd); return nil }
         return String(cString: strerror(errno))
+    }
+
+    /// The master file's name when `path` is one of an ARINA scan's data files (`scan_data_000001.h5`) with the master beside it.
+    private static func arinaMaster(ofDataFile path: String) -> String? {
+        let name = (path as NSString).lastPathComponent
+        guard let part = name.range(of: #"_data_\d{6}\.h5$"#, options: [.regularExpression, .caseInsensitive]) else { return nil }
+        let master = name[..<part.lowerBound] + "_master.h5"
+        let beside = ((path as NSString).deletingLastPathComponent as NSString).appendingPathComponent(String(master))
+        return FileManager.default.fileExists(atPath: beside) ? String(master) : nil
     }
 
     private static func hasHDF5Signature(_ path: String) -> Bool {

@@ -3,10 +3,11 @@
 //  Role: does a picked file need companions of ANOTHER name that the App Sandbox does not let the app read yet (mac4DSTEM#120)?
 //
 //  The sandbox grants the picked file; RelatedFileAccess extends that to a sibling of the SAME name (scan.mib's scan.hdr,
-//  scan.xml's scan.raw). Two real layouts name their companions otherwise, and only the folder reaches them
+//  scan.xml's scan.raw). Three real layouts name their companions otherwise, and only the folder reaches them
 //  (App/CompanionFolderAccess.swift asks once):
 //  - Merlin's "save to multiple files": default1.mib … defaultN.mib beside one default.hdr (the public SrTiO3 save, Zenodo 5113449).
 //  - An EMPAD .xml whose raw_file names another file: acquisition_1.xml and scan_x256_y256.raw (Zenodo 23890861).
+//  - A DECTRIS ARINA master file: scan_master.h5 and scan_data_000001.h5 and on (Zenodo 24289982).
 //  Names are visible without a grant (file-read-metadata is broad), so the companions are found here; whether each opens is the test.
 //
 
@@ -40,6 +41,17 @@ package nonisolated enum CompanionFolder {
             guard let raw = empadRawFile(named: url), raw.deletingPathExtension().lastPathComponent != url.deletingPathExtension().lastPathComponent,
                   FileManager.default.fileExists(atPath: raw.path), !canOpen(raw.path) else { return nil }
             return Need(description: "the EMPAD header of \(raw.lastPathComponent)", folder: url.deletingLastPathComponent())
+        case "h5":
+            // By the names the detector gives, without HDF5: this runs on the main actor. A scan step may be in `scan.h5`.
+            let name = url.lastPathComponent, end = "_master.h5"
+            guard name.lowercased().hasSuffix(end) else { return nil }
+            let folder = url.deletingLastPathComponent(), base = name.dropLast(end.count)
+            let hidden = ["\(base)_data_000001.h5", "\(base).h5"].filter {
+                let beside = folder.appendingPathComponent($0).path
+                return FileManager.default.fileExists(atPath: beside) && !canOpen(beside)
+            }
+            guard !hidden.isEmpty else { return nil }
+            return Need(description: "the master file of a DECTRIS ARINA scan (the patterns are in its _data_ files)", folder: folder)
         default:
             return nil
         }

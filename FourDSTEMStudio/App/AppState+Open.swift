@@ -258,6 +258,8 @@ extension AppState {
         case .digitalMicrograph: return try await DM4Reader(path: url.path)
         case .merlinMIB: return try MIBReader(path: url.path)
         case .empad: return try EMPADReader(path: url.path)
+        case .arina: return try DetectorScanReader(arinaMaster: url.path)
+        case .blockfile: return try DetectorScanReader(blockfile: url.path)
         case .hdf5: return try H5Reader(path: url.path)
         case .singleSpectrum:
             throw SimpleError("\(url.lastPathComponent) is a single spectrum: it opens in the Spectroscopy room, not as a 4D dataset.")
@@ -585,6 +587,8 @@ extension AppState {
         if let dm4 = reader as? DM4Reader, let note = await dm4.calibrationNote {
             statusText = note
         }
+        // A scan taken as square, a file cut short, the detector's masked pixels: said the same way.
+        if let note = (reader as? DetectorScanReader)?.openingNote { statusText = note }
         // The aperture centre the FILE recorded, in SOURCE detector pixels — the only
         // aperture position `CalibrationReReference` may move. The default above is a
         // VIEW-frame value (already binned / cropped); re-referencing it a second time

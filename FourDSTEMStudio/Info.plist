@@ -59,6 +59,7 @@
 				<string>dm4</string>
 				<string>dm3</string>
 				<string>mib</string>
+				<string>blo</string>
 			</array>
 		</dict>
 		<!-- Companion files (mac4DSTEM#120): a .mib's .hdr, an EMPAD .xml/.raw pair. NSIsRelatedItemType lets the sandboxed

@@ -60,7 +60,8 @@ only from an explicit primary action, runs detached with live progress and
 Cancel, and reports in the infobar.
 
 **Data and display.** HDF5 (`.h5`/`.hdf5`/`.emd` — py4DSTEM, Gatan, HyperSpy
-and arbitrary EMD layouts via link traversal), Gatan DM3/DM4, Preview-tier EMPAD RAW/XML and Merlin MIB. The
+and arbitrary EMD layouts via link traversal), Gatan DM3/DM4, DECTRIS ARINA scans (the `_master.h5` with its data files),
+NanoMEGAS blockfiles (`.blo`), Preview-tier EMPAD RAW/XML and Merlin MIB. The
 format parsing is FormatoKit's; `Core/Data/` keeps the app's adapters (HDF5 notes, below). Open with options: scan crop,
 detector crop, detector bin; streaming residency bounds peak memory
 independent of scan size. GPU-rendered viewers with colormap LUTs, log
@@ -117,9 +118,9 @@ CSV, py4DSTEM `BraggVectors`, calibrated reduced `DataCube` with the recipe.
 
 ## Data flow: file → screen
 
-1. **Open.** `AppState` picks a reader by extension (`.dm4`/`.dm3` →
-   `DM4Reader`, `.mib`/`.raw`/`.xml` → `VendorRawReaders`, default →
-   `H5Reader`; `Core/Data/`). Every reader conforms to `package protocol
+1. **Open.** `AppState` picks a reader by what the file is (`FileRouting`: `.dm4`/`.dm3` →
+   `DM4Reader`, `.mib`/`.raw`/`.xml` → `VendorRawReaders`, an ARINA master file or a `.blo` →
+   `DetectorScanReader`, any other HDF5 → `H5Reader`; `Core/Data/`). Every reader conforms to `package protocol
    FourDDataSource: Actor`, so file I/O is off the main actor.
 2. **Discover.** `reader.discoverPrimaryDataset()` returns a
    `DatasetDescriptor` describing the file's shape/dtype at full extent.
@@ -388,6 +389,9 @@ deadlock and never held across an `await`. The HDF5, SZ and AEC binaries are For
 - No non-Metal fallback; `MetalEngine` (EMSuiteUI) fails fatally without a device.
 - R–Q rotation has an inherent 180° ambiguity (Flip 180° in Calibration).
 - The MIB and EMPAD readers are less tested than the EMD and DM ones: no real vendor acquisition is in the fixtures.
+- An ARINA scan whose files do not state its shape opens as a square, or not at all when its patterns make none; the app
+  cannot ask for the shape yet (#582). Flat field and the detector's own binning are not applied.
+- A blockfile's detector pixel is in centimetres on the camera, so its reciprocal pixel size has to be calibrated.
 - Bundle identifier `com.mac4dstem.mac4DSTEM` keys the sandbox container and
   bookmarks; it cannot change again without breaking existing installs.
 

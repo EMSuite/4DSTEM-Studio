@@ -117,6 +117,7 @@ extension Mac4DSTEMAgentDoor {
             answer["keep_in_memory"] = pending.effectiveKeepInMemory
             answer["direct_beam_refusal"] = AgentJSON.orNull(pending.directBeamRefusal)
             if call.arguments["action"] == "load" {
+                if let refusal = openRefusal(state) { return refusal }   // a run that began since would be stopped
                 if let refusal = pending.directBeamRefusal ?? pending.refusalReason {
                     return .refusal(status: 409, message: refusal)
                 }

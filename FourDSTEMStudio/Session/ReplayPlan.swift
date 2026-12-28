@@ -89,6 +89,10 @@ package enum ReplayParameterFrame: Equatable {
         return .detectorReduced(bin: spec.detectorBin, crop: spec.detectorCrop)
     }
 
+    package static func of(_ frame: SessionLineage.Frame) -> ReplayParameterFrame {
+        frame == SessionLineage.Frame() ? .detectorIdentity : .detectorReduced(bin: frame.bin, crop: frame.crop)
+    }
+
     package func merging(_ other: ReplayParameterFrame) -> ReplayParameterFrame {
         self == other ? self : .mixed
     }

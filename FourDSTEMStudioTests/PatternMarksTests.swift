@@ -110,11 +110,17 @@ final class PatternMarksTests: XCTestCase {
         XCTAssertLessThan(one.centre, ApertureHandleRules.parkingDiameters * one.handle - one.handle / 2)
     }
 
-    /// The claim of a phase map is the one place where the app decides that nothing explains a disk, and it takes the suite's mark for it.
+    /// The claim of a phase map is the one place where the app decides that nothing explains a disk. Its mark has no phase's colour: the suite's
+    /// orange for it is nearly the first phase's. Mutation: `SpotMark.unexplained`'s ink back - red.
     func testOnlyAClaimCallsADiskUnexplained() {
         let mark = ClaimMark.mark(for: .unexplained, matrixPhaseIndex: 0)
-        XCTAssertEqual(mark.color, MarkInk.unexplained.color)
+        XCTAssertEqual(mark.color, .white)
+        for phase in 1...8 {
+            let rgb = PhaseMapPresentation.color(phaseIndex: phase, matrixPhaseIndex: 0)
+            XCTAssertLessThan(min(rgb.r, rgb.g, rgb.b), 160, "phase \(phase) is a colour, so white is nobody's")
+        }
         XCTAssertFalse(mark.dash.isEmpty, "told apart without its colour")
+        XCTAssertLessThan(ClaimMark.crossDash.reduce(0, +), PatternMarks.centreReach - PatternMarks.centreFree, "and a cross's arm shows a gap")
         for claim in [PhaseDiskClaim.matrix, .phase(1), .notMatched] {
             XCTAssertTrue(ClaimMark.mark(for: claim, matrixPhaseIndex: 0).dash.isEmpty, "\(claim)")
         }

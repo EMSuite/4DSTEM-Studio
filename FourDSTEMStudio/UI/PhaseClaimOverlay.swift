@@ -18,11 +18,13 @@
 //  Visual vocabulary, colour on the marks only:
 //    coloured solid ring = claimed by that phase (the map's own class colour)
 //    light grey ring     = removed as the matrix's
-//    dashed orange ring  = unexplained: detected, offered, claimed by nothing
-//                          (EMSuiteUI's mark for it, the same in both apps)
+//    dashed white ring   = unexplained: detected, offered, claimed by nothing.
+//                          Not in the orange EMSuiteUI has for it: here the
+//                          colours are the map's, and its first phase is orange
 //    faint thin ring     = never offered (direct beam / out of range)
 //  With no probe kernel there is no disk radius to draw (`PatternMarks.outline`),
-//  so the same classes are drawn as crosses.
+//  so the same classes are drawn as crosses, with shorter dashes: an arm is
+//  hardly longer than one dash of a ring.
 //
 
 import ShellControls
@@ -44,7 +46,9 @@ nonisolated struct ClaimMark: Equatable, Sendable {
     var edged = true
 
     static let matrix = ClaimMark(color: Color(.sRGB, white: 0.85))
-    static let unexplained = ClaimMark(color: SpotMark.unexplained.ink.color, dash: SpotMark.unexplained.dash)
+    static let unexplained = ClaimMark(color: .white, dash: SpotMark.unexplained.dash)
+    /// The dashes of a cross: two on each arm.
+    static let crossDash: [CGFloat] = [1.8, 1.4]
     static let notMatched = ClaimMark(color: .white.opacity(0.4), width: 1, edged: false)
 
     /// A phase's rings are the broadest, in the colour the phase has in the map.
@@ -71,7 +75,7 @@ extension GraphicsContext {
     func drawClaim(_ mark: ClaimMark, at points: [CGPoint], radius: CGFloat?) {
         let path = PatternMarks.outline(at: points, radius: radius)
         if mark.edged {
-            strokeOnPicture(path, with: mark.color, width: mark.width, dash: mark.dash)
+            strokeOnPicture(path, with: mark.color, width: mark.width, dash: radius == nil && !mark.dash.isEmpty ? ClaimMark.crossDash : mark.dash)
         } else {
             stroke(path, with: .color(mark.color), lineWidth: mark.width)
         }

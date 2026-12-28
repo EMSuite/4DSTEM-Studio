@@ -1,7 +1,7 @@
 #!/bin/zsh
 set -euo pipefail
 
-# Checks Core/Data/Calibration.swift's CalibrationReadinessReport.make: which
+# Checks Core/Data/CalibrationReadiness.swift's CalibrationReadinessReport.make: which
 # combination of Calibration values and CalibrationProvenance counts as ready,
 # that provenance (file/session/manual/mixed) is retained per item, that
 # pixel-only metadata is never mistaken for physical q/r calibration, and that

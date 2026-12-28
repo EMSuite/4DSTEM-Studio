@@ -263,6 +263,10 @@ mac4dstem_sources() {
         mac4dstem_sources "$repo" data
         want+=(
           "${MAC4DSTEM_SOURCES[@]}"
+          "$core/Data/CalibrationProvenance.swift"
+          "$core/Data/CalibrationUnitConversion.swift"
+          "$core/Data/CalibrationReadiness.swift"
+          "$core/Data/OriginMaps.swift"
           "$core/Data/Calibration.swift"
           "$core/Data/CalibrationReReference.swift"
         )
@@ -311,6 +315,8 @@ mac4dstem_sources() {
         want+=(
           "${MAC4DSTEM_SOURCES[@]}"
           "$core/Analysis/ProbeKernel.swift"
+          "$core/Analysis/DiskDetectionParameters.swift"
+          "$core/Analysis/DiskDetectionResults.swift"
           "$core/Analysis/DiskDetection.swift"
           "$core/Analysis/TiledDiskDetection.swift"
           "$core/Analysis/VirtualDetector.swift"
@@ -332,6 +338,8 @@ mac4dstem_sources() {
           "${MAC4DSTEM_SOURCES[@]}"
           "$core/Compute/AnalysisCancellationToken.swift"
           "$core/Analysis/ProbeKernel.swift"
+          "$core/Analysis/DiskDetectionParameters.swift"
+          "$core/Analysis/DiskDetectionResults.swift"
           "$core/Analysis/DiskDetection.swift"
           "$core/Analysis/OrientationResult.swift"
           "$core/Crystal/Crystal.swift"
@@ -375,6 +383,8 @@ mac4dstem_sources() {
           "${MAC4DSTEM_SOURCES[@]}"
           "$core/Compute/AnalysisCancellationToken.swift"
           "$core/Analysis/ProbeKernel.swift"
+          "$core/Analysis/DiskDetectionParameters.swift"
+          "$core/Analysis/DiskDetectionResults.swift"
           "$core/Analysis/DiskDetection.swift"
         )
         ;;

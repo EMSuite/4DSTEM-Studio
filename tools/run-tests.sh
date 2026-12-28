@@ -452,6 +452,14 @@ core_build() (
   return "$rc"
 )
 
+# The iPad app, built for the Simulator (#599). It needs no certificate and no Simulator that runs.
+ipad_build() (
+  cd "$ROOT"
+  xcodebuild build -project FourDSTEMStudio.xcodeproj -scheme FourDSTEMStudioPad -configuration Debug -destination 'generic/platform=iOS Simulator' \
+    -derivedDataPath "${MAC4DSTEM_GATE_DIR:-${TMPDIR:-/tmp}/mac4dstem-gate}/dd-ipad" CODE_SIGNING_ALLOWED=NO -quiet
+  echo "ipad: FourDSTEMStudioPad built for the Simulator"
+)
+
 # UI journeys (FourDSTEMStudioUITests): signed build, never part of `unit`. CI runs the ones that save and export, nightly and by hand
 # (ci.yml, `saving`). `tools/run-tests.sh ui [Journey ...]`; screenshots are exported from the result bundle into the gate dir
 # (tools/lib/ui-screenshots.sh). The first run asks for Accessibility permission for Xcode Helper.
@@ -516,6 +524,7 @@ ui_tests() (
 case "${1:-unit}" in
   inventory) inventory ;;
   core) core_build ;;
+  ipad) ipad_build ;;
   ui) shift; ui_tests "$@" ;;
   unit) require_free_space 4 "the xcodebuild unit suite"; unit_tests ;;
   campaign) require_free_space 8 "the campaign suite"; unit_tests; run_harnesses "$H" "${campaign[@]}" ;;

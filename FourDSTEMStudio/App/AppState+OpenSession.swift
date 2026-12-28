@@ -270,9 +270,11 @@ extension AppState {
     /// `calibration_ellipse` node must say `source` "fitAnyway" AND describe the
     /// ellipse this sidecar saved (a, b, theta within a relative 1e-6 of the
     /// SAVED values, before any frame translation) — a node for another ellipse
-    /// is not this one's record. Absent lineage (schema 6, a recipe-only save)
+    /// is not this one's record. The node's axes are pixels of the frame it was
+    /// fitted in, the saved ones of the view the session was saved on (`frame`, #577).
+    /// Absent lineage (schema 6, a recipe-only save)
     /// reads nothing, and the ellipse stays "From session".
-    private func savedEllipseIsFitAnyway(_ saved: PixelCalibration) -> Bool {
+    private func savedEllipseIsFitAnyway(_ saved: PixelCalibration, in frame: SessionLineage.Frame) -> Bool {
         guard let node = replay.lineage.activeNodes().first(where: { $0.kind == "calibration_ellipse" }),
               node.parameters["source"] == "fitAnyway",
               let a = node.parameters["a_px"].flatMap(Double.init), let savedA = saved.ellipseA,
@@ -282,20 +284,21 @@ extension AppState {
         func same(_ x: Double, _ y: Double) -> Bool {
             x.isFinite && y.isFinite && abs(x - y) <= 1e-6 * max(abs(x), abs(y))
         }
-        return same(a, savedA) && same(b, savedB) && same(thetaDegrees * .pi / 180, savedTheta)
+        let scale = Double((node.frame ?? frame).bin) / Double(frame.bin)
+        return same(a * scale, savedA) && same(b * scale, savedB) && same(thetaDegrees * .pi / 180, savedTheta)
     }
 
     /// What the session's record says against the origin this sidecar saved (#568): set by hand, or a centre of mass that scattered
     /// over the limit the row flags. The node must describe THE saved origin, as in `savedEllipseIsFitAnyway`: a rewind keeps the
     /// origin in force while it moves the active node, so the newest node with the saved centre speaks, active or not. A manual
-    /// node older than 5.6.0 states no centre and speaks while it is the active one.
-    private func savedOriginConcern(_ saved: PixelCalibration) -> CalibrationProvenance.RestoredOriginConcern? {
+    /// node older than 5.6.0 states no centre and speaks while it is the active one. `frame`: the view the session was saved on.
+    private func savedOriginConcern(_ saved: PixelCalibration, in frame: SessionLineage.Frame) -> CalibrationProvenance.RestoredOriginConcern? {
         // py4DSTEM's qx0 is the app's y.
         guard let savedX = saved.qy0Mean, let savedY = saved.qx0Mean else { return nil }
         let origins = replay.lineage.nodes.filter { $0.kind == "calibration_origin" }
         // A "restored" node only says that an earlier origin is back in force; the node that made that origin knows more.
         let described = origins.last { node in
-            node.parameters["method"] != "restored" && Self.originRun(node.parameters, isAtX: savedX, y: savedY)
+            node.parameters["method"] != "restored" && Self.originRun(node, isAtX: savedX, y: savedY, in: frame)
         }
         let active = replay.lineage.activeNodes().last { $0.kind == "calibration_origin" }
         let olderManual = active.flatMap { $0.parameters["method"] == "manual" && $0.parameters["origin_x_px"] == nil ? $0 : nil }
@@ -345,6 +348,8 @@ extension AppState {
             assertionFailure("reReference policy with no active LoadView")
             return
         }
+        // The frame the saved numbers are in: the whole detector for a sidecar that recorded no view, as the policy reads it.
+        let savedFrame = if case .recorded(let specification) = sessionView { SessionLineage.Frame(specification) } else { SessionLineage.Frame() }
         let mapped = translated.calibration
         let mappedCenter = translated.center
         let restoredMaps = translated.restoredMaps
@@ -393,7 +398,7 @@ extension AppState {
             if saved.ellipseTheta != nil { calibrationSession.calibration.ellipseTheta = mapped.ellipseTheta }
             calibrationSession.provenance.ellipse = calibrationSession.calibration.hasEllipse
                 ? (savedEllipseCount == 3
-                    ? (savedEllipseIsFitAnyway(saved) ? .fitAnyway : .sessionSidecar)
+                    ? (savedEllipseIsFitAnyway(saved, in: savedFrame) ? .fitAnyway : .sessionSidecar)
                     : .mixed)
                 : nil
         }
@@ -405,7 +410,7 @@ extension AppState {
         if restoredMaps, mapped.origin != nil {
             calibrationSession.calibration.origin = mapped.origin
             calibrationSession.calibration.originProvenance = .sessionMaps
-            calibrationSession.provenance.recordedOriginConcern = savedOriginConcern(saved)
+            calibrationSession.provenance.recordedOriginConcern = savedOriginConcern(saved, in: savedFrame)
             if let center = mappedCenter {
                 aperture.centerX = center.x
                 aperture.centerY = center.y
@@ -419,7 +424,7 @@ extension AppState {
             calibrationSession.calibration.recordedOriginX = mapped.recordedOriginX
             calibrationSession.calibration.recordedOriginY = mapped.recordedOriginY
             calibrationSession.calibration.originProvenance = .sessionMean
-            calibrationSession.provenance.recordedOriginConcern = savedOriginConcern(saved)
+            calibrationSession.provenance.recordedOriginConcern = savedOriginConcern(saved, in: savedFrame)
             if let center = mappedCenter {
                 aperture.centerX = center.x
                 aperture.centerY = center.y

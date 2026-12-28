@@ -279,6 +279,21 @@ final class ResultWindowTests: XCTestCase {
         XCTAssertEqual(Double(shown.displayRangeLo), 0.499_75, accuracy: 1e-5)
     }
 
+    /// A reconstruction's next product starts with its own window; the strain set by hand keeps its. Mutation: every kind reset - red.
+    func testAResetOfOneKindLeavesTheOthers() {
+        let shown = ResultPresentation()
+        shown.publish(product("strain_exx", strain))
+        shown.moveHandle(\.high, to: Float(0.21 / 0.41))
+        let byHand = shown.displayRangeHi
+        shown.publish(product("parallax_corrected_phase", [-1, 0, 2]))
+        shown.moveHandle(\.high, to: 0.5)
+        shown.resetDisplay(of: "parallax_corrected_phase")
+        XCTAssertEqual(shown.contrast, .automatic)
+        shown.publish(product("strain_exx", strain))
+        XCTAssertEqual(shown.contrast, .byHand)
+        XCTAssertEqual(shown.displayRangeHi, byHand)
+    }
+
     /// The range is read from the map once for each product, also for a caller that bumps the version later. Mutation: the caches kept
     /// over a replaced product - red.
     func testAReplacedProductHasItsOwnRange() {

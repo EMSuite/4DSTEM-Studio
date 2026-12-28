@@ -287,8 +287,14 @@ package final class ResultPresentation {
         return values
     }
 
-    /// Every hand-set window and gamma goes: a new dataset, or a reconstruction whose next product has another range.
-    package func resetDisplay() { adjustments = [:] }
+    /// Every hand-set window and gamma goes: a new dataset.
+    package func resetDisplay() {
+        adjustments = [:]
+    }
+
+    /// The hand-set window and gamma of one kind of result go: a reconstruction whose next product has another range. A strain's stay.
+    package func resetDisplay(of kind: String) { adjustments[kind] = nil }
+
 
     /// The share of the points whose value lies outside the window, 0 to 1. For a quantity the bar says it: its ends then stand for
     /// every value beyond them.

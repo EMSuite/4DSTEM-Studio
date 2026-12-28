@@ -119,15 +119,16 @@ let P4_KNOWN_BOUND: Float = 0.001
 /// **MEASURED, NOT CHOSEN.** 2026-08-19, Apple M3 / macOS 27: worst deviation
 /// **0.3367424 px** at scan position 0, where the kernel reported (y 15.337,
 /// x 16.663) for a disk the fixture centred at (y 15, x 17). Same root cause as
-/// P4 — the coarse grid of the former `Shaders/OriginMeasure.metal` (CuboKit's `cubo_measure_origin` is the same algorithm) is pinned to the
-/// detector origin, so the CoM window is seeded off-centre.
+/// P4 — the coarse grid of the former `Shaders/OriginMeasure.metal` was pinned to the
+/// detector origin, so the CoM window was seeded off-centre. Since #608 the search
+/// starts at the maximum of the smoothed pattern.
 ///
 /// 0.40 is that plus headroom, and deliberately well under 1 px: a constant-bias
 /// regression of the kind this check exists for moves by a whole pixel or more.
 /// Gate B's `+1.0f` experiment passed every other check in this file, and fails
 /// this one by a factor of two and a half.
 ///
-/// Goes DOWN when S13 lands an equivariant coarse step. Never up.
+/// Goes down when it is measured again. Never up.
 let ORIGIN_ABSOLUTE_BOUND: Float = 0.40
 
 var failures: [String] = []
@@ -919,9 +920,8 @@ func describe(_ peak: BraggPeak) -> String {
     /// 9.5e-7 px on this fixture, and the bound is 1e-3 px. Negative controls
     /// the same day (Gate B mutation log): the old kernel reads 0.61 px here,
     /// a single-pass variant of the new one 0.016 px — both above the bound.
-    /// The coarse step's grid dependence itself is unchanged and still matters
-    /// when the window cannot reach the beam (an r underestimated so far that
-    /// the window sits inside a flat plateau).
+    /// Since #608 the search starts at the maximum of the smoothed pattern, not at
+    /// the brightest block.
     static func originTranslationEquivariance() async throws {
         let qy = 32, qx = 36
         let radius: Float = 3
@@ -973,7 +973,7 @@ func describe(_ peak: BraggPeak) -> String {
               "P4 equivariance: the origin measurement's translation error is \(worstDeviation) px, "
               + "above the bound of \(P4_KNOWN_BOUND) px (\(worstCase)). The iterated centre of mass in "
               + "CuboKit's iterated-window estimator made this exact on 2026-09-05; a failure here means the "
-              + "measurement depends on where the beam sits in the coarse block grid again.")
+              + "measurement depends on where the beam sits on the pixel grid again.")
     }
 
     /// A handful of scan crops per fixture, including the degenerate ones. The

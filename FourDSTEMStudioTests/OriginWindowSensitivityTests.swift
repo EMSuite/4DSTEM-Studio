@@ -28,7 +28,7 @@ final class OriginWindowSensitivityTests: XCTestCase {
     /// both readings at the same window): the compact test stays green, this
     /// one goes red.
     ///
-    /// 0.11 px since the origin starts in the middle of the ring (#608); 2.93 px from the brightest square, whose start was
+    /// 0.11 px since the origin starts near the middle of the ring (#608); 2.93 px from the brightest square, whose start was
     /// itself off the centre, and the passes run away from the centre of a ring.
     func testARingedProbeMovesWithTheWindow() async throws {
         let sensitivity = try await sensitivity(ring: true)

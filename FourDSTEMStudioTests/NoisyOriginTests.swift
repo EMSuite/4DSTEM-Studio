@@ -17,8 +17,8 @@ import DSTEMCore
 /// | 2000, 0   | 0.015 px (0.015) | 0.015 px | 0.015 | 4.00 | 0.000 |
 /// | 50, 0.5   | 0.018 px (0.018) | 0.021 px | 0.060 | 4.01 | 0.046 |
 /// | 10, 0.5   | 0.028 px (0.042) | 0.480 px | 0.257 | 4.81 | 0.676 |
-/// | 3, 0.5    | 0.40 px (2.69)   | 4.59 px  | 1.43  | 8.26 | 1.26  |
-/// | 1, 0.2    | 0.39 px (3.19)   | 2.80 px  | 2.58  | 9.13 | 2.03  |
+/// | 3, 0.5    | 0.4 px (2.69)    | 4.59 px  | 1.43  | 8.26 | 1.26  |
+/// | 1, 0.2    | 0.4 px (3.19)    | 2.80 px  | 2.58  | 9.13 | 2.03  |
 ///
 /// The brightest square pulled every pattern the same way, so the residual test alone (full-scan RMS residual at most the
 /// probe radius) trusted fits 2.7 and 3.2 px off: the residual measures scatter about the fit, not the fit's bias, and the
@@ -32,9 +32,9 @@ import DSTEMCore
 /// | 2000, 0   | 4.74  | 1.000 | 0.000 px | 0.015 px | trusted |
 /// | 50, 0.5   | 5.43  | 0.971 | 0.000 px | 0.018 px | trusted |
 /// | 10, 0.5   | 9.39  | 0.717 | 0.072 px | 0.028 px | trusted |
-/// | 5, 0.5    | 12.65 | 0.410 | 1.84 px  | 0.156 px | refused |
-/// | 3, 0.5    | 15.12 | 0.226 | 6.5 px   | 0.40 px  | refused |
-/// | 1, 0.2    | 14.82 | 0.201 | 7.3 px   | 0.39 px  | refused |
+/// | 5, 0.5    | 12.65 | 0.410 | 1.84 px  | 0.16 px  | refused |
+/// | 3, 0.5    | 15.12 | 0.226 | 6.5 px   | 0.4 px   | refused |
+/// | 1, 0.2    | 14.82 | 0.201 | 7.3 px   | 0.4 px   | refused |
 ///
 /// Window sensitivity reads 0.04 px on the in-app demo cube (Bragg spots inside the wide window, fit 0.002 px off; 0.54 px
 /// before), where the pull bound reads below 0.001 px.
@@ -85,7 +85,7 @@ final class NoisyOriginTests: XCTestCase {
         XCTAssertLessThan(try XCTUnwrap(r.pull), 0.2)
     }
 
-    /// Three and one counts per pixel: the fits are 0.40 and 0.39 px off (2.7 and 3.2 px before the start at the smoothed
+    /// Three and one counts per pixel: the fits are 0.4 px off (2.7 and 3.2 px before the start at the smoothed
     /// maximum), but nothing in the data vouches for that: the background holds four fifths of the window, and the window
     /// pull (6.5 and 7.3 px against a 1 px limit) refuses them. Break it by dropping `originWindowPullIsAcceptable` from
     /// `originFitIsSane` (the 3-count fit passes the residual test), or by the start at the brightest square (the fit error).

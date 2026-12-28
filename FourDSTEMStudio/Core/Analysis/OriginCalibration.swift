@@ -441,7 +441,7 @@ package nonisolated enum OriginCalibration {
                                                   fitFunction: fitFunction)
         guard cancellation?.isCancelled != true else { return nil }
         // A disclosure must never cost the calibration it describes: an error
-        // here (a GPU hiccup, an unreadable pattern) leaves the quantity unread.
+        // here (an unreadable pattern) leaves the quantity unread.
         // Only the centre-of-mass refine has a window; the Friedel path has none.
         var sensitivity: Float?
         if originMethod == .centreOfMass {
@@ -672,8 +672,8 @@ package nonisolated enum OriginCalibration {
     /// right for the bias because it is centred on the beam. The window, sized from the maximum pattern, holds the
     /// descan spread of the beam (the maximum pattern is the union over it).
     ///
-    /// Measured 2026-12-28 (`NoisyOriginTests`): bound 6.5 px at 3 counts per pixel (fit 0.40 px off), 7.3 px at 1
-    /// (0.39 off), 1.84 px at 5 (0.16 off), 0.072 px at 10 (0.028 off), below 0.001 px on the demo cubes.
+    /// Measured 2026-12-28 (`NoisyOriginTests`): bound 6.5 px at 3 counts per pixel (fit 0.4 px off), 7.3 px at 1
+    /// (0.4 off), 1.84 px at 5 (0.16 off), 0.072 px at 10 (0.028 off), below 0.001 px on the demo cubes.
     /// nil when there is no window pixel, no pixel outside it to read a background from, or no counts in it.
     package nonisolated static func windowPull(
         meanDP: [Float], qy: Int, qx: Int, centre: (x: Float, y: Float), windowRadius w: Float,

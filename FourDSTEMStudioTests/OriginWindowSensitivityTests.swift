@@ -9,7 +9,7 @@ import DSTEMCore
 /// A QUANTITY, never a verdict: no test here asserts a gate, because none
 /// exists. What is pinned is that the number tells the two probe shapes apart
 /// — the S14-D mechanism:
-/// a probe with a ring outside its core is moved several pixels by the window,
+/// a probe with a ring outside its core is moved about a pixel by the window,
 /// a compact one is not moved at all.
 ///
 /// The fixtures are the S14-D F2 shapes, noiseless, on a 64 x 64 detector so a
@@ -27,10 +27,13 @@ final class OriginWindowSensitivityTests: XCTestCase {
     /// Break it by returning 0 from `windowSensitivityPixels` (or by measuring
     /// both readings at the same window): the compact test stays green, this
     /// one goes red.
+    ///
+    /// 0.99 px since the origin starts at the pattern's smoothed maximum (#608); 2.93 px from the brightest square, whose
+    /// start was itself off the centre of the ring.
     func testARingedProbeMovesWithTheWindow() async throws {
         let sensitivity = try await sensitivity(ring: true)
-        XCTAssertGreaterThan(sensitivity, 1,
-                             "a probe with a ring outside its core must read > 1 px, got \(sensitivity)")
+        XCTAssertGreaterThan(sensitivity, 0.5,
+                             "a probe with a ring outside its core must read > 0.5 px, got \(sensitivity)")
     }
 
     /// `tiledRun` carries the same number — the app reads it from there. Break
@@ -47,7 +50,7 @@ final class OriginWindowSensitivityTests: XCTestCase {
             data: data, descriptor: d, probeRadius: fit.probeRadius)
         let direct = try XCTUnwrap(directRun)
         XCTAssertEqual(reported, direct, accuracy: 1e-6)
-        XCTAssertGreaterThan(reported, 1)
+        XCTAssertGreaterThan(reported, 0.5)
     }
 
     // MARK: - Fixtures

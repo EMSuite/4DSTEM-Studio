@@ -835,7 +835,7 @@ func describe(_ peak: BraggPeak) -> String {
         }
     }
 
-    /// The app's per-position origin (CuboKit's iterated-window estimator, Metal) on an in-memory cube, interleaved
+    /// The app's per-position origin (CuboKit's iterated-window estimator) on an in-memory cube, interleaved
     /// [x0, y0] per scan position (x the detector column).
     static func kitOrigins(_ pixels: [Float], ry: Int, rx: Int, qy: Int, qx: Int, radius: Float, scale: Float) async throws -> [Float] {
         let cube = try MemoryCube(shape: try CubeShape([ry, rx, qy, qx]), values: pixels)

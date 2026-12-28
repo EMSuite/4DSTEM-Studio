@@ -7,20 +7,23 @@ import DSTEMCore
 /// descan plane, Poisson counts at a chosen dose over a flat background. `noisy_origin_reference.py` draws the same
 /// cube with the same generator and runs py4DSTEM's `get_origin` and `fit_origin` on it.
 ///
-/// Measured 2026-10-31 (app = `OriginCalibration.tiledRun`, CuboKit 0.9.0; py4DSTEM = `get_origin` on `dp_max`, then
-/// `fit_origin` plane). "Fit error" is the largest distance of the fitted origin from the planted one over the scan.
+/// "Fit error" is the largest distance of the fitted origin from the planted one over the scan. The app's columns were
+/// measured on 2026-12-28 with CuboKit's own estimator on these cubes (the start at the smoothed maximum, #608) and the app's
+/// trimmed plane fit; "before" is the start at the brightest square (2026-10-31), py4DSTEM `get_origin` on `dp_max` and
+/// `fit_origin` plane.
 ///
-/// | peak, background (counts/px) | app fit error | py4DSTEM fit error | app RMS residual | app mean-pattern r | window sensitivity |
+/// | peak, background (counts/px) | app fit error (before) | py4DSTEM fit error | app RMS residual | app mean-pattern r | window sensitivity |
 /// |---|---|---|---|---|---|
-/// | 2000, 0   | 0.015 px | 0.015 px | 0.015 | 4.00 | 0.000 |
-/// | 50, 0.5   | 0.018 px | 0.021 px | 0.060 | 4.01 | 0.046 |
-/// | 10, 0.5   | 0.042 px | 0.480 px | 0.258 | 4.81 | 0.722 |
-/// | 3, 0.5    | 2.69 px  | 4.59 px  | 1.20  | 8.26 | 3.28  |
-/// | 1, 0.2    | 3.19 px  | 2.80 px  | 2.08  | 9.13 | 4.02  |
+/// | 2000, 0   | 0.015 px (0.015) | 0.015 px | 0.015 | 4.00 | 0.000 |
+/// | 50, 0.5   | 0.018 px (0.018) | 0.021 px | 0.060 | 4.01 | 0.046 |
+/// | 10, 0.5   | 0.033 px (0.042) | 0.480 px | 0.257 | 4.81 | 0.666 |
+/// | 3, 0.5    | 0.33 px (2.69)   | 4.59 px  | 3.37  | 8.26 | 1.54  |
+/// | 1, 0.2    | 0.52 px (3.19)   | 2.80 px  | 11.9  | 9.13 | 2.76  |
 ///
-/// The residual test alone (full-scan RMS residual at most the probe radius) trusts every row, including the two that
-/// are 2.7 and 3.2 px off: the residual measures scatter about the fit, not the fit's bias, and the radius it is
-/// compared with grows with the noise (8.3 px for a 4 px probe). Since 2026-10-31 the gate also reads the window pull
+/// The brightest square pulled every pattern the same way, so the residual test alone (full-scan RMS residual at most the
+/// probe radius) trusted fits 2.7 and 3.2 px off: the residual measures scatter about the fit, not the fit's bias, and the
+/// radius it is compared with grows with the noise (8.3 px for a 4 px probe). The smoothed maximum scatters evenly about the
+/// beam instead: the fit is better, the residual larger. Since 2026-10-31 the gate also reads the window pull
 /// (`OriginCalibration.windowPull`): how far background inside the origin window can have pulled the refine. Measured
 /// with the 4-pass refine, window from the max-pattern radius:
 ///
@@ -28,13 +31,13 @@ import DSTEMCore
 /// |---|---|---|---|---|---|
 /// | 2000, 0   | 4.74  | 1.000 | 0.000 px | 0.015 px | trusted |
 /// | 50, 0.5   | 5.43  | 0.971 | 0.000 px | 0.018 px | trusted |
-/// | 10, 0.5   | 9.39  | 0.717 | 0.072 px | 0.042 px | trusted |
-/// | 5, 0.5    | 12.65 | 0.410 | 1.84 px  | 0.285 px | refused |
-/// | 3, 0.5    | 15.12 | 0.226 | 6.5 px   | 2.69 px  | refused |
-/// | 1, 0.2    | 14.82 | 0.201 | 7.2 px   | 3.19 px  | refused |
+/// | 10, 0.5   | 9.39  | 0.717 | 0.072 px | 0.033 px | trusted |
+/// | 5, 0.5    | 12.65 | 0.410 | 1.84 px  | 0.143 px | refused |
+/// | 3, 0.5    | 15.12 | 0.226 | 6.5 px   | 0.33 px  | refused |
+/// | 1, 0.2    | 14.82 | 0.201 | 7.2 px   | 0.52 px  | refused |
 ///
-/// Window sensitivity tracks the bias here too, but not elsewhere: it reads 0.54 px on the in-app demo cube (Bragg
-/// spots inside the wide window, fit 0.003 px off), where the pull bound reads below 0.001 px.
+/// Window sensitivity reads 0.14 px on the in-app demo cube (Bragg spots inside the wide window, fit 0.002 px off), where the
+/// pull bound reads below 0.001 px.
 final class NoisyOriginTests: XCTestCase {
 
     private struct Run {
@@ -72,8 +75,8 @@ final class NoisyOriginTests: XCTestCase {
         }
     }
 
-    /// Ten counts per pixel in the disk: the app's iterated window stays within 0.1 px (0.042) where py4DSTEM's single
-    /// masked centre of mass is 0.48 px off. Window sensitivity reads 0.72 px, the pull bound 0.072 px: trusted.
+    /// Ten counts per pixel in the disk: the app's iterated window stays within 0.1 px (0.033) where py4DSTEM's single
+    /// masked centre of mass is 0.48 px off. Window sensitivity reads 0.67 px, the pull bound 0.072 px: trusted.
     func testLowDoseFitStaysWithinATenthOfAPixel() async throws {
         let r = try await run(peak: 10, background: 0.5)
         XCTAssertLessThan(r.fitError, 0.1)
@@ -82,19 +85,20 @@ final class NoisyOriginTests: XCTestCase {
         XCTAssertLessThan(try XCTUnwrap(r.pull), 0.2)
     }
 
-    /// Three and one counts per pixel: the fits are 2.7 and 3.2 px off, the residual test passes them, and the window
-    /// pull (6.5 and 7.2 px against a 1 px limit) refuses them. Before 2026-10-31 the gate trusted both (an expected
-    /// failure pinned it). Break it by dropping `originWindowPullIsAcceptable` from `originFitIsSane`.
-    func testTheGateDoesNotTrustABiasedFitAtVeryLowDose() async throws {
+    /// Three and one counts per pixel: the fits are 0.33 and 0.52 px off (2.7 and 3.2 px before the start at the smoothed
+    /// maximum), but nothing in the data vouches for that: the background holds four fifths of the window, and the window
+    /// pull (6.5 and 7.2 px against a 1 px limit) refuses them. Break it by dropping `originWindowPullIsAcceptable` from
+    /// `originFitIsSane` (the 3-count fit passes the residual test), or by the start at the brightest square (the fit error).
+    func testVeryLowDoseFitsTheBeamAndTheGateStillRefusesIt() async throws {
         for (peak, background) in [(3.0, 0.5), (1.0, 0.2)] {
             let r = try await run(peak: peak, background: background)
-            XCTAssertGreaterThan(r.fitError, 1, "fixture: the very-low-dose fit is meant to be biased (peak \(peak))")
-            XCTAssertGreaterThan(try XCTUnwrap(r.pull), 3, "the pull bound sees the bias (peak \(peak))")
-            XCTAssertFalse(r.sane, "the gate trusts a fit \(r.fitError) px off (peak \(peak))")
+            XCTAssertLessThan(r.fitError, 1, "peak \(peak)")
+            XCTAssertGreaterThan(try XCTUnwrap(r.pull), 3, "peak \(peak)")
+            XCTAssertFalse(r.sane, "the gate trusts a fit it cannot vouch for (peak \(peak))")
         }
     }
 
-    /// Five counts per pixel: the fit is good to 0.3 px but the bound (1.85 px) cannot show it, so the gate refuses.
+    /// Five counts per pixel: the fit is good to 0.15 px but the bound (1.85 px) cannot show it, so the gate refuses.
     /// Pinned so the conservative side of the 1 px limit is a decision on record, not a surprise.
     func testTheGateRefusesWhatItCannotVouchFor() async throws {
         let r = try await run(peak: 5, background: 0.5)
@@ -104,8 +108,8 @@ final class NoisyOriginTests: XCTestCase {
     }
 
     /// The in-app demo cube: Bragg spots at 17 and 24.5 px around a 4.5 px disk. The wide window of the sensitivity
-    /// reaches the spots (0.54 px), the shipped window does not, and the fit is 0.003 px off: a sensitivity threshold
-    /// would refuse good data, the pull bound (below 0.001 px) does not.
+    /// reaches the spots (0.14 px), the shipped window does not, and the fit is 0.002 px off; the pull bound reads below
+    /// 0.001 px.
     func testTheDemoCubeIsTrusted() async throws {
         let source = DemoFourDDataSource(includesCalibration: false)
         let d = try await source.discoverPrimaryDataset()
@@ -115,7 +119,7 @@ final class NoisyOriginTests: XCTestCase {
         calibration.origin = fit.origin
         calibration.probeRadius = fit.meanProbeRadius
         XCTAssertLessThan(try XCTUnwrap(fit.origin.windowPullBoundPixels), 0.01)
-        XCTAssertGreaterThan(try XCTUnwrap(fit.windowSensitivityPixels), 0.3, "fixture: the wide window sees the spots")
+        XCTAssertGreaterThan(try XCTUnwrap(fit.windowSensitivityPixels), 0.1, "fixture: the wide window sees the spots")
         XCTAssertTrue(calibration.originFitIsSane)
         XCTAssertNil(calibration.originFitRefusal)
     }
@@ -201,11 +205,10 @@ final class WindowPullTests: XCTestCase {
         XCTAssertEqual(Double(pull.boundPixels), pow(1 - f, 4) * 6, accuracy: 1e-5)
     }
 
-    /// The bound's passes and margin are the refine's: CuboKit's `.iteratedWindow()` defaults. Break it by changing either.
+    /// The refine is CuboKit's `.iteratedWindow()` with its default passes and margin, started where py4DSTEM starts (#608).
+    /// Break it by changing any of the three.
     func testThePassesAndMarginAreTheRefines() {
-        XCTAssertEqual(OriginEstimator.iteratedWindow(),
-                       .iteratedWindow(passes: OriginCalibration.originRefinePasses,
-                                       minimumMargin: Double(OriginCalibration.originRefineMargin), binnedCoarse: true))
+        XCTAssertEqual(OriginCalibration.originEstimator, .iteratedWindow(seed: .smoothedPeak))
     }
 
     /// No background: the beam is all of the window, nothing can pull. Negative pixels clamp to 0.

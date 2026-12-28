@@ -2,7 +2,7 @@
 //  OriginCalibration.swift
 //  Role: The origin-calibration workflow (py4DSTEM: get_probe_size,
 //        get_origin, fit_origin). The per-pattern work is CuboKit's
-//        (`OriginMeasurement`'s iterated-window estimator, Metal or CPU; the max and mean
+//        (`OriginMeasurement`'s iterated-window estimator, on the CPU; the max and mean
 //        patterns are CuboKit's too); this file holds the
 //        small CPU-side pieces — probe-size estimation on the mean pattern
 //        and the smooth 2D fit of the measured origin maps — plus the
@@ -628,6 +628,13 @@ package nonisolated enum OriginCalibration {
     package static let originRefinePasses = 4
     package static let originRefineMargin: Float = 1.5
 
+    /// Where the refine starts: the maximum of the pattern filtered with a Gaussian of the probe radius, as py4DSTEM's
+    /// `get_origin`. The kit's default, the brightest square of a fixed grid, loses a beam that lies across four squares to a
+    /// weaker Bragg disk that fills one, on every pattern alike, so that no residual shows it (#608).
+    package static let originStart = IteratedWindowSeed.smoothedPeak
+    package static let originEstimator = OriginEstimator.iteratedWindow(
+        passes: originRefinePasses, minimumMargin: Double(originRefineMargin), seed: originStart)
+
     /// The refine's window radius: `max(r · k, r + margin)`, as the kit's iterated-window estimator.
     package nonisolated static func originWindowRadius(probeRadius r: Float, radiusScale k: Float) -> Float {
         max(r * k, r + originRefineMargin)
@@ -638,14 +645,14 @@ package nonisolated enum OriginCalibration {
     /// The refine is a centre of mass over a disk of radius `windowRadius` around its previous centre `c`. With a flat
     /// background `b` filling the window, the background's own centre of mass is `c`, so one pass moves the centre to
     /// `f · beam + (1 − f) · c`, `f` the beam's share of the window's counts: the error shrinks by `(1 − f)` per pass and
-    /// after `passes` passes is at most `(1 − f)^passes` times the starting error. The start (the brightest block) is
+    /// after `passes` passes is at most `(1 − f)^passes` times the starting error. The start (`originStart`) is
     /// taken as at most a window radius off, the farthest it can be with the beam still in the window, so the bound is
-    /// `(1 − f)^passes · windowRadius`. The block-centre start is usually closer (about 0.7 · round(r)), so the bound
-    /// over-states the pull, by 2 to 7 times on the cubes measured.
+    /// `(1 − f)^passes · windowRadius`. The start is usually much closer, so the bound over-states the pull, by 2 to 20 times
+    /// on the cubes measured.
     ///
     /// Assumptions, stated because a case outside them is not covered:
-    /// - the background is roughly flat across the window, and the beam is inside the first window (a noise or
-    ///   hot-pixel argmax farther off is not covered);
+    /// - the background is roughly flat across the window, and the beam is inside the first window (a start on
+    ///   noise or on another disk farther off is not covered);
     /// - the window is not cut by the detector edge (a cut window's background pulls inward by a fixed amount the
     ///   `(1 − f)` term does not shrink);
     /// - the data are not background-subtracted: the refine clamps each pattern at 0, which turns zero-mean noise into a
@@ -664,8 +671,8 @@ package nonisolated enum OriginCalibration {
     /// right for the bias because it is centred on the beam. The window, sized from the maximum pattern, holds the
     /// descan spread of the beam (the maximum pattern is the union over it).
     ///
-    /// Measured 2026-10-31 (`NoisyOriginTests`): bound 6.5 px at 3 counts per pixel (fit 2.69 px off), 7.2 px at 1
-    /// (3.19 off), 1.84 px at 5 (0.29 off), 0.072 px at 10 (0.042 off), below 0.001 px on the demo cubes.
+    /// Measured 2026-12-28 (`NoisyOriginTests`): bound 6.5 px at 3 counts per pixel (fit 0.33 px off), 7.2 px at 1
+    /// (0.52 off), 1.84 px at 5 (0.14 off), 0.072 px at 10 (0.033 off), below 0.001 px on the demo cubes.
     /// nil when there is no window pixel, no pixel outside it to read a background from, or no counts in it.
     package nonisolated static func windowPull(
         meanDP: [Float], qy: Int, qx: Int, centre: (x: Float, y: Float), windowRadius w: Float,
@@ -705,7 +712,7 @@ package nonisolated enum OriginCalibration {
     /// finds at the caller's window (`shippedScale`, 1.2 in the app) and at a
     /// wide one (k = 2.5), over a strided sample of at most 200 scan positions
     /// bounded by 256 MB of gathered patterns: CuboVirtual's
-    /// `OriginMeasurement.windowSensitivity` (CuboKit 0.7.0, Metal path). **A quantity, not a
+    /// `OriginMeasurement.windowSensitivity`, with the origin's own start. **A quantity, not a
     /// verdict** — nothing gates on it (owner, ADR 050: no fixed window ships).
     ///
     /// Why it exists: the refine is an iterated centre of mass inside a window
@@ -722,15 +729,9 @@ package nonisolated enum OriginCalibration {
         shippedScale: Float = 1.2
     ) async throws -> Float? {
         let source = try CuboCubeSource(data, descriptor: d)
-        let value: Double?
-        do {
-            value = try await OriginMeasurement.windowSensitivity(
-                of: source, radius: Double(probeRadius), shippedScale: Double(shippedScale), path: .metal)
-        } catch CuboVirtualError.noMetalDevice {
-            value = try await OriginMeasurement.windowSensitivity(
-                of: source, radius: Double(probeRadius), shippedScale: Double(shippedScale), path: .cpu)
-        }
-        return value.map { Float($0) }
+        return try await OriginMeasurement.windowSensitivity(
+            of: source, radius: Double(probeRadius), shippedScale: Double(shippedScale), seed: originStart,
+            path: .cpu).map { Float($0) }
     }
 
     /// The Friedel path's mask: the beamstop mask auto-generated from the mean pattern (py4DSTEM get_beamstop_mask with

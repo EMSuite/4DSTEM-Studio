@@ -280,6 +280,13 @@ private struct DatasetCommands: Commands {
             }
             .disabled(appState?.descriptor == nil || appState?.datasetSession.isLoading == true)
         }
+        CommandGroup(before: .saveItem) {
+            Button(DatasetMenuWording.saveSession) {
+                if let appState { PendingEdits.run { await appState.saveSession() } }
+            }
+            .keyboardShortcut("s", modifiers: .command)
+            .disabled(appState?.maySaveSession != true)
+        }
         CommandGroup(replacing: .importExport) {
             // One name per export, the toolbar's too: "Export <what> PNG…". The figure is exported from the Results inspector, where its
             // images are ticked (SwiftUI's export panel needs a view to present from, and a menu command has none).

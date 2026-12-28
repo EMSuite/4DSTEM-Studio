@@ -75,10 +75,11 @@ extension Mac4DSTEMAgentDoor {
                   summary: "Opens a file of the Agent folder in the load configurator, as File > Open with Options… does: nothing "
                       + "is loaded until set_open_options says load. get_window's pending_open shows it once its preview is in.",
                   input: .window,
-                  parameters: [AgentParameter("path", .text, summary: "The file, relative to the Agent folder.", required: true)],
+                  parameters: [AgentParameter("path", .text, summary: "The file, relative to the Agent folder.", required: true),
+                               discardUnsavedParameter],
                   acts: true) { call in
             guard let state = call.window?.state as? AppState else { return notAWindow }
-            if let refusal = openRefusal(state) { return refusal }
+            if let refusal = openRefusal(state, discardUnsaved: call.arguments["discard_unsaved"] == "true") { return refusal }
             switch folder.resolve(call.arguments["path"] ?? "") {
             case .failure(let refusal): return .refusal(status: 404, message: refusal.message)
             case .success(let url):
@@ -86,7 +87,7 @@ extension Mac4DSTEMAgentDoor {
                     return .refusal(status: 404, message: noFileMessage(url))
                 }
                 state.statusText = "An agent opened \(quotedAgentText(url.lastPathComponent)) with options."
-                state.openFileForConfiguration(url: url)
+                state.unsavedWork.withoutAsking { state.openFileForConfiguration(url: url) }   // refused above, or meant
                 return .json(["configuring": folder.relativePath(of: url)])
             }
         },

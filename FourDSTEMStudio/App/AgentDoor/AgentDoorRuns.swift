@@ -23,14 +23,21 @@ extension Mac4DSTEMAgentDoor {
         status: 409, message: "The window is busy. Wait until get_window says busy is false, or call stop_run.")
 
     /// The refusal of a tool that would replace the window's dataset (open_file, open_file_with_options, open_demo), or nil when it
-    /// may go ahead. During an analysis it names the run (#313): the window asks the person before an open stops a run
-    /// (`RunInterruptionDialog`), and an agent neither raises that question nor stops the run by opening.
-    static func openRefusal(_ state: AppState) -> AgentToolOutput? {
+    /// may go ahead. During an analysis it names the run (#313), and results the session file does not hold are named too (#576)
+    /// unless the agent said to discard them: the window asks the person before an open stops a run or loses results
+    /// (`RunInterruptionDialog`), and an agent neither raises that question nor does either by opening.
+    static func openRefusal(_ state: AppState, discardUnsaved: Bool) -> AgentToolOutput? {
         if state.analysisIsRunning {
             return .refusal(status: 409, message: RunInterruptionWording.doorRefusal(operation: state.activeOperation))
         }
-        return state.agentBusy ? busyRefusal : nil
+        if state.agentBusy { return busyRefusal }
+        let unsaved = state.unsavedResults
+        return unsaved.isEmpty || discardUnsaved ? nil : .refusal(status: 409, message: RunInterruptionWording.doorRefusal(unsaved: unsaved))
     }
+
+    static let discardUnsavedParameter = AgentParameter(
+        "discard_unsaved", .boolean, summary: "true: open although results are not in the session file (get_window's "
+            + "session.unsaved_results); they are lost. Default false: refused, so that save_session can keep them first.")
 
     static let runTools: [AgentTool] = [
         AgentTool(name: "select_scan_position", title: "Select scan position",

@@ -278,8 +278,11 @@ enum AgentDoorCoverage {
         "sidebar.session.calibration": .seen,
         "sidebar.session.empty": .seen,
         "sidebar.session.explainer": .seen,
+        "sidebar.session.keptMap": .seen,
         "sidebar.session.result": .seen,
+        "sidebar.session.save": .tool("save_session"),
         "sidebar.session.sidecar": .seen,
+        "sidebar.session.unsaved": .seen,
         "spectroscopy.tool.\\(tool.rawValue)": .tool("select_task"),   // the EDS room's own controls: get_eds, set_eds, run_eds (#254)
         "strain.basis": .tool("set_strain"),
         "strain.component": .tool("set_strain"),

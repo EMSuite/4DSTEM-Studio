@@ -9,9 +9,10 @@ import DSTEMSession
 @testable import FourDSTEMStudio
 
 final class FiveTextItemsTests: XCTestCase {
-    /// 1. The Dataset menu says "Session", as the panel it opens does. Red before: "Session Sidecar" in all five.
+    /// 1. The Dataset menu says "Session", as the panel it opens does. Red before: "Session Sidecar" in all five of then; File > Save
+    /// Session joined them (#576).
     func testTheDatasetMenuSaysSession() {
-        XCTAssertEqual(DatasetMenuWording.all.count, 5)
+        XCTAssertEqual(DatasetMenuWording.all.count, 6)
         for title in DatasetMenuWording.all {
             XCTAssertTrue(title.contains("Session"), title)
             XCTAssertFalse(title.localizedCaseInsensitiveContains("sidecar"), title)

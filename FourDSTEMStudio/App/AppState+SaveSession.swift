@@ -133,6 +133,46 @@ extension AppState {
         }
     }
 
+    /// Takes one map out of the session file. What the window holds stays, and the next save would write it again.
+    func removeKeptMap(_ kind: StoredWorkingMap.Kind) async {
+        guard let descriptor, !isBusy else { return }
+        if let refusal = gates.sidecarRewriteRefusal() {
+            present(SimpleError(refusal))
+            return
+        }
+        let url = sessionSidecar.location(for: descriptor)
+        let calibration = sessionPixelCalibration(descriptor: descriptor)
+        let specification = loadedView.specification
+        let recipe = replay.recordForSaving
+        let source = SessionSourceStamp(sourcePath: descriptor.filePath, shape: descriptor.shape)
+        let epoch = datasetSession.epoch
+        let token = beginCancellableOperation("Session result removal", status: "Removing the \(kind.name)…")
+        defer { finishCancellableOperation(token) }
+        do {
+            let omission = try await Task.detached(priority: .userInitiated) {
+                try BraggVectorEMDWriter.removeWorkingMap(
+                    kind, qWidth: descriptor.qx, qHeight: descriptor.qy, calibration: calibration, from: url,
+                    loadSpecification: specification, replayRecord: recipe, source: source, cancellation: token)
+            }.value
+            reportLineageOmission(omission)
+            guard isCurrentOperation(token), datasetSession.epoch == epoch else { return }
+            sessionSidecar.noteWritten()
+            sessionLoadSpecification = specification
+            let inventoryError = await refreshSessionInventory(from: url) {
+                self.isCurrentOperation(token) && self.datasetSession.epoch == epoch
+            }
+            guard isCurrentOperation(token), datasetSession.epoch == epoch else { return }
+            statusText = inventoryError.map { "Removed the \(kind.name), but Results could not be refreshed: \($0)" }
+                ?? "Removed the \(kind.name) from \(url.lastPathComponent)"
+        } catch BraggVectorEMDWriter.WriterError.cancelled {
+            guard isCurrentOperation(token) else { return }
+            statusText = "Session result removal cancelled"
+        } catch {
+            guard isCurrentOperation(token) else { return }
+            present(error)
+        }
+    }
+
     /// A map the window shows and the file does not keep: a trial of a region or a preview, or a map of grains.
     private func sayWhatWasNotSaved(with maps: [WorkingMapCodec.Source]) {
         var left: [String] = []

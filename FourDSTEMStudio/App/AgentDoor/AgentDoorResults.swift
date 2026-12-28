@@ -92,6 +92,29 @@ extension Mac4DSTEMAgentDoor {
             // The write runs on; the new result is listed once it lands (get_window's session, when busy is false).
             return .json(["saving": AgentJSON.orNull(state.displayedProduct?.kind), "saved_before": savedResults(of: state)])
         },
+        AgentTool(name: "save_session", title: "Save Session",
+                  summary: "Keeps the whole analysis with this dataset in its session file, as File > Save Session does: the "
+                      + "calibration, the detected disks, the strain, orientation and phase maps as maps to work with after a "
+                      + "reopen, and the recipe. A picture for Results is save_to_session. get_window's session names what the file "
+                      + "holds (kept_maps) and what it does not (unsaved_results); last_run says how the save ended.",
+                  input: .window,
+                  parameters: [AgentParameter("ask_person", .boolean, summary: "true: when this dataset's session file has no place yet "
+                                                  + "and the dataset is outside the Agent folder, the Mac's Save dialog asks the person.")],
+                  acts: true) { call in
+            guard let state = call.window?.state as? AppState else { return notAWindow }
+            guard !state.agentBusy else { return busyRefusal }
+            guard state.descriptor != nil else { return .refusal(status: 404, message: "This window has no dataset open.") }
+            if let reason = state.gates.sidecarRewriteRefusal() { return .refusal(status: 409, message: reason) }
+            if let refusal = prepareSidecarPlace(state, askPerson: call.arguments["ask_person"] == "true") {
+                return .refusal(status: refusal.status, message: refusal.message)
+            }
+            state.statusText = "An agent saves the session."
+            let unsaved = state.unsavedResults.map(\.rawValue)
+            let id = state.agentRunWithOutcome("save_session") {
+                await state.saveSession() ? .published : .failed(state.errorMessage ?? state.statusText)
+            }
+            return .json(["saving": true, "unsaved_before": unsaved, "run_id": id])
+        },
         AgentTool(name: "export_result", title: "Export result",
                   summary: "Writes the displayed result into the Agent folder as the Export menu does: data (the numbers behind "
                       + "the view, an EMD RealSlice .h5; for the phase map, the phase label, verdict, distance, contrast and matched count of every "

@@ -228,6 +228,7 @@ struct SpectroscopySidebarSections: View {
 struct SessionSection: View {
     @Environment(AppState.self) private var appState
     @Binding var pendingResultRemoval: SessionResultDescriptor?
+    @State private var pendingMapRemoval: StoredWorkingMap.Kind?
 
     var body: some View {
         if let descriptor = appState.descriptor, descriptor.is4D {
@@ -258,6 +259,7 @@ struct SessionSection: View {
 
             Section {
                 warnings
+                unsaved
                 inventory
             } header: {
                 // The identifier is the heading's alone (#164): on the Section it reached every row and replaced
@@ -318,6 +320,54 @@ struct SessionSection: View {
         .help(shown.help)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier(shown.identifier)
+    }
+
+    /// Finished results the session file does not hold yet, and the command that keeps them (#576): in view from the moment a run ends,
+    /// so nobody learns it from the question when the window closes.
+    @ViewBuilder
+    private var unsaved: some View {
+        let items = appState.unsavedResults
+        if !items.isEmpty {
+            VStack(alignment: .leading, spacing: 4) {
+                Label("Not saved: \(UnsavedWork.list(items))", systemImage: "circle.dotted")
+                    .font(.caption)
+                    .imageScale(.small)
+                    .lineLimit(nil)
+                    .help("Save Session keeps the calibration, the disks and the maps with this dataset, ready to work with when it is opened again.")
+                    .accessibilityIdentifier("sidebar.session.unsaved")
+                Button(DatasetMenuWording.saveSession) { PendingEdits.run { await appState.saveSession() } }
+                    .controlSize(.small)
+                    .disabled(!appState.maySaveSession)
+                    .help(appState.isBusy ? "Wait for the running analysis, or stop it first."
+                          : appState.gates.sidecarRewriteRefusal() ?? "File › Save Session (⌘S)")
+                    .accessibilityIdentifier("sidebar.session.save")
+            }
+        }
+    }
+
+    /// A map the file keeps as a map. Remove sits in its context menu, as for a saved result, and asks: a phase map takes hours.
+    private func keptMapRow(_ kind: StoredWorkingMap.Kind) -> some View {
+        let name = kind.name.prefix(1).uppercased() + kind.name.dropFirst()
+        return Label(name, systemImage: "tablecells")
+            .font(.caption)
+            .imageScale(.small)
+            .lineLimit(1)
+            .help("\(name) with every value and its run's settings. It is ready to work with when the dataset opens.")
+            .contextMenu {
+                Button(role: .destructive) { pendingMapRemoval = kind } label: { Label("Remove \(name)", systemImage: "trash") }
+                    .disabled(appState.isBusy || !appState.gates.mayWriteSidecar)
+            }
+            .confirmationDialog("Remove the \(kind.name) from the session file?", isPresented: Binding(
+                get: { pendingMapRemoval == kind }, set: { if !$0 { pendingMapRemoval = nil } })) {
+                Button("Remove", role: .destructive) {
+                    pendingMapRemoval = nil
+                    PendingEdits.run { await appState.removeKeptMap(kind) }
+                }
+                Button("Cancel", role: .cancel) { pendingMapRemoval = nil }
+            } message: {
+                Text("Saved pictures of it stay in Results. Making it again takes another run.")
+            }
+            .accessibilityIdentifier("sidebar.session.keptMap")
     }
 
     /// What the sidecar holds — on the left, so the user sees what came
@@ -381,12 +431,13 @@ struct SessionSection: View {
                     .imageScale(.small)
                     .accessibilityIdentifier("sidebar.session.braggVectors")
             }
+            ForEach(appState.sessionInventory.workingMaps, id: \.self) { keptMapRow($0) }
             ForEach(appState.sessionInventory.results) { result in
                 savedResultRow(
                     result, isCurrent: result.id == appState.sessionInventory.currentResultID
                 )
             }
-        } else if appState.sessionSidecar.mayClaimNothingSaved(hasSidecar: appState.sessionInventory.hasSidecar) {
+        } else if appState.sessionSidecar.mayClaimNothingSaved(hasSidecar: appState.sessionInventory.hasSidecar), appState.unsavedResults.isEmpty {
             // Not under "could not be read": a session IS saved there (review 2026-10-02 e10).
             Text("Nothing saved yet")
                 .font(.caption)

@@ -415,7 +415,8 @@ extension AppState {
                 "maximum_per_position": summary.maximumPeakCount,
                 "positions_without_disks": summary.zeroPeakPositionCount,
                 "positions_at_the_maximum": summary.atMaximumPositionCount,
-                "positions_failed": completedDiskSummary == nil ? NSNull() as Any : summary.failedPositionCount as Any,   // not saved (#569)
+                "positions_failed": completedDiskSummary == nil && summary.failedPositionCount == 0
+                    ? NSNull() as Any : summary.failedPositionCount as Any,   // a session file names the count only when there is one (#569)
                 "warnings": summary.warnings,
             ] as [String: Any]
         }
@@ -433,6 +434,9 @@ extension AppState {
                 ["id": saved.id, "kind": saved.kind, "name": saved.displayName, "width": saved.width, "height": saved.height,
                  "value_units": saved.valueUnits, "provenance": saved.provenance] as [String: Any]
             },
+            // The analyses whose maps the file holds as maps, not pictures; and the finished results it does not hold (#576).
+            "kept_maps": sessionInventory.workingMaps.map(\.rawValue),
+            "unsaved_results": unsavedResults.map(\.rawValue),
             "recipe_steps": replay.record.steps.map(\.kind),
         ]
     }

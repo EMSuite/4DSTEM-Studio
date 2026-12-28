@@ -73,10 +73,11 @@ extension Mac4DSTEMAgentDoor {
                   parameters: [AgentParameter("path", .text, summary: "The file, relative to the Agent folder, as list_agent_folder "
                                                   + "names it.", required: true),
                                AgentParameter("without_session", .boolean, summary: "Leave the saved session aside for this open "
-                                                  + "(default false): a fresh start on the same file.")],
+                                                  + "(default false): a fresh start on the same file."),
+                               discardUnsavedParameter],
                   acts: true) { call in
             guard let state = call.window?.state as? AppState else { return notAWindow }
-            if let refusal = openRefusal(state) { return refusal }
+            if let refusal = openRefusal(state, discardUnsaved: call.arguments["discard_unsaved"] == "true") { return refusal }
             let file: URL
             switch folder.resolve(call.arguments["path"] ?? "") {
             case .success(let url): file = url

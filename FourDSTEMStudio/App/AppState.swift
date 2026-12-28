@@ -908,10 +908,11 @@ final class AppState {
             + ((completedDiskSummary ?? restoredDiskSummary)?.warnings ?? []).map { "Disk detection: " + $0 }
     }
 
-    /// Why the displayed result's badge reads as it does: its recorded reasons, and the missing ellipse of a strain map. The
+    /// Why the displayed result's badge reads as it does: its recorded reasons, and the missing ellipse or rotation of a strain map. The
     /// badge's tooltip, the inspector and the agent door show this one text; nil when there is nothing to say.
     var displayedStatusNote: String? {
-        let parts = [displayedProduct?.provenance[ProductQuantitativeVerdict.reasonKey], strainWithoutEllipseNote]
+        let parts = [displayedProduct?.provenance[ProductQuantitativeVerdict.reasonKey], strainWithoutEllipseNote,
+                     strainAlongDetectorAxesNote]
             .compactMap { $0 }
         return parts.isEmpty ? nil : parts.joined(separator: " ")
     }
@@ -1119,10 +1120,14 @@ final class AppState {
     /// ⌘O, a double Finder open, an agent's open_file) both passed a guard on it alone.
     private(set) var openInFlight = false
     /// Owner: the run guard (`AppState+RunGuard.swift`, #313). The question asked before closing the window, opening another file
-    /// or quitting stops a running analysis; nil when none is asked.
+    /// or quitting stops a running analysis or loses results; nil when none is asked.
     var pendingRunInterruption: RunInterruption?
+    /// The results that took a run to get, for that question (#583): each full run reports its own when it lands.
+    @ObservationIgnored let unsavedWork = UnsavedWork()
     /// Closes this window without asking again, set by the window (`WindowCloseGuard`); the run guard calls it once confirmed.
     @ObservationIgnored var closeWindowWithoutAsking: (() -> Void)?
+    /// Shows this window in front, out of the Dock if it is minimized; set by the window's `WindowCloseGuard`.
+    @ObservationIgnored var bringWindowForward: (() -> Void)?
     /// Why the last compute step failed (`presentComputeFailure`), until the next operation begins: the agent door's
     /// `operation.error` for a step that failed after it started (mac4DSTEM#266, #323). The person reads it in the status line.
     var lastComputeFailure: String?
@@ -1572,7 +1577,7 @@ final class AppState {
         if isBusy, SessionSidecarLocator.isSaveInFlight(activeOperation) {
             statusText = "Still saving the session file — open \(url.lastPathComponent) when the save finishes"; return
         }
-        if askBeforeInterruptingRun(.open(url, configure: false)) { return }   // a running analysis is asked about first (#313)
+        if askBeforeInterruptingRun(.open(url, configure: false)) { return }   // a run or its results would go (#313, #583)
         guard claimOpen() else { return }
         Task { await openFileAsync(url: url, claimed: true) }
     }

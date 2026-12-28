@@ -41,8 +41,9 @@ let package = Package(
     // TOGETHER and never apart: a process that linked an older SpectroKit's HDF5Serial beside FormatoKit's would have
     // two locks around one libhdf5 that is not thread-safe. SpectroKit 0.7.0 takes FormatoKit 0.4.0..<0.6.0;
     // since 0.4.0 FormatoKit ships libhdf5 as three dynamic-framework XCFrameworks (FormatoLibHDF5, FormatoLibSZ, FormatoLibAEC) that Xcode
-    // embeds in Contents/Frameworks and signs with the app's identity. Version ranges up to the next major; the two Package.resolved files
-    // (this package's and the Xcode workspace's) hold the versions built, and a package update moves them.
+    // embeds in Contents/Frameworks and signs with the app's identity. Every package comes from its branch `integration` while no kit is
+    // released (EMSuite process/integration.md); the two Package.resolved files (this package's and the Xcode workspace's) hold the
+    // exact commits built, and a `chore(deps):` pull request moves them. Before a release these are version ranges again.
     dependencies: [
         .package(url: "https://github.com/EMSuite/SpectroKit", branch: "integration"),
         .package(url: "https://github.com/EMSuite/FormatoKit", branch: "integration"),

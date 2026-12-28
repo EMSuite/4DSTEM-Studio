@@ -307,12 +307,14 @@ mac4dstem_sources() {
         want+=("${KIT_FLAGS[@]}")
         kit_module "$repo" CuboKit CuboVirtual CuboBragg   # DiskDetector is a facade over CuboBragg's BraggDetector (CuboKit 0.6.0)
         want+=("${KIT_FLAGS[@]}")
-        mac4dstem_sources "$repo" cube
+        # VirtualDetector takes the origin's start from OriginCalibration (#608), whose OriginMaps is in Calibration.swift.
+        mac4dstem_sources "$repo" cube calibration
         want+=(
           "${MAC4DSTEM_SOURCES[@]}"
           "$core/Analysis/ProbeKernel.swift"
           "$core/Analysis/DiskDetection.swift"
           "$core/Analysis/TiledDiskDetection.swift"
+          "$core/Analysis/OriginCalibration.swift"
           "$core/Analysis/VirtualDetector.swift"
         )
         ;;
@@ -354,7 +356,6 @@ mac4dstem_sources() {
         mac4dstem_sources "$repo" readers analysis calibration
         want+=(
           "${MAC4DSTEM_SOURCES[@]}"
-          "$core/Analysis/OriginCalibration.swift"
           "$core/Analysis/QCalibration.swift"
           "$core/Analysis/OrientationResult.swift"
           "$core/Crystal/Crystal.swift"

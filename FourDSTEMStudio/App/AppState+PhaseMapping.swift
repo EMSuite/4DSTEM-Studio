@@ -226,10 +226,13 @@ extension AppState {
             }.value
         } catch is CancellationError {
             return .cancelled
-        } catch let failure as PhaseReferenceLibrary.Failure {
-            return .failed(Self.phaseLibraryFailureMessage(failure))
         } catch {
-            return .failed(Self.errorDetail(error))
+            guard epoch == datasetSession.epoch else {
+                return .failed("The dataset changed while phase mapping was running.")
+            }
+            let reason = (error as? PhaseReferenceLibrary.Failure).map(Self.phaseLibraryFailureMessage) ?? Self.errorDetail(error)
+            statusText = reason   // the status line says "Building…" by now, so the reason is not shown for us
+            return .failed(reason)
         }
         guard epoch == datasetSession.epoch else {
             return .failed("The dataset changed while phase mapping was running.")

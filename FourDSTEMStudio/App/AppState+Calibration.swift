@@ -209,8 +209,8 @@ extension AppState {
                 try OriginCalibration.fromBraggPeaks(vectors, qy: d.qy, qx: d.qx, fitFunction: fitFn)
             }.value
         } catch {
-            guard epoch == datasetSession.epoch, !cancellation.isCancelled else { return }
-            presentComputeFailure(error)
+            guard epoch == datasetSession.epoch else { return }
+            if cancellation.isCancelled { statusText = Self.originCancelledStatus } else { presentComputeFailure(error) }
             return
         }
         guard epoch == datasetSession.epoch else { return }

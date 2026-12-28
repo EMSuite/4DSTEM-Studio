@@ -107,7 +107,7 @@ extension AppState {
 
     static let originCancelledStatus = "Origin calibration cancelled"
     static let statisticsCancelledStatus = "DP statistics cancelled"
-    static let vacuumCancelledStatus = "Vacuum probe kernel cancelled; the kernel before it stays"
+    static let vacuumCancelledStatus = "Vacuum probe kernel cancelled; nothing changed"
 
     /// Says why no kernel was built and gives it as the outcome.
     private func kernelFailure(_ reason: String) -> AnalysisRunOutcome {

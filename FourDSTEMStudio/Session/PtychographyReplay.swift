@@ -182,10 +182,10 @@ extension ReplayStepPlan {
         /// voltage) and the rotation round-trip through the record exactly
         /// (`String(Double)` is lossless), so they take a tolerance that only
         /// absorbs a unit conversion's last bits. The origin is re-referenced
-        /// in Float, and a fitted mean is a Float sum over every scan position
-        /// (about 1e-3 px of rounding on a 512² scan); 1e-2 px is far below
-        /// anything that moves a reconstruction
-        /// and far above Float rounding at detector sizes.
+        /// in Float, and 1e-2 px is far below anything that moves a
+        /// reconstruction and far above Float rounding at detector sizes.
+        /// A run recorded before 5.6.0 on a large scan used a mean summed in
+        /// Float, up to 0.07 px off at 512² (#575); its replay is refused.
         package nonisolated static let reciprocalRelativeTolerance = ACOMReplayPlan.scaleRelativeTolerance
         package nonisolated static let typedRelativeTolerance = 1e-6
         package nonisolated static let rotationToleranceRad = 1e-6

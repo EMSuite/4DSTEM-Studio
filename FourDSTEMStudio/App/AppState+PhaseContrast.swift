@@ -506,7 +506,9 @@ extension AppState {
             presentPhaseContrastFailure(error)
             return .failed(error.localizedDescription)
         }
-        guard let probeRadiusPixels = ptychographyProbeRadius, probeRadiusPixels <= Float(min(descriptor.qy, descriptor.qx)) / 2 else {
+        // The upper limit is for new runs: a recorded one replays with the radius it ran with.
+        guard let probeRadiusPixels = ptychographyProbeRadius,
+              replaying || probeRadiusPixels <= Float(min(descriptor.qy, descriptor.qx)) / 2 else {
             let reason = ptychographyProbeRadius == nil
                 ? "Ptychography needs the probe radius. Run Calibrate Origin in Prepare, or type it in the task's settings."
                 : "The probe radius is larger than half the detector. Type the radius of the bright-field disk in pixels."

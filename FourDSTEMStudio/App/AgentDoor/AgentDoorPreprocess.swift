@@ -86,7 +86,8 @@ extension Mac4DSTEMAgentDoor {
                     return .refusal(status: 404, message: noFileMessage(url))
                 }
                 state.statusText = "An agent opened \(quotedAgentText(url.lastPathComponent)) with options."
-                state.openFileForConfiguration(url: url)
+                // An agent never raises the person's question (#313): a run was refused above, results give way as in open_file.
+                state.unsavedWork.withoutAsking { state.openFileForConfiguration(url: url) }
                 return .json(["configuring": folder.relativePath(of: url)])
             }
         },

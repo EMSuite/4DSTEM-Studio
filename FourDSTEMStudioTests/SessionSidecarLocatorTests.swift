@@ -17,6 +17,7 @@
 import XCTest
 import DSTEMCore
 import DSTEMSession
+import FormatoHDF5
 @testable import FourDSTEMStudio
 
 @MainActor
@@ -103,45 +104,37 @@ final class SessionSidecarLocatorTests: XCTestCase {
 
     // MARK: Telling a refusal from an absence
 
-    /// The string is the one the app actually printed on 2026-08-19 at 09:34:27,
-    /// copied verbatim rather than paraphrased — a classifier tested against a
-    /// tidied-up version of its input is testing the tidying. Only the home-directory
-    /// path is anonymised; the classifier reads `errno = 1`, not the path.
-    private static let observedDenial = """
-        HDF5 failed while opening the session sidecar — HDF5 reported: unable to open file: \
-        name = '/Users/someone/data/\
-        training_dataset/sim_Au_data_all_binned.mac4dstem.h5', errno = 1, \
-        error message = 'Operation not permitted', flags = 0, o_flags = 0
-        """
+    /// What the app gets when the system refuses a session file, made by the call that makes it: FormatoKit's error through
+    /// `openFailure`. A text written here went on passing for two months after the reader had stopped producing it.
+    /// `tools/harnesses/sidecar-error-detail-test` holds the same against a file a real sandbox refuses.
+    private static func refusal(errno code: Int32) -> Error {
+        BraggVectorEMDWriter.openFailure("opening the session file", HDF5FileError.notPermitted(String(cString: strerror(code))))
+    }
 
-    /// Breaking the marker in `SessionSidecarLocator.swift` (`"errno = 1,"` →
-    /// `"errno = 13,"`) fails this and passes the EACCES test below — which is
-    /// precisely the mistake `tools/harnesses/sidecar-error-detail-test` shipped in its
-    /// first version and Gate B caught: EPERM is the sandbox, EACCES is an
-    /// ordinary POSIX permission problem, and swapping them sends the diagnosis
-    /// the other way.
-    func testTheObservedSandboxDenialIsClassifiedAsNotPermitted() {
-        let failure = SessionSidecarReadFailure.classify(
-            SimpleError(Self.observedDenial)
-        )
-        XCTAssertEqual(failure, .notPermitted,
-                       "errno 1 / EPERM is the sandbox refusing a file the app was never granted")
+    /// Red before: `classify` looked for "errno = 1," in a text that says "Operation not permitted", so a refused session read as
+    /// damaged and Allow Access… never showed. Mutation: `openFailure` maps EPERM to `.hdf5` - red.
+    func testASandboxRefusalIsClassifiedAsNotPermitted() {
+        let denial = Self.refusal(errno: EPERM)
+        XCTAssertEqual(SessionSidecarReadFailure.classify(denial), .notPermitted,
+                       "EPERM is the sandbox refusing a file the app was never granted")
 
-        let reason = SessionSidecarReadFailure.reason(sidecar: "sim_Au.mac4dstem.h5", error: SimpleError(Self.observedDenial))
+        let reason = SessionSidecarReadFailure.reason(sidecar: "sim_Au.mac4dstem.h5", error: denial)
         XCTAssertTrue(reason.contains("not been granted access"),
                       "the message must name the cause, not the mechanism")
         XCTAssertTrue(reason.contains("Allow Access"),
                       "and it must name the remedy that exists — a refusal the user cannot act on is just a log line "
                       + "(the old one pointed at a save, which the unreadable sidecar's own gate refuses)")
         XCTAssertFalse(reason.contains("Save Calibration"), "the stale remedy is gone")
+        XCTAssertTrue(denial.localizedDescription.contains("opening the session file"), "the log keeps what was being done")
+        XCTAssertTrue(denial.localizedDescription.contains(String(cString: strerror(EPERM))), "and the system's own reason")
     }
 
+    /// EPERM is the sandbox, EACCES an ordinary POSIX permission problem; swapping them sends the diagnosis the other way.
     func testAnOrdinaryPermissionErrorIsNotReportedAsASandboxDenial() {
-        let posix = "unable to open file: name = '/tmp/x.mac4dstem.h5', errno = 13, "
-            + "error message = 'Permission denied', flags = 0, o_flags = 0"
-        XCTAssertEqual(SessionSidecarReadFailure.classify(SimpleError(posix)), .unreadable,
-                       "EACCES is a chmod problem, not the sandbox; telling the user to re-save "
-                       + "would send them somewhere that cannot help")
+        XCTAssertEqual(SessionSidecarReadFailure.classify(Self.refusal(errno: EACCES)), .unreadable,
+                       "EACCES is a chmod problem, not the sandbox; granting access again cannot help")
+        let damaged = BraggVectorEMDWriter.openFailure("opening the session file", HDF5FileError.cannotOpen("file signature not found"))
+        XCTAssertEqual(SessionSidecarReadFailure.classify(damaged), .unreadable, "a damaged file is not the sandbox's refusal either")
     }
 
     // MARK: The silent full-extent load — the defect S1 actually fixed
@@ -160,7 +153,7 @@ final class SessionSidecarLocatorTests: XCTestCase {
     /// stayed GREEN, which is why this test exists at all.
     func testARefusedReadIsNeverReportedAsNoRecordedCrop() {
         let outcome = SessionSidecarLocator.recordedOutcome(
-            from: .failure(SimpleError(Self.observedDenial)), sidecar: "sim_Au.mac4dstem.h5"
+            from: .failure(Self.refusal(errno: EPERM)), sidecar: "sim_Au.mac4dstem.h5"
         )
         XCTAssertNotEqual(outcome, .noneRecorded,
                           "a session file that could not be read is not a session file that recorded nothing — "
@@ -348,11 +341,5 @@ final class SessionSidecarLocatorTests: XCTestCase {
             "the inspector must name the companion the app actually reads. Naming the "
             + "derived sibling instead would be a plausible wrong answer, because that "
             + "file usually still exists on disk carrying an older session")
-    }
-
-    func testACorruptSidecarIsNotReportedAsASandboxDenial() {
-        let corrupt = "HDF5 failed while opening the session file — HDF5 reported: "
-            + "file signature not found"
-        XCTAssertEqual(SessionSidecarReadFailure.classify(SimpleError(corrupt)), .unreadable)
     }
 }

@@ -1,7 +1,7 @@
 //
 //  RunInterruptionTests.swift
 //  #313: closing the window, opening another file or quitting while an analysis runs asks first; nothing is asked when no run is
-//  in flight. Each test names the mutation it was broken on.
+//  in flight. The results of finished runs are `UnsavedResultsQuestionTests`. Each test names the mutation it was broken on.
 //
 
 import AppKit

@@ -303,6 +303,7 @@ extension AppState {
                 "\($0.displayName): " + String(format: "%.3g", $0.excitationSlabInvAngstrom ?? referenceSettings.excitationSlabInvAngstrom)
             }
         ), library: library)
+        unsavedWork.landed(.phase)
 
         // Recorded BEFORE the map is published, so the map names this run
         // (`lineage_step`, ADR 047 R2) — `publishProduct` reads it.

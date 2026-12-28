@@ -29,9 +29,11 @@ final class TaskRowPhaseProductTests: XCTestCase {
 
         var outcome = await state.prepareParallaxPreview()
         XCTAssertEqual(outcome, .published, state.statusText)
+        XCTAssertEqual(state.unsavedResults, [], "the preview is one pass over the patterns (#583)")
         while state.phaseContrast.parallaxAlignment?.isComplete != true {
             outcome = await state.alignParallaxNextLevel()
             guard outcome == .published else { return XCTFail(state.statusText) }
+            XCTAssertEqual(state.unsavedResults, [.parallax], "another dataset would lose the alignment, so it is asked about (#583)")
         }
         XCTAssertEqual(state.fitParallaxAberrations(), .published, state.statusText)
         state.phaseContrast.parallaxDepthPlaneCount = 3
@@ -56,6 +58,7 @@ final class TaskRowPhaseProductTests: XCTestCase {
         XCTAssertEqual(outcome, .published, state.statusText)
         XCTAssertEqual(state.taskProductState(for: .singleslicePtychography), .current,
                        "the row reads the held reconstruction as current")
+        XCTAssertEqual(state.unsavedResults, [.ptychography], "another dataset would lose it, so it is asked about (#583)")
 
         state.ptychography.iterations = 2
         let reason = try XCTUnwrap(state.taskProductState(for: .singleslicePtychography).staleReason,

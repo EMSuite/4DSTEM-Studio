@@ -1,8 +1,8 @@
 //
 //  RunInterruptionDialog.swift
-//  Role: The question "Stop <analysis>?" before closing the window, opening another file in it or quitting stops a running
-//        analysis (#313). Hosted on the dataset window, like `ReopenWithoutSessionDialog`; the flag it shows is
-//        `AppState.pendingRunInterruption`. `WindowCloseGuard` asks it for the window's close button and ⌘W.
+//  Role: The question before closing the window, opening another file in it or quitting stops a running analysis (#313) or loses
+//        results (#583). Its words are `RunInterruptionWording`'s. Hosted on the dataset window, like `ReopenWithoutSessionDialog`;
+//        the flag it shows is `AppState.pendingRunInterruption`. `WindowCloseGuard` asks it for the window's close button and ⌘W.
 //
 
 import AppKit
@@ -14,7 +14,7 @@ private struct RunInterruptionDialog: ViewModifier {
     func body(content: Content) -> some View {
         let action = appState.pendingRunInterruption
         content.confirmationDialog(
-            RunInterruptionWording.title(operation: appState.activeOperation),
+            action.map { appState.interruptionQuestion($0).title } ?? RunInterruptionWording.title(operation: nil),
             isPresented: Binding(
                 get: { appState.pendingRunInterruption != nil },
                 set: { if !$0 { appState.dismissRunInterruption() } }
@@ -22,12 +22,12 @@ private struct RunInterruptionDialog: ViewModifier {
             titleVisibility: .visible,
             presenting: action
         ) { action in
-            Button(RunInterruptionWording.confirmButton(action), role: .destructive) {
-                appState.confirmRunInterruption()
+            Button(appState.interruptionQuestion(action).goAhead, role: .destructive) {
+                appState.confirmRunInterruption(action)
             }
             Button("Cancel", role: .cancel) { appState.dismissRunInterruption() }
         } message: { action in
-            Text(RunInterruptionWording.message(action, operation: appState.activeOperation))
+            Text(appState.interruptionQuestion(action).message)
         }
     }
 }
@@ -58,6 +58,11 @@ struct WindowCloseGuard: NSViewRepresentable {
             self.proxy = proxy
             window.delegate = proxy
             appState.closeWindowWithoutAsking = { [weak window] in window?.close() }
+            appState.bringWindowForward = { [weak window] in
+                NSApp.activate()   // Quit from the Dock of a hidden app
+                if window?.isMiniaturized == true { window?.deminiaturize(nil) }
+                window?.makeKeyAndOrderFront(nil)
+            }
         }
     }
 
@@ -86,7 +91,7 @@ struct WindowCloseGuard: NSViewRepresentable {
     }
 }
 
-/// Quit (⌘Q) asks the same question while a window runs an analysis (`RunGuard`). AppKit: SwiftUI has no quit confirmation.
+/// Quit (⌘Q) asks the same question while a window runs an analysis or would lose results (`RunGuard`). AppKit: SwiftUI has no quit confirmation.
 final class Mac4DSTEMAppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         RunGuard.shouldTerminate { sender.reply(toApplicationShouldTerminate: $0) }
@@ -94,7 +99,7 @@ final class Mac4DSTEMAppDelegate: NSObject, NSApplicationDelegate {
 }
 
 extension View {
-    /// Hosts the "Stop <analysis>?" question for `appState`'s window, and asks it before the window closes.
+    /// Hosts the question about a running analysis or results that would be lost for `appState`'s window, and asks it before the window closes.
     func runInterruptionDialog(_ appState: AppState) -> some View {
         modifier(RunInterruptionDialog(appState: appState))
             .background(WindowCloseGuard(appState: appState).frame(width: 0, height: 0).accessibilityHidden(true))

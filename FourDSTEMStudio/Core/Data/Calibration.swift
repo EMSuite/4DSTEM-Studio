@@ -436,7 +436,8 @@ package struct CalibrationReadinessReport: Equatable, Sendable {
         return radius.isFinite && radius > 0 ? radius : nil
     }
 
-    /// A typed probe radius departs from the optics' by more than this fraction (#511): a typo or a wrong Q scale, flagged.
+    /// A typed probe radius departs from the optics' by more than this fraction (#511): a typo or a wrong Q scale, flagged. Single-slice
+    /// ptychography names a measured one by the same measure (`AppState.ptychographyExpectedRadiusOffer`, #587).
     package static let typedProbeRadiusTolerance = 0.2
 
     package static func make(
@@ -500,7 +501,8 @@ package struct CalibrationReadinessReport: Equatable, Sendable {
             originDetail += " · Friedel fit over the 1\u{00A0}px limit (not for quantitative use)"
         }
         // Under a beam stop the Bragg-peak origin has no direct beam to find; the stop's own remedy above is the one hint (#454).
-        if provenance.suggestsOriginFromBraggPeaks, calibration.originBeamStopIsAcceptable {
+        // The hint judges the last fit, so it goes with it when the origin is set by hand (#584).
+        if provenance.suggestsOriginFromBraggPeaks, calibration.originBeamStopIsAcceptable, calibration.originProvenance != .manual {
             // Two reasons set it (`AppState.calibrateOrigin`): a spot pattern, or a centre of mass scattered over 1 px (#324).
             // A scattered fit alone does not tell a spot pattern from atomic-resolution data, where there are no Bragg disks
             // and the scatter is the signal, so that hint names the case it serves (#459).

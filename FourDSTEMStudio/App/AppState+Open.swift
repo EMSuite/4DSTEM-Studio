@@ -20,7 +20,11 @@ extension AppState {
     func openFileForConfiguration(url: URL, preprocess: Bool = false) {
         // A Preprocess source is only read into a sheet, never opened as this window's document.
         if !preprocess, routesOpenToNewWindow(url, configure: true) { return }
-        if !preprocess, askBeforeInterruptingRun(.open(url, configure: true)) { return }   // a running analysis is asked about first (#313)
+        // As `openFile`: the load's own busy state would hide a save in flight, and Load would cancel it unwritten.
+        if !preprocess, sessionSaveIsInFlight {
+            statusText = "Still saving the session file — open \(url.lastPathComponent) when the save finishes"; return
+        }
+        if !preprocess, askBeforeInterruptingRun(.open(url, configure: true)) { return }   // a run or its results would go (#313, #583)
         // Review a6 / owner card D2 (a): a dataset another window holds is refused before this window changes, and
         // the open claims its file while in flight. A Preprocess source is only read — never a session, never its
         // sidecar — so it is neither refused nor claimed.
@@ -267,7 +271,7 @@ extension AppState {
 
     /// "Ignore Session Sidecar…" (Dataset menu) and the inspector's "Reopen Without This Session": ASKS, never
     /// acts (owner card Q2 a, 2026-10-04). The reopen replaces the dataset, so every product computed in this
-    /// window and not saved to the session goes with it; the app has no "unsaved work" test, and a wrong
+    /// window and not saved to the session goes with it. `UnsavedWork` knows only the results of the long runs, and a wrong
     /// "nothing to lose" would lose data silently, so the answer is always asked for. Raises the window's flag;
     /// `ReopenWithoutSessionDialog` shows the question and `confirmReopenIgnoringSessionSidecar()` is the Reopen.
     /// A dataset with no recorded reopen path is told so here, not after the question.
@@ -282,7 +286,7 @@ extension AppState {
         sessionSidecar.confirmsIgnore = false
         guard let recent = reopenableRecent() else { return }
         ignoreSessionForDatasetID = recent.id
-        openRecent(recent)
+        unsavedWork.withoutAsking { openRecent(recent) }   // just answered
     }
 
     /// The Recents entry this window's dataset reopens from, or an alert naming that there is none.
@@ -567,6 +571,7 @@ extension AppState {
         strain.clear()
         diffractionGroups.clear()
         phaseMapping.clear()
+        unsavedWork.clear()
         // Every dataset is individual (mac4DSTEM#294): a new dataset starts with an empty phase list, so a list tuned for
         // the last file (its phases, their excitation slabs) never runs on this one unasked. A session file of this
         // dataset brings its own list back (`restorePhaseSetupFromLineage`, below).
@@ -1058,6 +1063,7 @@ extension AppState {
         descriptor = nil
         datasetSession.clearDatasetListAndPreview()
         clearCalibration()
+        unsavedWork.clear()   // the dataset before is gone, and what it held with it: nothing left to ask about (#583)
         // A cancelled open must not be remembered — owner decision: you
         // cancelled because it was the wrong file, so promoting it to the
         // top of Recents is precisely backwards. `openFileAsync` also defers
@@ -1471,6 +1477,8 @@ extension AppState {
         ].reduce(into: []) { if let kind = $1 { $0.insert(kind) } }
         let held = Self.clearedCalibrationKinds.filter { active.contains($0) || present.contains($0) }
         clearCalibration()
+        // The strain map stays, along the detector's axes again: its rotation just went, as for DPC (`clearCalibration`).
+        if let shown = resultPresentation.product, shown.origin == .computed, shown.kind.hasPrefix("strain_") { applyStrainDisplay() }
         recordCalibrationClearedRuns(kinds: held)
     }
 

@@ -496,6 +496,7 @@ extension AppState {
             return .failed(reason)
         }
         resultPresentation.setBraggVectors(vectors)
+        unsavedWork.landed(.disks)
         learnedDetection.record(vectors, as: detectorClass)
         // The canonical example of why the record exists separately from
         // per-result controls — detection's own product (BraggVectors) is

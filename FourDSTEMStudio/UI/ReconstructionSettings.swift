@@ -175,6 +175,27 @@ struct SingleslicePtychographySection: View {
                 .accessibilityIdentifier("ptychography.probeRadius")
             }
             .help("The bright-field disk's radius the starting probe is built with, as py4DSTEM's convergence semi-angle. It is the calibrated radius until you type another; a typed one is used for this task only.")
+            if let offer = appState.ptychographyExpectedRadiusOffer() {
+                Label {
+                    Text(offer.note).fixedSize(horizontal: false, vertical: true)
+                } icon: {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
+                        .accessibilityHidden(true)   // the sentence beside it says the same
+                }
+                .accessibilityIdentifier("ptychography.radiusNote")
+                if let radius = offer.radius {
+                    InspectorActionRow {
+                        InspectorAdaptiveButton(
+                            "Use \(CalibrationUnitConversion.displayNumber(Double(radius), digits: 3)) px", systemImage: "circle.dashed",
+                            help: "Takes the radius that the convergence angle, voltage and Q scale give, for this task only, as py4DSTEM's ptychography takes the convergence semi-angle."
+                        ) {
+                            ptychography.typedProbeRadiusPixels = radius
+                        }
+                        .accessibilityIdentifier("ptychography.useExpectedRadius")
+                    }
+                }
+            }
             if ptychography.typedProbeRadiusPixels != nil, appState.calibrationSession.calibration.probeRadius != nil {
                 InspectorActionRow {
                     InspectorAdaptiveButton(

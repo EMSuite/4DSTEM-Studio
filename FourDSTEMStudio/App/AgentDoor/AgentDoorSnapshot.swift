@@ -124,7 +124,7 @@ extension AppState {
     /// point the 1.2 pt rings of the detected disks blur into the disks' own colour, and an agent can miss them (#185).
     static let agentPatternMinimumScale = 2
 
-    /// What the diffraction pane strokes over the pattern, under the pane's own conditions (`UI/ImagePanes.swift`).
+    /// What the diffraction pane strokes over the pattern, under the pane's own conditions (`UI/DiffractionPane.swift`).
     var agentPatternOverlays: [FigureOverlay] {
         var overlays = patternExportOverlays
         if navigation.analysisMode == .disks, !currentPeaks.isEmpty {

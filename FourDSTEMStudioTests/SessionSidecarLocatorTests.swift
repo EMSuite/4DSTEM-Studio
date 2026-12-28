@@ -64,7 +64,7 @@ final class SessionSidecarLocatorTests: XCTestCase {
 
     /// **The regression test for the warm-cache defect.** Before S1 the cache
     /// was consulted before the descriptor was looked at
-    /// (`ResultExport.swift:81`, `if let scopedSessionSidecarURL { return ... }`),
+    /// (`if let scopedSessionSidecarURL { return ... }`),
     /// so once ANY dataset's bookmark resolved, every later dataset was handed
     /// that same sidecar — one cube's results written into another cube's
     /// companion. Removing the `scoped.sourcePath == path` test in

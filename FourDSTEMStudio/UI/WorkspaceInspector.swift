@@ -260,7 +260,7 @@ struct DatasetInfoSections: View {
             // every other surface prints. The file's own axis order is
             // [Ry, Rx, Qy, Qx], so `rx`/`qx` ARE the columns; py4DSTEM names
             // the other axis qx, which is why anything printing py4DSTEM's
-            // convention says so (`ImagePanes`).
+            // convention says so (`DiffractionPane`).
             InspectorValueRow("Scan (Rx × Ry)", "\(descriptor.rx) × \(descriptor.ry)")
             InspectorValueRow("Detector (Qx × Qy)", "\(descriptor.qx) × \(descriptor.qy)")
             if let acceleratingVoltage = appState.calibrationSession.acceleratingVoltage {

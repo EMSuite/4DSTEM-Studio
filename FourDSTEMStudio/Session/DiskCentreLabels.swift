@@ -16,9 +16,9 @@
 //  labels and tool labels alike.
 //
 //  What deliberately does NOT live here: the click gesture and its hit-testing
-//  (`UI/ImagePanes.swift`'s `CentreLabelOverlay`), the tap-to-pixel mapping
+//  (`CentreLabelOverlay` in `UI/PaneOverlays.swift`), the tap-to-pixel mapping
 //  (shared with `PeakOverlay`/`ApertureOverlay`), and the sidecar read/write
-//  itself (`AppState`, `Support/ResultExport.swift`) — this type only holds
+//  itself (`AppState`, `Support/SessionSaving.swift`) — this type only holds
 //  and (de)serialises the labels.
 //
 

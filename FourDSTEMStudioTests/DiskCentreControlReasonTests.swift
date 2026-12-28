@@ -1,6 +1,6 @@
 //
 //  DiskCentreControlReasonTests.swift
-//  Review audit 3.3 (2026-10-12): `DiskCentreControlReason` (UI/MapSettings.swift) is the one source of
+//  Review audit 3.3 (2026-10-12): `DiskCentreControlReason` (UI/DiskCentreLabelSettings.swift) is the one source of
 //  the reason a disabled disk-centre control is off. Its `.help` tooltip and its VoiceOver value/label
 //  both read it, so these tests pin the reason per gate and the order the Save button checks them in.
 //

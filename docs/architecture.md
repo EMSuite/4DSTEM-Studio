@@ -143,7 +143,7 @@ CSV, py4DSTEM `BraggVectors`, calibrated reduced `DataCube` with the recipe.
    `provenance: [String:String]` and overlays, so UI never infers semantics
    from a display title. `Session/ResultPresentation.swift` (AppState seam 5)
    owns the live one;
-   `AppState.publishProduct(...)` (`App/AppState.swift`) is the one choke
+   `AppState.publishProduct(...)` (`App/AppState+DisplayedResult.swift`) is the one choke
    point that writes it, and `appState.displayedProduct` is the one read
    site every viewer, comparison and export path uses.
    *What the badge means (2026-12-21, #414, #539).* "Quantitative" needs a
@@ -166,8 +166,8 @@ CSV, py4DSTEM `BraggVectors`, calibrated reduced `DataCube` with the recipe.
 8. **Show.** `UI/` renders `appState.displayedProduct` via
    `@Environment(AppState.self)` (`ContentView.swift`) through the one
    SwiftUI↔Metal bridge, `UI/MetalImageView.swift`; a `contentVersion` gates re-upload.
-9. **Export / persist.** `Support/ResultExport.swift` writes PNG, CSV of
-   Bragg peaks, and py4DSTEM/EMD-compatible HDF5
+9. **Export / persist.** `Support/ResultExport.swift` writes the images and the scientific bundle,
+   `Support/SessionSaving.swift` the session file, py4DSTEM/EMD-compatible HDF5
    (`Core/Data/BraggVectorEMDWriter.swift`: the API, the publish and the attribute names; `SessionSidecarReading`, `SessionSidecarWriting`,
    `CalibratedDataCubeWriter` beside it, all over FormatoKit's `HDF5NewFile`, `HDF5WriteSession` and `EMDDatacubeWriter`). Sidecar-rewriting entry points
    call `gates.sidecarRewriteRefusal()` first (`Session/SessionGates.swift`);
@@ -209,9 +209,9 @@ A new `Core/Data` file must also join the right group in
 stops compiling against it (Tools and harnesses, below). Apple-Silicon-only
 code is guarded with `#if !arch(arm64) #error(...)`, not a silent `#if
 arch(arm64)`, so a bare `#if` cannot ship a broken x86_64 slice
-(`Core/ML/LearnedDiskDetector.swift`). `UI/PaneOverlays.swift` is the one
-file where ad hoc drawing geometry is expected — "none of it sizes text for
-a form," per its header.
+(`Core/ML/LearnedDiskDetector.swift`). Ad hoc drawing geometry is expected only
+where something is drawn on or beside a scientific image: `UI/PaneOverlays.swift`,
+`UI/ApertureOverlay.swift`, `UI/PatternFitOverlay.swift` and `UI/MapLegends.swift`.
 
 Science with a kit equivalent is the kit's, imported by version range (`Package.swift`; `Package.resolved` holds the versions built): standalone EDS (the fit, quantification) is SpectroKit's (`SpectroCore`, `SpectroEDX`); the file readers, the HDF5 lock (`HDF5Serial`) and libhdf5 are FormatoKit's; the crystallography, ring and ellipse fit, phase mapping and the ACOM matcher are DiffractoKit's; the 4D core (virtual imaging, centre of mass, origins, strain, DPC/iDPC, parallax, ptychography) is CuboKit's; the exact-length FFTs are ImagoKit's. 4D × spectroscopy correlation stays here
 (`Core/Spectroscopy/Registration/`, `Session/Spectroscopy*`, the App/UI Spectroscopy room). A fix to EDS science goes to
@@ -222,7 +222,7 @@ SpectroKit and arrives by a tag bump; the same holds for each kit.
 The AppState seams extraction (all seven seams,
 complete 2026-09-18) moved every feature's state into one `@Observable`
 owner in `Session/` plus one orchestration extension in `App/`; `AppState`
-(`App/AppState.swift`, 1642 lines at HEAD) now composes those owners plus
+(`App/AppState.swift`; what it derives is in `App/AppState+*.swift`, by subject) now composes those owners plus
 the window, publishing glue and the dataset epoch, rather than holding
 feature state directly, and `ContentView` reconstructs workflow rules from
 it. Current owners (`FourDSTEMStudio/Session/`): `ACOMSession`, `ACOMWorkflow`,
@@ -248,7 +248,7 @@ runs and replay. That unification is not built — the per-feature owner
 pattern above is the seams plan's actual, shipped shape.
 Rules while extending: no new stored state in `AppState`; a feature names its
 owner first; numerical code is split only at scientifically meaningful
-boundaries. `AppState.swift` + `Support/ResultExport.swift` (3315 lines together) are
+boundaries. `AppState.swift` + `Support/ResultExport.swift` are
 size-tracked by `inventory` against the previous commit (`HEAD^` on a clean
 tree, `HEAD` on a dirty one): growth is allowed where one of these two files
 is the honest home for the state, and a commit that grows them says in its

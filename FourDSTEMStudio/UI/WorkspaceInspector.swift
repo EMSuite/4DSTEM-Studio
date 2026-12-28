@@ -392,8 +392,8 @@ private struct CurrentScanPositionSection: View {
                     mode: appState.patternDisplayMode,
                     roiSummed: appState.realSpaceShape != .point
                         && appState.resultPresentation.virtualDiffractionPattern != nil)
-                InspectorValueRow("\(noun) min", String(format: "%.3g", locale: .autoupdatingCurrent, lowerBound))
-                InspectorValueRow("\(noun) max", String(format: "%.3g", locale: .autoupdatingCurrent, upperBound))
+                InspectorValueRow("\(noun) min", ReadingNumber.text(Double(lowerBound)))
+                InspectorValueRow("\(noun) max", ReadingNumber.text(Double(upperBound)))
             }
         }
     }

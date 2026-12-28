@@ -114,6 +114,15 @@ final class ComparisonPanelVersionTests: XCTestCase {
         XCTAssertEqual(product.sample(x: 1, y: 1)?.accessibilityText, "X 1, Y 1: 2 counts")
     }
 
+    /// On screen the reading has a minus sign and a power of ten, and the unit no underscore. Mutation: the stored unit - red.
+    func testTheReadingUnderThePointerIsWrittenForAPerson() {
+        let small = ProductSample(x: 3, y: 1, value: -0.000_001_23, units: "log_intensity", quality: [:]).readout
+        XCTAssertTrue(small.hasPrefix("X 3, Y 1: \u{2212}1"), small)
+        XCTAssertTrue(small.hasSuffix("log intensity"), small)
+        XCTAssertFalse(small.contains("e-"), small)
+        XCTAssertEqual(ProductSample(x: 3, y: 1, value: nil, units: "rad", quality: [:]).readout, "X 3, Y 1: no data")
+    }
+
     func testTheVersionIsNotTheConstantItReplaced() {
         // The literal defect: `contentVersion: 0`. The Coordinator starts at
         // Int.min, so a constant zero uploads once and never again.

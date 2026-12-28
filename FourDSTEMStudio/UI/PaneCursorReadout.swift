@@ -22,6 +22,14 @@ final class CursorSampleModel {
     var sample: ProductSample?
 }
 
+extension ProductSample {
+    /// The sample as a header shows it: "X 12, Y 4: −1.23 × 10⁻⁶ log intensity". VoiceOver speaks `accessibilityText`.
+    var readout: String {
+        guard let value else { return accessibilityText }
+        return "X \(x), Y \(y): \(ReadingNumber.text(Double(value))) \(ResultWords.unit(units))"
+    }
+}
+
 /// The header's pointer readout: the only view (besides the accessibility
 /// value) that re-evaluates when the pointer moves.
 struct CursorReadout: View {
@@ -29,7 +37,7 @@ struct CursorReadout: View {
 
     var body: some View {
         if let sample = model.sample {
-            Text(sample.accessibilityText)
+            Text(sample.readout)
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(.secondary)
                 .lineLimit(1)

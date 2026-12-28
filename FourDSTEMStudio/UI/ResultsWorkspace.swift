@@ -715,7 +715,7 @@ struct ProductComparisonView: View {
             .accessibilityAction(named: "Move sample cursor up") { moveSampleCursor(rendered, .up) }
             .accessibilityAction(named: "Move sample cursor down") { moveSampleCursor(rendered, .down) }
             if let cursor, let sample = product.sample(x: cursor.x, y: cursor.y) {
-                Text(sample.accessibilityText).font(.caption2.monospacedDigit()).lineLimit(1)
+                Text(sample.readout).font(.caption2.monospacedDigit()).lineLimit(1)
             } else {
                 Text(staticCaption(product))
                     .font(.caption2).foregroundStyle(.secondary)

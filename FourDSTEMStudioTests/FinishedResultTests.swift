@@ -111,13 +111,36 @@ final class FinishedResultTests: XCTestCase {
         XCTAssertEqual(list.first?.savedPictures.count, 2)
     }
 
+    /// A phase map of part of the scan records no run: a picture saved of it is known by what it carries, and one of another
+    /// region is not it. Mutation: joined by the task alone, or not at all - red.
+    func testAMapOfPartOfTheScanKnowsItsPictures() {
+        let own = ["scan_region": "a", "peaks_matched": "7"]
+        let map = List.Held(mode: .phaseMapping, caption: "", extent: .region, step: nil, unrecordedProvenance: own)
+        let list = results(held: [map], saved: [
+            picture("phase_map", step: nil, own.merging(["display_domain": "scan"]) { a, _ in a }),
+            picture("phase_match_distance", step: nil, ["scan_region": "b", "peaks_matched": "7"]),
+        ], SessionLineage())
+        XCTAssertEqual(list.map(\.isHeld), [true, false])
+        XCTAssertEqual(list.map { $0.savedPictures.map(\.descriptor.kind) }, [["phase_map"], ["phase_match_distance"]])
+    }
+
+    /// Every picture a phase run or a grouping draws names that run. Mutation: a kind missing from the lineage's table - red.
+    func testEveryPictureOfARunNamesTheSameKindOfRun() {
+        for picture in [PhaseResultPicture.phaseMap, .distance, .orientation, .reliability] {
+            XCTAssertEqual(SessionLineage.lineageKind(forProductKind: picture.productKind), "phase_mapping", picture.productKind)
+        }
+        XCTAssertEqual(SessionLineage.lineageKind(forProductKind: "diffraction_similarity"), "diffraction_groups")
+    }
+
     /// A picture that names no run, a run of another kind, or an id an older record was given on opening: listed, with no
     /// claim about its state. Mutation: `lineage_step` trusted whatever it names - red.
     func testAPictureWithoutItsRunMakesNoClaim() {
         let s = session()
         let record = SessionReplayRecord(steps: [.init(kind: "strain", parameters: [:], recorded: date(1))])
         let old = SessionLineage.synthesized(from: record, frame: nil)
-        for (lineage, step) in [(s.lineage, nil), (s.lineage, s.orientation), (s.lineage, "s99"), (old, old.nodes[0].id)] {
+        let cases: [(SessionLineage, String?)] = [
+            (s.lineage, nil), (s.lineage, s.orientation), (s.lineage, "s99"), (old, old.nodes[0].id)]
+        for (lineage, step) in cases {
             let list = results(saved: [picture("strain_exx", step: step)], lineage)
             XCTAssertEqual(list.map(\.step), [nil], step ?? "no step")
             XCTAssertEqual(list.first?.changes, [])
@@ -174,6 +197,19 @@ final class FinishedResultTests: XCTestCase {
         _ = record("disk_detection", ["max_peaks": "10"], at: 9, in: &s.lineage)
         XCTAssertEqual(results(held: held(s), s.lineage).map(\.changes),
                        [[.disksDetectedAgain], [.disksDetectedAgain], [.disksDetectedAgain], []])
+    }
+
+    /// A rewind puts older disks back: nobody detected anything again. Mutation: every off-path detection called a new one - red.
+    func testARewindToOlderDisksDoesNotSayTheyWereDetectedAgain() throws {
+        var lineage = SessionLineage()
+        let first = record("disk_detection", ["max_peaks": "10"], at: 1, in: &lineage)
+        _ = record("strain", at: 2, in: &lineage)
+        _ = record("disk_detection", ["max_peaks": "20"], at: 3, in: &lineage)
+        let step = record("strain", at: 4, in: &lineage)
+        lineage.apply(try lineage.rewindPlan(to: first).get())
+        XCTAssertFalse(lineage.activeNodes().contains { $0.id == step }, "precondition: the later strain is off the path")
+        XCTAssertEqual(results(held: [.init(mode: .strain, caption: "", extent: .wholeScan, step: step)], lineage)[0].changes,
+                       [.notInRecipe])
     }
 
     /// The Q scale is one of orientation's recorded settings too. Mutation: it is said twice, or an exploratory scale the

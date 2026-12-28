@@ -18,7 +18,8 @@ extension Mac4DSTEMAgentDoor {
                   summary: "Every finished result of the session, newest first: virtual image, groups, strain, orientation, phases, "
                       + "DPC, parallax and ptychography in memory, and the pictures saved in the session file, one entry per run. "
                       + "current is false when the calibration, the disks or the settings changed since; state says what. recorded is "
-                      + "false when the run is not known, so a change cannot be told. A preview or a region is marked in extent.",
+                      + "false when the run is not known, so a change cannot be told, and each saved picture of it is then its own "
+                      + "entry unless the map is in memory. A preview or a region is marked in extent.",
                   input: .window) { call in
             guard let state = call.window?.state as? AppState else { return notAWindow }
             return .json(["results": state.finishedResults.map(\.agentEntry)])
@@ -29,6 +30,8 @@ extension Mac4DSTEMAgentDoor {
                   input: .window, parameters: [resultID]) { call in
             guard let state = call.window?.state as? AppState else { return notAWindow }
             guard let result = finishedResult(call.arguments["result"], in: state) else { return noSuchResult }
+            // A saved picture is read from the file here; during a run or a save the window would wait for the file.
+            guard result.isHeld || !state.agentBusy else { return busyRefusal }
             do {
                 guard let picture = try state.finishedResultDrawing(result)?() else {
                     return .refusal(status: 404, message: "This result has no picture any more.")

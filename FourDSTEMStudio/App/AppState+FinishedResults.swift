@@ -27,24 +27,33 @@ extension AppState {
 
     /// The maps the window holds, in the order of the rooms.
     private var heldResults: [FinishedResultList.Held] {
+        // The centre-of-mass field and the held image are not observed themselves; the product on screen changes with them.
+        _ = resultPresentation.product
         var held: [FinishedResultList.Held] = []
-        func add(_ mode: AnalysisMode, _ caption: String, extent: FinishedResult.Extent = .wholeScan, isStale: Bool = false) {
-            let producer = mode.replayKind.flatMap(lineageProducer(ofKind:))
+        func add(_ mode: AnalysisMode, _ caption: String, extent: FinishedResult.Extent = .wholeScan, isStale: Bool = false,
+                 producer: SessionLineage.Node? = nil, unrecordedProvenance: [String: String] = [:]) {
+            let producer = producer ?? mode.replayKind.flatMap(lineageProducer(ofKind:))
             let recorded = producer?.parameters
                 ?? ProductWorkflow.recordedReplayStep(for: mode, in: replay.record.steps)?.parameters
             var changed: [String] = []
             if let recorded, let now = settingsReplaySignature(for: mode) {
-                changed = now.keys.filter { recorded[$0] != now[$0] }.sorted()
+                // Orientation's scope is what `extent` says, and a preview moves the control on to the full scan by itself.
+                changed = now.keys.filter { $0 != "scope" && recorded[$0] != now[$0] }.sorted()
             }
             if isStale { changed.append("settings") }
-            held.append(.init(mode: mode, caption: caption, extent: extent, step: producer?.id, changedSettings: changed,
+            held.append(.init(mode: mode, caption: caption, extent: extent, step: producer?.id,
+                              unrecordedProvenance: unrecordedProvenance, changedSettings: changed,
                               // Groups and phases are not in the linear record, so its silence says nothing about them.
                               isInRecipe: recorded != nil || settingsReplaySignature(for: mode) == nil))
         }
-        // The image made by itself when a file opens is no result: it records no run, and nobody asked for it.
-        if let image = resultPresentation.heldVirtualImage, image.epoch == datasetSession.epoch,
-           let step = lineageNode(named: image.product.provenance["lineage_step"], kind: "virtual_detector")?.id {
-            held.append(.init(mode: .virtualDetector, caption: image.product.displayName, extent: .wholeScan, step: step))
+        if let image = resultPresentation.heldVirtualImage, image.epoch == datasetSession.epoch {
+            let run = lineageNode(named: image.product.provenance["lineage_step"], kind: "virtual_detector")
+            // The image made by itself when a file opens is no result: it records no run, and nobody asked for it. Neither does
+            // a replay record one, but its image is the one the recipe names.
+            let recipe = ProductWorkflow.recordedReplayStep(for: .virtualDetector, in: replay.record.steps)?.parameters
+            if run != nil || recipe == Aperture.replayParameters(shape: image.shape.rawValue, aperture: image.aperture) {
+                add(.virtualDetector, image.product.displayName, producer: run)
+            }
         }
         if let groups = diffractionGroups.result {
             add(.diffractionGroups, DiffractionGroupsProduct.groupMapDisplayName(groups: groups.groupCount),
@@ -58,7 +67,8 @@ extension AppState {
             let isRegion = phaseMapping.lastRun?.region != nil
             add(.phaseMapping, PhaseMappingProduct.mapDisplayName(candidatePhases: max(0, map.phaseNames.count - 1),
                                                                  partOfScan: isRegion),
-                extent: isRegion ? .region : .wholeScan, isStale: phaseMapping.isStale)
+                extent: isRegion ? .region : .wholeScan, isStale: phaseMapping.isStale,
+                unrecordedProvenance: isRegion ? phaseMapping.lastRun.map { phaseProvenance(map: map, run: $0) } ?? [:] : [:])
         }
         if comField != nil { add(.dpc, "DPC · \(DPCDisplayMode.colorWheel.rawValue)") }
         if phaseContrast.parallaxPreprocess != nil { add(.ptychography, shownParallaxStage.rawValue) }
@@ -68,22 +78,28 @@ extension AppState {
         return held
     }
 
-    /// The stage of a parallax run its room shows on entering (`presentProductForEnteredMode`).
+    /// The stage of a parallax run that stands for it: the one its room showed last, else the furthest one held (fitting the
+    /// aberrations again drops the later stages, and the remembered one with them).
     private var shownParallaxStage: ParallaxResultProduct {
+        let held = availableParallaxProducts.filter { !$0.isIterative }
         let remembered = phaseContrast.parallaxResultProduct
-        return remembered.isIterative ? .preprocess : remembered
+        return held.contains(remembered) ? remembered : held.last ?? .preprocess
     }
 
     /// Whether a parallax or ptychography run resolved a scan step, Q scale, voltage, rotation or origin that is not in force
     /// now: the check its replay makes before it runs. No claim about a run recorded on another detector view, whose pixels
-    /// are not these.
+    /// are not these, nor while the calibration in force is incomplete: a session file does not keep a typed voltage, so
+    /// after a reopen a missing one says nothing about the run.
     private func imagingConditionsDiffer(from node: SessionLineage.Node) -> Bool {
-        guard node.frame == SessionLineage.Frame(loadedView.specification),
+        guard node.kind == "parallax" || node.kind == "ptychography",
+              node.frame == SessionLineage.Frame(loadedView.specification),
+              let now = try? ParallaxPhysicalCalibration.resolve(
+                  calibration: calibrationSession.calibration, acceleratingVoltageKV: calibrationSession.acceleratingVoltage),
               case .success(let plan) = ReplayPlanner.parse(SessionReplayRecord.Step(
                   kind: node.kind, parameters: node.parameters, recorded: node.recorded)) else { return false }
         return switch plan {
-        case .parallax(let parallax): replayParallaxCalibrationRefusal(parallax) != nil
-        case .ptychography(let ptychography): replayPtychographyCalibrationRefusal(ptychography) != nil
+        case .parallax(let parallax): parallax.calibrationRefusal(against: now) != nil
+        case .ptychography(let ptychography): ptychography.calibrationRefusal(against: now) != nil
         default: false
         }
     }
@@ -185,13 +201,17 @@ extension AppState {
         }
         // A pick of a saved picture still being read must not land over this one.
         savedResultPick &+= 1
+        resultPresentation.inspectQualityField = false   // the map, not a quality field left on in another room
         if mode == .virtualDetector {
             // Published before the room is entered: Imaging runs the detector again when its image does not fit the controls.
             guard let image = resultPresentation.heldVirtualImage?.product,
                   image.provenance["lineage_step"] == result.step else { return }
             resultPresentation.resultColormap = .viridis
             resultPresentation.publish(image)
+            // The scan step may have been set since the image landed; its pixels are the scan's either way.
+            resampleDisplayedProductForRChange(oldSize: image.sampling.row, oldUnits: image.sampling.units)
         } else {
+            if mode == .ptychography { phaseContrast.parallaxResultProduct = shownParallaxStage }
             // A room keeps a picture of its own kind on screen; a saved one, or a similarity map, is not this result.
             resultPresentation.replaceProduct(nil)
         }
@@ -203,6 +223,7 @@ extension AppState {
         await selectSavedSessionResult(picture)
         guard let product = resultPresentation.product, product.origin == .restoredFromSidecar,
               product.kind == picture.kind else { return }
+        resultPresentation.inspectQualityField = false
         resultPresentation.resultColormap = FinishedResultPicture.colormap(forProductKind: picture.kind)
     }
 }

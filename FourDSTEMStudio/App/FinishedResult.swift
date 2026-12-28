@@ -160,6 +160,8 @@ enum FinishedResultList {
         let extent: FinishedResult.Extent
         /// The run that made it (`AppState.lineageProducer`), nil when none is recorded.
         let step: String?
+        /// Of a map that records no run (part of the scan): what a picture saved of it carries, to know it by.
+        var unrecordedProvenance: [String: String] = [:]
         /// The recorded settings that differ in the task's controls now, by their keys in the recipe.
         var changedSettings: [String] = []
         /// Without a recorded run, whether the recipe still holds a run of the task.
@@ -197,7 +199,15 @@ enum FinishedResultList {
 
         var results: [FinishedResult] = held.map { map in
             let node = map.step.flatMap(lineage.node(id:))
-            let pictures = node.flatMap { picturesOfRun.removeValue(forKey: $0.id) } ?? []
+            var pictures = node.flatMap { picturesOfRun.removeValue(forKey: $0.id) } ?? []
+            if node == nil, !map.unrecordedProvenance.isEmpty {
+                func isOfThisMap(_ picture: SessionResultDescriptor) -> Bool {
+                    AnalysisMode.owningResult(productKind: picture.kind) == map.mode
+                        && map.unrecordedProvenance.allSatisfy { picture.provenance[$0.key] == $0.value }
+                }
+                pictures = unnamed.filter(isOfThisMap)
+                unnamed.removeAll(where: isOfThisMap)
+            }
             var changes = node.map { self.changes(since: $0, in: lineage, active: active, inForce: inForce) }
                 ?? (map.isInRecipe ? [] : [.notInRecipe])
             for key in map.changedSettings {
@@ -252,7 +262,10 @@ enum FinishedResultList {
             }
         }
         if changes.isEmpty, inForce.imagingConditionsDiffer(node) { changes.append(.imagingConditions) }
-        if (node.inputs ?? []).contains(where: { $0.role == "peaks" && !active.contains($0.step) }) {
+        // Off the path because the disks were detected again, not because a rewind put older ones back.
+        let disksInForce = lineage.nodes.last { $0.kind == "disk_detection" && active.contains($0.id) }
+        if (node.inputs ?? []).contains(where: { $0.role == "peaks" && !active.contains($0.step) }),
+           let disksInForce, disksInForce.recorded > node.recorded {
             changes.append(.disksDetectedAgain)
         } else if !active.contains(node.id), changes.isEmpty {
             changes.append(.notInRecipe)

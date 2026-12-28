@@ -102,6 +102,72 @@ final class FinishedResultsAppStateTests: XCTestCase {
         XCTAssertNil(state.resultPresentation.imagingEntryRun)
     }
 
+    /// The image is the detector's as it stood. Mutation: the moved detector not said, or the scan step the image landed with
+    /// shown as the one in force - red.
+    func testAVirtualImageSaysTheDetectorMovedAndOpensAtTheScanStepInForce() async throws {
+        let state = AppState()
+        let shape = state.resultPresentation.virtualShape
+        let step = run("virtual_detector", Aperture.replayParameters(shape: shape.rawValue, aperture: state.aperture), in: state)
+        state.resultPresentation.holdVirtualImage(.init(product: virtualImage(step: step), epoch: state.datasetSession.epoch,
+                                                        aperture: state.aperture, shape: shape))
+        XCTAssertEqual(state.finishedResults[0].changes, [])
+        state.aperture.centerX += 3
+        XCTAssertEqual(state.finishedResults[0].changes, [.settings])
+        state.calibrationSession.calibration.rPixelSize = 2
+        state.calibrationSession.calibration.rPixelUnits = "nm"
+        await state.openFinishedResult(state.finishedResults[0])
+        XCTAssertEqual(state.resultPresentation.product?.sampling, ProductSampling(row: 2, column: 2, units: "nm"))
+    }
+
+    /// A preview moves the scope control on to the full scan by itself. Mutation: the scope compared as a setting - red.
+    func testAnOrientationPreviewIsATrialAndNotOutdated() throws {
+        let state = AppState()
+        state.acomSession.modelSelection = .library("au_fcc")
+        state.acomSession.scope = .preview
+        _ = run("acom", try XCTUnwrap(state.settingsReplaySignature(for: .acom), "a resolved model has a signature"), in: state)
+        state.acomSession.orientationMap = OrientationMap(width: 2, height: 2)
+        state.acomSession.lastRunScope = .preview
+        state.acomSession.scope = .fullScan
+        XCTAssertEqual(state.finishedResults.map(\.extent), [.preview])
+        XCTAssertEqual(state.finishedResults[0].changes, [])
+    }
+
+    /// Mutation: the quality field left on, so the residual shows under the strain map's name - red.
+    func testOpeningAResultShowsTheMapNotItsQualityField() async throws {
+        let state = windowWithStrain()
+        state.resultPresentation.inspectQualityField = true
+        await state.openFinishedResult(state.finishedResults[0])
+        XCTAssertFalse(state.resultPresentation.inspectQualityField)
+    }
+
+    /// Another voltage is said; a missing one (a session file does not keep a typed voltage) is not. A stage that is gone, as
+    /// after fitting the aberrations again, is neither named nor opened. Mutation: an unresolved calibration read as another
+    /// one, or the remembered stage trusted - red.
+    func testAParallaxRunIsJudgedByItsImagingConditionsAndShowsAStageItHolds() async throws {
+        let state = AppState()
+        await state.openDemoFixture(calibrated: true)
+        if state.calibrationSession.acceleratingVoltage == nil { state.calibrationSession.acceleratingVoltage = 80 }
+        if state.calibrationSession.calibration.rotationRad == nil { state.calibrationSession.calibration.rotationRad = 0 }
+        state.changeMode(.ptychography)
+        let outcome = await state.prepareParallaxPreview()
+        XCTAssertEqual(outcome, .published, state.statusText)
+        func parallax() throws -> FinishedResult { try XCTUnwrap(state.finishedResults.first { $0.mode == .ptychography }) }
+        XCTAssertEqual(try parallax().changes, [])
+
+        let voltage = try XCTUnwrap(state.calibrationSession.acceleratingVoltage)
+        state.calibrationSession.acceleratingVoltage = voltage + 20
+        XCTAssertEqual(try parallax().changes, [.imagingConditions])
+        state.calibrationSession.acceleratingVoltage = nil
+        XCTAssertEqual(try parallax().changes, [])
+
+        state.phaseContrast.parallaxResultProduct = .correctedPhase
+        XCTAssertEqual(try parallax().caption, ParallaxResultProduct.preprocess.rawValue)
+        let picture = try await state.finishedResultPicture(try parallax())
+        XCTAssertNotNil(picture)
+        await state.openFinishedResult(try parallax())
+        XCTAssertEqual(state.resultPresentation.product?.kind, "parallax_preprocess")
+    }
+
     /// Mutation: the picture drawn from another map, or on the sequential colours - red.
     func testTheHeldMapDrawsItsPicture() async throws {
         let state = windowWithStrain()

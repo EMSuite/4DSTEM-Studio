@@ -60,10 +60,20 @@ extension Mac4DSTEMAgentDoor {
     }
 }
 
+extension FinishedResult.Extent {
+    var agentName: String {
+        switch self {
+        case .wholeScan: "whole_scan"
+        case .preview: "preview"
+        case .region: "region"
+        }
+    }
+}
+
 extension FinishedResult {
     var agentEntry: [String: Any] {
         ["id": id, "title": title, "caption": caption,
-         "extent": switch extent { case .wholeScan: "whole_scan"; case .preview: "preview"; case .region: "region" },
+         "extent": extent.agentName,
          "in_memory": isHeld, "lineage_step": AgentJSON.orNull(step),
          "finished": AgentJSON.orNull(finished.map { ISO8601DateFormatter().string(from: $0) }),
          "recorded": isRecorded, "current": isCurrent, "state": AgentJSON.orNull(stateSentence),

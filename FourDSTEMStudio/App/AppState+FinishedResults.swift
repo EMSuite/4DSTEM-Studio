@@ -5,6 +5,7 @@
 //        again: a result opens through its room's own show function, or as the picture the file holds.
 //
 
+import DiffractoOrientation
 import Foundation
 import ShellMetal
 #if canImport(DSTEMCore)   // absent when a tools/ harness compiles this file into one module

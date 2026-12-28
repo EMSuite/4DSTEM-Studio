@@ -8,6 +8,7 @@ import XCTest
 import DiffractoOrientation
 import DSTEMCore
 import DSTEMSession
+import ShellMetal
 @testable import FourDSTEMStudio
 
 @MainActor

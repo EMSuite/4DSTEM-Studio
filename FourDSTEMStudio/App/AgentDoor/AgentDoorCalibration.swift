@@ -104,6 +104,10 @@ extension Mac4DSTEMAgentDoor {
                       AgentParameter("step", .choice(CalibrationStep.allCases.map(\.rawValue)), summary: "The step.", required: true),
                       AgentParameter("origin_method", .choice(OriginMethod.allCases.map(\.rawValue)),
                                      summary: "For origin: centreOfMass (default, fast) or friedel (a beamstop hides the direct beam)."),
+                      AgentParameter("fit_over", .choice(["whole_scan", "selected_region"]),
+                                     summary: "For origin and origin_from_bragg_peaks: fit the origin over the whole scan, or only over the "
+                                         + "real-space region (set_imaging region_shape and region_radius, select_scan_position), for "
+                                         + "example the vacuum beside a particle. Left out: as the panel has it."),
                       AgentParameter("zone_axis", .text, summary: "For q_from_zone_axis: u v w, for example 0 0 1."),
                       AgentParameter("hidden_radius_px", .number(0...100_000),
                                      summary: "For q_from_zone_axis: the radius around the centre in which a beam stop, a mask or the "
@@ -126,6 +130,17 @@ extension Mac4DSTEMAgentDoor {
                 return .refusal(status: 400, message: "Name the step.")
             }
             let session = state.calibrationSession
+            if let over = call.arguments["fit_over"], step == .origin || step == .originFromBraggPeaks {
+                let before = session.originFitScope
+                session.originFitScope = over == "selected_region" ? .selectedRegion : .wholeScan
+                // A point is refused before anything starts, and leaves the panel as it was.
+                if let descriptor = state.descriptor {
+                    do { _ = try state.originFitRegion(descriptor) } catch {
+                        session.originFitScope = before
+                        return .refusal(status: 409, message: error.localizedDescription + " (set_imaging region_shape)")
+                    }
+                }
+            }
             var runID: Int?
             switch step {
             case .origin:

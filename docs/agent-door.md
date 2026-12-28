@@ -173,7 +173,7 @@ Behind "Let agents run analyses", like every tool that acts:
 | Tool | What it does |
 |---|---|
 | `set_calibration` | types the Q pixel size, the R pixel size (each with its unit) and the voltage, as Prepare's fields do; recorded as manual |
-| `run_calibration` | starts Calibrate Origin, Origin from Bragg Peaks, Fit Ellipse (in the fit annulus given), Measure R–Q Rotation, Calibrate from Selected Material or, with `zone_axis` and `hidden_radius_px`, Calibrate from Zone Axis (#517), whose answer repeats the axis, the hidden radius and the position used |
+| `run_calibration` | starts Calibrate Origin, Origin from Bragg Peaks, Fit Ellipse (in the fit annulus given), Measure R–Q Rotation, Calibrate from Selected Material or, with `zone_axis` and `hidden_radius_px`, Calibrate from Zone Axis (#517), whose answer repeats the axis, the hidden radius and the position used; `fit_over` `selected_region` fits either origin over the scan region instead of the whole scan (#452) |
 
 Each answers with the calibration as `get_window` shows it, or says the step started. Clear Calibration stays with the person.
 
@@ -252,8 +252,8 @@ result's display `orientation` (0, 90, 180, 270) and `mirrored` (display only, n
   `get_detected_disks` and `get_window`'s `pattern` carry `ready`: true once the pattern on screen is the selected position's
   and, in the Disks task with a kernel, its live detection has finished on it; `pattern_scan_position` names the position the
   disks were found on.
-- **Origin and result numbers (#330).** `get_window`'s calibration gives `origin_fit_rms_px` (the status line's fit RMS) and
-  `origin_method`: `centre_of_mass`, `friedel`, `bragg_peaks` or `manual` from the run in force, else `file`, `session` or null
+- **Origin and result numbers (#330).** `get_window`'s calibration gives `origin_fit_rms_px` (the status line's fit RMS),
+  `origin_fit_region_positions` (how many positions a fit over a region stands on, absent for the whole scan) and `origin_method`: `centre_of_mass`, `friedel`, `bragg_peaks` or `manual` from the run in force, else `file`, `session` or null
   for the detector's middle. The displayed result carries `quantitative_status` and, in `quantitative_status_reason`,
   why (the badge's own words, null when there is nothing to say), and `statistics` over its valid finite pixels: `count_finite`, `mean`,
   `std` (population, numpy's default ddof 0), `min` and `max`; null for a colour result.

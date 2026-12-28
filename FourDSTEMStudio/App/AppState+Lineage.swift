@@ -39,7 +39,7 @@ extension AppState {
     }
 
     /// The origin fit just landed in `calibrationSession`.
-    func recordOriginCalibrationRun(fitFunction: OriginFitFunction, method: OriginMethod,
+    func recordOriginCalibrationRun(fitFunction: OriginFitFunction, fitRegion: String? = nil, method: OriginMethod,
                                     probeSource: OriginCalibration.ProbeRadiusSource = .maxPattern,
                                     probeRadius: Float, meanProbeRadius: Float? = nil, rmsResidual: Float?) {
         var parameters = [
@@ -56,6 +56,7 @@ extension AppState {
         parameters["origin_window_radius_px"] = String(probeRadius)
         if let meanProbeRadius { parameters["probe_radius_mean_px"] = String(meanProbeRadius) }
         if let rmsResidual { parameters["fit_rms_px"] = String(rmsResidual) }
+        if let fitRegion { parameters["fit_region"] = fitRegion }
         recordLineageRun(kind: "calibration_origin", parameters: parameters)
     }
 

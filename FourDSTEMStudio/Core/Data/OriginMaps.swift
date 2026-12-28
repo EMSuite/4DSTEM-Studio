@@ -90,21 +90,30 @@ package nonisolated struct OriginMaps: Sendable {
     /// the probe-radius residual alone.
     package var measuredByFriedel: Bool?
 
-    /// RMS of measured minus fitted origins, over EVERY scan position.
+    /// The scan positions the surface was fitted over when the user chose a region (py4DSTEM's `fit_origin(mask=)`, #452), row by row;
+    /// nil for a fit over the whole scan. The measured origins outside it are known not to be the beam (a particle on vacuum), so they
+    /// are not evidence about the fit: `rmsResidual` reads the region only.
+    package var fitRegion: [Bool]?
+    /// How many positions `fitRegion` holds; nil for a fit over the whole scan.
+    package var fitRegionCount: Int? { fitRegion.map { $0.reduce(0) { $0 + ($1 ? 1 : 0) } } }
+
+    /// RMS of measured minus fitted origins, over EVERY scan position the fit was asked to describe: the whole scan, or `fitRegion`.
+    /// The positions the robust trim left out count too.
     package var rmsResidual: Float? {
         guard let measuredX, let measuredY,
               measuredX.count == fittedX.count,
               measuredY.count == fittedY.count,
               !measuredX.isEmpty else { return nil }
-        let count = measuredX.count
+        let region = fitRegion.flatMap { $0.count == measuredX.count ? $0 : nil }
 
-        var accumulator = 0.0   // Double, as in `Calibration.meanOrigin`
-        for index in 0..<count {
+        var accumulator = 0.0, count = 0   // Double, as in `Calibration.meanOrigin`
+        for index in measuredX.indices where region?[index] ?? true {
             let dx = Double(measuredX[index]) - Double(fittedX[index])
             let dy = Double(measuredY[index]) - Double(fittedY[index])
             accumulator += dx * dx + dy * dy
+            count += 1
         }
-        return Float((accumulator / Double(count)).squareRoot())
+        return count == 0 ? nil : Float((accumulator / Double(count)).squareRoot())
     }
 
     /// Fitted origins interleaved as [x0, y0, x1, y1, ...].
@@ -118,7 +127,8 @@ package nonisolated struct OriginMaps: Sendable {
     }
 
     // Explicit so the memberwise initializer is `package` (synthesized ones are internal). // v2.5 step 2b
-    package nonisolated init(width: Int, height: Int, measuredX: [Float]?, measuredY: [Float]?, fittedX: [Float], fittedY: [Float], excludedFraction: Float? = nil, robustResidual: Float? = nil, originValidity: [Bool]? = nil, windowPullBoundPixels: Float? = nil, beamStopCoversBeam: Bool? = nil, friedelFallbackResidualPixels: Float? = nil, measuredByFriedel: Bool? = nil) {
+    package nonisolated init(width: Int, height: Int, measuredX: [Float]?, measuredY: [Float]?, fittedX: [Float], fittedY: [Float], excludedFraction: Float? = nil, robustResidual: Float? = nil, originValidity: [Bool]? = nil, windowPullBoundPixels: Float? = nil, beamStopCoversBeam: Bool? = nil, friedelFallbackResidualPixels: Float? = nil, measuredByFriedel: Bool? = nil, fitRegion: [Bool]? = nil) {
+        self.fitRegion = fitRegion
         self.windowPullBoundPixels = windowPullBoundPixels
         self.measuredByFriedel = measuredByFriedel
         self.beamStopCoversBeam = beamStopCoversBeam
@@ -152,7 +162,8 @@ extension PixelOriginMaps {
             windowPullBoundPixels: windowPullBoundPixels.flatMap { $0.isFinite && $0 >= 0 ? Float($0) : nil },
             beamStopCoversBeam: beamStopCoversBeam,
             friedelFallbackResidualPixels: friedelFallbackResidualPixels.flatMap { $0.isFinite && $0 >= 0 ? Float($0) : nil },
-            measuredByFriedel: measuredByFriedel
+            measuredByFriedel: measuredByFriedel,
+            fitRegion: fitRegion.flatMap { $0.count == width * height ? $0 : nil }
         )
     }
 }

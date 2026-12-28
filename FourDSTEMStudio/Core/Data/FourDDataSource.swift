@@ -76,6 +76,8 @@ package nonisolated struct PixelOriginMaps: Sendable {
     package var friedelFallbackResidualPixels: Double? = nil
     /// `OriginMaps.measuredByFriedel` (`SessionSidecarFormat.originMethodAttribute`); nil when absent (unknown).
     package var measuredByFriedel: Bool? = nil
+    /// `OriginMaps.fitRegion` (`SessionSidecarFormat.originFitRegionAttribute`); nil when absent (the whole scan).
+    package var fitRegion: [Bool]? = nil
 
     // Explicit so the memberwise initializer is `package` (synthesized ones are internal). // v2.5 step 2b
     package nonisolated init(shape: [Int], fittedQX: [Double], fittedQY: [Double], measuredQX: [Double]? = nil, measuredQY: [Double]? = nil) {
@@ -88,7 +90,7 @@ package nonisolated struct PixelOriginMaps: Sendable {
 }
 
 extension PixelOriginMaps {
-    /// The origin gate's four fields as the text root attributes this app writes beside origin maps
+    /// The origin gate's five fields as the text root attributes this app writes beside origin maps
     /// (`SessionSidecarFormat.origin*Attribute`), in the session sidecar and in the calibrated-cube export alike.
     /// A field that is unknown (nil, or a length that is not finite and non-negative) writes nothing.
     package nonisolated var gateAttributes: [String: String] {
@@ -105,7 +107,32 @@ extension PixelOriginMaps {
         if let friedel = measuredByFriedel {
             out[SessionSidecarFormat.originMethodAttribute] = friedel ? "friedel" : "centreOfMass"
         }
+        // An HDF5 attribute holds 64 KB. A rectangle or a circle takes two short numbers per scan row, far below it.
+        if let region = fitRegion.map(Self.runs), region.utf8.count < 60_000 {
+            out[SessionSidecarFormat.originFitRegionAttribute] = region
+        }
         return out
+    }
+
+    /// A scan mask as run lengths, row by row through the whole scan: the positions outside first, then inside, outside, and so on.
+    package nonisolated static func runs(_ mask: [Bool]) -> String {
+        var lengths: [Int] = [0], inside = false
+        for value in mask {
+            if value != inside { lengths.append(0); inside = value }
+            lengths[lengths.count - 1] += 1
+        }
+        return lengths.map(String.init).joined(separator: " ")
+    }
+
+    /// The inverse of `runs`; nil for text that is not a list of lengths of exactly `count` positions.
+    package nonisolated static func mask(runs text: String, count: Int) -> [Bool]? {
+        var mask: [Bool] = [], inside = false
+        for part in text.split(separator: " ") {
+            guard let length = Int(part), length >= 0, length <= count - mask.count else { return nil }
+            mask.append(contentsOf: repeatElement(inside, count: length))
+            inside.toggle()
+        }
+        return mask.count == count ? mask : nil
     }
 
     /// The inverse of `gateAttributes`: each field from its root attribute, read through `text`. An attribute that is
@@ -130,6 +157,7 @@ extension PixelOriginMaps {
         case "centreOfMass": measuredByFriedel = false
         default: break
         }
+        fitRegion = text(SessionSidecarFormat.originFitRegionAttribute).flatMap { Self.mask(runs: $0, count: fittedQX.count) }
     }
 }
 

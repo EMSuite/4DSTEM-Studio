@@ -12,8 +12,8 @@
 # WHY THIS FILE EXISTS, measured 2026-09-11 and not inferred:
 # `ARCHS = arm64` is set at PROJECT level in both configurations and does NOT
 # reach the SwiftPM package targets DSTEMCore and DSTEMSession, which is where
-# every Core/ and Session/ source is actually compiled (the app target lists
-# them under membershipExceptions). With a destination that does not constrain
+# every Core/ and Session/ source is actually compiled (the app target takes only
+# App/, UI/, Support/ and Resources/). With a destination that does not constrain
 # the architecture the package targets build ARCHS_STANDARD — arm64 x86_64 —
 # and the Float16 compile fails. Reproduce it:
 #   1. `build -configuration Release -destination 'generic/platform=macOS'`, no

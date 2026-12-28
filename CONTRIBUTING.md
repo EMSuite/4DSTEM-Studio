@@ -48,9 +48,10 @@ Python with NumPy and py4DSTEM; `tools/lib/fetch-py4dstem.sh` fetches py4DSTEM a
 
 ## Where code goes
 
-The Xcode project uses synchronized folder groups, so **placement is wiring**: a file added under `mac4DSTEM/` joins
-the app target automatically. Views describe the interface only; loading, parsing and computing live in `Core/` (the
-`DSTEMCore` package), which never imports anything above it. Layering and ownership in more detail:
+The Xcode project uses synchronized folder groups, so **placement is wiring**: in `FourDSTEMStudio/`, a file added under
+`App/`, `UI/`, `Support/` or `Resources/` joins the app target, and one under `Core/`, `Session/` or `Training/` joins its
+package target, both without a change to the project. Views describe the interface only; loading, parsing and computing live
+in `Core/` (the `DSTEMCore` package), which never imports anything above it. Layering and ownership in more detail:
 [`docs/architecture.md`](docs/architecture.md).
 
 Science that has a kit equivalent (EDS, file readers, crystallography, the 4D-STEM core, FFTs and image maths) is fixed

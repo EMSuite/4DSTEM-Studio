@@ -14,8 +14,8 @@ extension LayoutPolicy {
     /// Science: one panel of the A / B / A−B comparison row.
     static let comparisonPaneMinimum: CGFloat = 120
 
-    /// Science: the rotation-curve diagnostic plot.
-    static let diagnosticPlotHeight: CGFloat = 90
+    /// Science: a history or the rotation curve in the inspector, about 90 pt of it the curve and the rest its axes.
+    static let diagnosticPlotHeight: CGFloat = 150
 
     /// A colour key square, beside a legend row or a phase in a list. Square
     /// and small on purpose: it identifies a colour, it is not a preview, and

@@ -1,156 +1,159 @@
 //
 //  ScientificHistoryPlot.swift
-//  A small plot of a value over the iterations of a reconstruction.
+//  A small plot of a value over the iterations of a reconstruction, in the look every plot of the two apps has (ShellControls' `plotAxes`).
 //
 
+import Charts
 import ShellControls
 import ShellInspector
 import ShellLayout
 import SwiftUI
 #if canImport(DSTEMCore)   // absent when a tools/ harness compiles this file into one module
-import CuboPhase
 import DSTEMCore
 import DSTEMSession
 #endif
 
-// MARK: - Diagnostic history plot
-
-/// Compact interactive plot for a retained analysis history — the alignment
-/// mismatch, the ptychography error, the position-correction score.
-///
-/// Scientific drawing, so it draws: dragging selects an existing finite
-/// sample, and gaps stay visible where a sample is not finite (or not
-/// positive on a log scale) rather than being interpolated over. The geometry
-/// itself is `Core`'s `ScientificSeriesGeometry`, so what is plotted is
-/// decided outside the view. Its one height comes from `LayoutPolicy`.
+/// The alignment mismatch, the ptychography error or the position-correction score over the iterations. A click, a drag or the arrow keys
+/// pick a sample; its value is read out under the plot. A sample that is not finite is a gap, never a line across.
 struct ScientificHistoryPlot: View {
+    /// What the curve shows: the vertical axis's name.
     let title: String
     let values: [Float]
+    /// `.logarithmic` for a loss: its axis is logarithmic where the loss falls over a decade or more.
     var scale: ScientificSeriesScale = .linear
-    /// What one sample is (the x axis): "iteration", "alignment iteration".
-    var xName = "iteration"
+    /// What one sample is: the horizontal axis's name.
+    var xName = "Iteration"
     @State private var selectedIndex: Int?
-
-    private var geometry: ScientificSeriesGeometry {
-        ScientificSeriesGeometry.make(values: values, scale: scale)
-    }
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            HStack {
-                Text(title).font(.caption)
-                Spacer()
-                Text(selectionLabel)
-                    .font(.caption2.monospacedDigit())
+        let history = HistoryCurve(values: values, scale: scale)
+        let selected = history.geometry.point(at: selectedIndex ?? history.geometry.points.last?.index)
+        VStack(alignment: .leading, spacing: 4) {
+            if let selected {
+                chart(history, selected: selected)
+                Text(reading(selected))
+                    .font(PlotLook.numberFont)
                     .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+            } else {
+                Text(title).font(PlotLook.nameFont).foregroundStyle(.secondary)
+                InspectorNote("No finite value to draw.")
             }
-            GeometryReader { proxy in
-                Canvas { context, size in
-                    let inset = CGRect(x: 3, y: 3, width: max(0, size.width - 6),
-                                       height: max(0, size.height - 6))
-                    for fraction in [0.0, 0.5, 1.0] {
-                        let y = inset.maxY - inset.height * fraction
-                        context.stroke(Path { path in
-                            path.move(to: CGPoint(x: inset.minX, y: y))
-                            path.addLine(to: CGPoint(x: inset.maxX, y: y))
-                        }, with: .color(.secondary.opacity(0.15)), lineWidth: 0.5)
-                    }
-                    for segment in geometry.segments where !segment.isEmpty {
-                        let path = Path { path in
-                            for (offset, point) in segment.enumerated() {
-                                let mapped = CGPoint(
-                                    x: inset.minX + inset.width * point.x,
-                                    y: inset.maxY - inset.height * point.y
-                                )
-                                offset == 0 ? path.move(to: mapped) : path.addLine(to: mapped)
-                            }
-                        }
-                        context.stroke(path, with: .style(PlotInk.measured), lineWidth: 1.5)
-                    }
-                    if let point = geometry.point(at: effectiveSelection) {
-                        let center = CGPoint(x: inset.minX + inset.width * point.x,
-                                             y: inset.maxY - inset.height * point.y)
-                        context.fill(
-                            Path(ellipseIn: CGRect(x: center.x - 3, y: center.y - 3,
-                                                   width: 6, height: 6)),
-                            with: .style(PlotInk.measured)
-                        )
-                    }
-                }
-                .contentShape(Rectangle())
-                .gesture(DragGesture(minimumDistance: 0).onChanged { value in
-                    let x = min(1, max(0, value.location.x / max(1, proxy.size.width)))
-                    selectedIndex = geometry.nearestIndex(toUnitX: x)
-                })
+        }
+        .onChange(of: values) { selectedIndex = nil }
+    }
+
+    private func chart(_ history: HistoryCurve, selected: ScientificSeriesPoint) -> some View {
+        Chart { marks(history, selected: selected) }
+            .plotAxes(x: history.x(xName), y: history.y(title))
+            .chartOverlay { chart in
+                GeometryReader { space in picker(history, chart: chart, space: space) }
             }
             .frame(height: LayoutPolicy.diagnosticPlotHeight)
-            // Full keyboard access: Tab to the plot (the system focus ring shows), Left / Right step the selected sample, as the
-            // VoiceOver adjustable action below does. A held key repeats.
+            // Full keyboard access: Tab to the plot (the system focus ring shows), Left and Right step the selected sample, as the VoiceOver
+            // adjustable action below does. A held key repeats.
             .focusable()
             .onKeyPress(phases: [.down, .repeat]) { press in
                 switch press.key {
-                case .leftArrow: return stepSelection(by: -1)
-                case .rightArrow: return stepSelection(by: 1)
+                case .leftArrow: return step(history, by: -1)
+                case .rightArrow: return step(history, by: 1)
                 default: return .ignored
                 }
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(title)
-            .accessibilityValue(selectionLabel)
+            .accessibilityValue(reading(selected))
             .accessibilityHint("Adjust to inspect finite samples")
             .accessibilityAdjustableAction { direction in
                 switch direction {
-                case .increment: _ = stepSelection(by: 1)
-                case .decrement: _ = stepSelection(by: -1)
+                case .increment: _ = step(history, by: 1)
+                case .decrement: _ = step(history, by: -1)
                 @unknown default: break
                 }
             }
-            // The axes in words, under the plot: the y range of the finite samples (the plot's bottom and top) and the x name.
-            HStack(spacing: 8) {
-                Text(HistoryAxisText.yRange(geometry, scale: scale) ?? "No finite samples")
-                    .lineLimit(1)
-                    .layoutPriority(1)
-                Spacer(minLength: 4)
-                Text(HistoryAxisText.xCount(geometry.points.count, name: xName))
-                    .lineLimit(1)
-                    .fixedSize()
-            }
-            .font(.caption2.monospacedDigit())
-            .foregroundStyle(.secondary)
             .accessibilityIdentifier("history.axes")
-        }
-        .onChange(of: values) { selectedIndex = nil }
     }
 
-    private var effectiveSelection: Int? { selectedIndex ?? geometry.points.last?.index }
+    @ChartContentBuilder
+    private func marks(_ history: HistoryCurve, selected: ScientificSeriesPoint) -> some ChartContent {
+        ForEach(history.lines) { line in
+            ForEach(line.samples, id: \.index) { sample in
+                LineMark(x: place(sample), y: height(sample), series: .value("Part", line.id))
+                    .plotInk(.measured, increasedContrast: contrast == .increased)
+            }
+        }
+        // A sample with a gap on both sides has no line to stand on.
+        ForEach(history.lone, id: \.index) { sample in
+            PointMark(x: place(sample), y: height(sample)).plotInk(.measured).symbolSize(12)
+        }
+        PointMark(x: place(selected), y: height(selected)).plotInk(.selected).symbolSize(36)
+    }
 
-    /// Move the selection by one finite sample; `.ignored` when the plot has none (the key then passes on).
-    private func stepSelection(by offset: Int) -> KeyPress.Result {
-        guard let next = RoomAccessibilityText.steppedSample(
-            finiteIndices: geometry.points.map(\.index), current: effectiveSelection, offset: offset) else { return .ignored }
+    private func place(_ sample: ScientificSeriesPoint) -> PlottableValue<Double> { .value(xName, Double(sample.index)) }
+    private func height(_ sample: ScientificSeriesPoint) -> PlottableValue<Double> { .value(title, sample.value) }
+
+    private func picker(_ history: HistoryCurve, chart: ChartProxy, space: GeometryProxy) -> some View {
+        Rectangle().fill(.clear).contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0).onChanged { drag in
+                guard let plot = chart.plotFrame, let index = chart.value(atX: drag.location.x - space[plot].minX, as: Double.self) else { return }
+                selectedIndex = history.nearest(to: index)
+            })
+    }
+
+    /// Moves the selection by one finite sample; `.ignored` when the plot has none (the key then passes on).
+    private func step(_ history: HistoryCurve, by offset: Int) -> KeyPress.Result {
+        let indices = history.geometry.points.map(\.index)
+        guard let next = RoomAccessibilityText.steppedSample(finiteIndices: indices, current: selectedIndex ?? indices.last, offset: offset)
+        else { return .ignored }
         selectedIndex = next
         return .handled
     }
 
-    private var selectionLabel: String {
-        guard let point = geometry.point(at: effectiveSelection) else { return "No finite samples" }
-        return "#\(point.index)  \(String(format: "%.5g", locale: .autoupdatingCurrent, point.value))"
-    }
+    private func reading(_ sample: ScientificSeriesPoint) -> String { "\(xName) \(sample.index): \(ReadingNumber.text(sample.value))" }
 }
 
-/// The history plot's axes as words: the y range (the plot spans the finite samples' minimum to maximum, on a log scale of their
-/// log) and what the x axis counts. Pure, so a test pins the numbers; the plot only prints them.
-nonisolated enum HistoryAxisText {
-    /// "0.0021 – 0.84 · log scale", or nil when no sample is finite (and positive, on a log scale).
-    static func yRange(_ geometry: ScientificSeriesGeometry, scale: ScientificSeriesScale) -> String? {
-        let values = geometry.points.map(\.value)
-        guard let low = values.min(), let high = values.max() else { return nil }
-        let range = "\(String(format: "%.3g", locale: .autoupdatingCurrent, low)) – \(String(format: "%.3g", locale: .autoupdatingCurrent, high))"
-        return scale == .logarithmic ? "\(range) · log scale" : "\(range) · linear"
+/// What a history plot draws, worked out before anything is drawn, so a test reads what a person will see.
+nonisolated struct HistoryCurve {
+    /// A run of samples without a gap.
+    struct Line: Identifiable {
+        let id: Int
+        let samples: [ScientificSeriesPoint]
     }
 
-    /// "42 iterations", "1 iteration" (the samples plotted, gaps not counted).
-    static func xCount(_ count: Int, name: String) -> String {
-        "\(count) \(name)\(count == 1 ? "" : "s")"
+    let geometry: ScientificSeriesGeometry
+    let isLog: Bool
+    private let count: Int
+
+    init(values: [Float], scale: ScientificSeriesScale) {
+        isLog = scale == .logarithmic && Self.spansADecade(values)
+        count = values.count
+        geometry = ScientificSeriesGeometry.make(values: values, scale: isLog ? .logarithmic : .linear)
+    }
+
+    var lines: [Line] { geometry.segments.enumerated().map { Line(id: $0.offset, samples: $0.element) } }
+    var lone: [ScientificSeriesPoint] { geometry.segments.filter { $0.count == 1 }.flatMap { $0 } }
+
+    /// The sample beside the place `index` on the horizontal axis.
+    func nearest(to index: Double) -> Int? { geometry.nearestIndex(toUnitX: index / Double(max(count - 1, 1))) }
+
+    /// On a logarithmic axis, over whole decades, a mismatch that goes from 0.084 to 0.061 is a flat line; it gets an axis close around
+    /// its values instead.
+    private static func spansADecade(_ values: [Float]) -> Bool {
+        let sizes = values.filter { $0.isFinite && $0 > 0 }
+        guard let low = sizes.min(), let high = sizes.max() else { return false }
+        return high >= 10 * low
+    }
+
+    /// Whole samples: half an iteration is no place on this axis.
+    func x(_ name: String) -> PlotAxis {
+        let last = max(count - 1, 1), axis = PlotAxis.spanning(name, 0...Double(last), about: 4)
+        guard axis.ticks.contains(where: { $0.value != $0.value.rounded() }) else { return axis }
+        return PlotAxis(name: name, domain: axis.domain, ticks: (0...last).map { PlotAxis.Tick(Double($0), label: "\($0)") })
+    }
+
+    func y(_ name: String) -> PlotAxis {
+        let values = geometry.points.map(\.value)
+        return isLog ? .log(name, values, about: 4) : .fitting(name, values, includesZero: false, about: 4)
     }
 }

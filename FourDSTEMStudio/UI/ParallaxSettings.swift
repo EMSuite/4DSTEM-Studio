@@ -488,7 +488,7 @@ private struct ParallaxAlignmentDetails: View {
             title: "Alignment mismatch",
             values: alignment.errorHistory,
             scale: .logarithmic,
-            xName: "alignment step"
+            xName: "Alignment step"
         )
         InspectorNote(alignment.isComplete
              ? "Coarse-to-fine alignment schedule complete; aberration fitting and correction remain pending."
@@ -557,7 +557,7 @@ private struct ParallaxFitDetails: View {
                 ScientificHistoryPlot(
                     title: "Position correction score",
                     values: subpixel.positionCorrectionScores,
-                    xName: "position iteration"
+                    xName: "Position iteration"
                 )
             }
         }

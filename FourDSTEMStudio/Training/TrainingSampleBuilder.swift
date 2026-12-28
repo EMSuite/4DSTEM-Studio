@@ -42,8 +42,8 @@ package nonisolated final class TrainingSampleBuilder: @unchecked Sendable {
         probe.pixels.withUnsafeBufferPointer {
             LearnedDiskDetector.window(of: $0.baseAddress!, qy: qy, qx: qx, row0: probeRow0, col0: probeCol0, into: &crop)
         }
-        _ = BraggDetector.fillNonFinite(&crop, rows: S, columns: S)
-        guard let kernel = ProbeKernel.flat(
+        guard (try? BraggDetector.fillNonFinite(&crop, rows: S, columns: S)) != nil,
+              let kernel = ProbeKernel.flat(
             pattern: DiffractionPattern(qy: S, qx: S, pixels: crop),
             originX: probeCentre.x - Float(probeCol0), originY: probeCentre.y - Float(probeRow0),
             radius: probeRadius, source: kernelSource),
@@ -66,7 +66,7 @@ package nonisolated final class TrainingSampleBuilder: @unchecked Sendable {
             pattern.pixels.withUnsafeBufferPointer {
                 LearnedDiskDetector.window(of: $0.baseAddress!, qy: qy, qx: qx, row0: win.row0, col0: win.col0, into: &crop)
             }
-            _ = BraggDetector.fillNonFinite(&crop, rows: S, columns: S)
+            _ = try? BraggDetector.fillNonFinite(&crop, rows: S, columns: S)   // refuses only a crop that is not S × S
             let corr = crop.withUnsafeBufferPointer { detector.correlation(pattern: $0.baseAddress!, params: params) }
             let inputs = LearnedDiskDetector.modelInputs(pattern: crop, probe: probeCrop, correlation: corr.raw, countScale: countScale)
             out.append(TrainingSample(position: position, inputs: inputs,

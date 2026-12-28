@@ -6,8 +6,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/EMSuite/CuboKit",
       "state" : {
-        "revision" : "29eb4b29a0d23064c48faecb45d40c36ffff18e7",
-        "version" : "0.13.0"
+        "branch" : "integration",
+        "revision" : "72bc761def0610efb4735769fa2acb0d0aa2940f"
       }
     },
     {
@@ -15,8 +15,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/EMSuite/DiffractoKit",
       "state" : {
-        "revision" : "a6a11af5f68d777a63e50a9cf62581faa52c3ba0",
-        "version" : "0.30.0"
+        "branch" : "integration",
+        "revision" : "2aa8c3bc35dc6de6f530b70c938df1d58439deaf"
       }
     },
     {
@@ -24,8 +24,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/EMSuite/EMSuiteUI",
       "state" : {
-        "revision" : "eb91d06e932c6947d54996f5d463ca8f79cc0243",
-        "version" : "0.26.0"
+        "branch" : "integration",
+        "revision" : "9529394e587bde47f3cbe8998a5cc66c9d778188"
       }
     },
     {
@@ -33,8 +33,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/EMSuite/FormatoKit",
       "state" : {
-        "revision" : "aa1f9ace157ab2e16b06c3957e28d0a8a4e56ba5",
-        "version" : "0.26.1"
+        "branch" : "integration",
+        "revision" : "aa1f9ace157ab2e16b06c3957e28d0a8a4e56ba5"
       }
     },
     {
@@ -42,8 +42,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/EMSuite/ImagoKit",
       "state" : {
-        "revision" : "ef3a9ca67ff0f851c7a7eec44d68ec9d3f93368e",
-        "version" : "0.12.0"
+        "branch" : "integration",
+        "revision" : "2b486713ab1c8b6d9ed6f54f2994c77d64ab74cb"
       }
     },
     {
@@ -51,8 +51,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/EMSuite/SpectroKit",
       "state" : {
-        "revision" : "cff0a231b45d5501daa42dea74db16f54145247d",
-        "version" : "0.18.1"
+        "branch" : "integration",
+        "revision" : "7d0e9ddd63a190d6b614b7c05b9e0397fdc8f3c9"
       }
     }
   ],

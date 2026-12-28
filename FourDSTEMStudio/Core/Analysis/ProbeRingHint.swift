@@ -43,8 +43,8 @@ package nonisolated enum ProbeRingHint {
     /// converted exactly (an integer below 2^24, a dip narrowed to Float).
     package nonisolated static func outerEdge(meanDP dp: [Float], qy: Int, qx: Int) -> Result? {
         guard dp.count == qy * qx, qy > 0, qx > 0 else { return nil }
-        let pattern = DetectorImage(detectorRows: qy, detectorColumns: qx, values: dp.map(Double.init), path: .cpu)
-        guard let hint = CuboBragg.ProbeRingHint.outerEdge(of: pattern) else { return nil }
+        guard let pattern = try? DetectorImage(detectorRows: qy, detectorColumns: qx, values: dp.map(Double.init), path: .cpu),
+              let hint = CuboBragg.ProbeRingHint.outerEdge(of: pattern) else { return nil }
         return Result(outerRadius: Float(hint.outerRadius), dip: Float(hint.dip))
     }
 }

@@ -186,7 +186,9 @@ struct PaneColormapChip<Chip: View>: View {
                     HistogramView(
                         pixels: image.pixels, version: appState.resultPresentation.resultVersion,
                         rangeLo: Binding(get: { result.handle(\.low) }, set: { result.moveHandle(\.low, to: $0) }),
-                        rangeHi: Binding(get: { result.handle(\.high) }, set: { result.moveHandle(\.high, to: $0) })
+                        rangeHi: Binding(get: { result.handle(\.high) }, set: { result.moveHandle(\.high, to: $0) }),
+                        reset: { result.resetContrast() },
+                        resetHelp: result.resetsToAutomatic ? "Go back to the automatic range" : "Show the full range of values again"
                     )
                     .help("Drag the handles to choose which values take the colors. Display only.")
                     AdjustmentSlider(

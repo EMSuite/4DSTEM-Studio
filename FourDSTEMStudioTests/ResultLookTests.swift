@@ -245,6 +245,40 @@ final class ResultWindowTests: XCTestCase {
         XCTAssertEqual(shown.displayRangeLo, 0); XCTAssertEqual(shown.displayRangeHi, 1); XCTAssertEqual(shown.resultGamma, 1)
     }
 
+    /// "Reset Range" goes back to the automatic window, and from there to every value. The histogram's own reset moved the two handles one
+    /// after the other: on a diverging map each took the other with it, and the window ended at neither. Mutation: that reset - red.
+    func testResetRangeGoesBackToAutomaticAndThenToEveryValue() {
+        let shown = ResultPresentation()
+        shown.publish(product("strain_exx", strain))
+        let opened = (shown.displayRangeLo, shown.displayRangeHi)
+        shown.moveHandle(\.high, to: Float(0.21 / 0.41))
+        XCTAssertTrue(shown.resetsToAutomatic)
+        shown.resetContrast()
+        XCTAssertEqual(shown.contrast, .automatic)
+        XCTAssertEqual(shown.displayRangeLo, opened.0); XCTAssertEqual(shown.displayRangeHi, opened.1)
+        XCTAssertFalse(shown.resetsToAutomatic)
+        shown.resetContrast()
+        XCTAssertEqual(shown.displayRangeLo, 0); XCTAssertEqual(shown.displayRangeHi, 1)
+        XCTAssertEqual(Double(shown.handle(\.low)), 0); XCTAssertEqual(Double(shown.handle(\.high)), 1, "both handles at their ends: the button goes")
+        // A map that opens in full has one step only.
+        shown.publish(product("acom_full_score", [0, 1, 2]))
+        shown.moveHandle(\.high, to: 0.5)
+        XCTAssertFalse(shown.resetsToAutomatic)
+        shown.resetContrast()
+        XCTAssertEqual(shown.displayRangeHi, 1)
+    }
+
+    /// One bad fit a thousand times the strains: the map opens on them, and a handle can go closer still. Mutation: half a percent of the
+    /// range as the least window - red.
+    func testANarrowWindowCanBeNarrowedFurther() {
+        let shown = ResultPresentation()
+        shown.publish(product("strain_exx", strain.map { $0 == 0.4 ? 10 : $0 }))   // −0.01 … 10, window −0.01 … 0.01
+        XCTAssertEqual(Double(shown.displayRangeHi), 0.500_5, accuracy: 1e-5)
+        shown.moveHandle(\.high, to: Float(0.015 / 10.01))                         // the value 0.005
+        XCTAssertEqual(Double(shown.displayRangeHi), 0.500_25, accuracy: 1e-5)
+        XCTAssertEqual(Double(shown.displayRangeLo), 0.499_75, accuracy: 1e-5)
+    }
+
     /// The range is read from the map once for each product, also for a caller that bumps the version later. Mutation: the caches kept
     /// over a replaced product - red.
     func testAReplacedProductHasItsOwnRange() {

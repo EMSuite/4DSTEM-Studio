@@ -234,6 +234,10 @@ package final class ResultPresentation {
         }
     }
 
+    /// The button under the histogram: a window set by hand goes back to the one the result opens with, that one to every value.
+    package func resetContrast() { setContrast(resetsToAutomatic ? .automatic : .fullRange) }
+    package var resetsToAutomatic: Bool { contrast == .byHand && opensWithAPart }
+
     /// The window on the histogram's axis, which runs from the image's minimum to its maximum; a strain's scale runs from −max to max.
     /// On a diverging map one handle takes the other with it, so zero keeps the middle colour.
     package func handle(_ end: WritableKeyPath<(low: Float, high: Float), Float>) -> Float {
@@ -248,8 +252,10 @@ package final class ResultPresentation {
         var moved = window
         moved[keyPath: end] = Float(min(max((value - ends.low) / (ends.high - ends.low), 0), 1))
         if resultColormap.isDiverging {
-            // The handle's distance from zero, on both sides; never past the middle.
-            let reach = max(abs(moved[keyPath: end] - 0.5), 0.005)
+            // The handle's distance from zero, on both sides; never past the middle. A map with one bad fit far out opens with a narrow
+            // window, and that one can be narrowed further too.
+            let least = min(0.005, max((openingWindow.high - openingWindow.low) / 200, ResultLook.leastWindow / 2))
+            let reach = max(abs(moved[keyPath: end] - 0.5), least)
             moved = (0.5 - reach, 0.5 + reach)
         }
         adjustment.window = moved

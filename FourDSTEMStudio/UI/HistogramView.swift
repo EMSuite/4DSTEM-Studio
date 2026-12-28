@@ -23,6 +23,9 @@ struct HistogramView: View {
     var scale: Float = 1
     /// The readouts' unit ("counts"); empty shows none.
     var unit: String = ""
+    /// What "Reset Range" does where it is not "both handles to their ends", and its tooltip.
+    var reset: (() -> Void)?
+    var resetHelp = "Show the full range of values again"
 
     private static let binCount = 96
 
@@ -38,7 +41,8 @@ struct HistogramView: View {
             rangeLo: rangeLo ?? $fullLo, rangeHi: rangeHi ?? $fullHi,
             scale: scale,
             // Counts (scale above 1) keep this app's grouped, unit-carrying text; plain pixel values take the chart's own 4-digit text.
-            valueText: scale > 1 || !unit.isEmpty ? { [scale, unit] in HistogramReadout.text(value: $0, scale: scale, unit: unit) } : nil)
+            valueText: scale > 1 || !unit.isEmpty ? { [scale, unit] in HistogramReadout.text(value: $0, scale: scale, unit: unit) } : nil,
+            reset: reset, resetHelp: resetHelp)
             .padding(.vertical, 2)
             .task(id: version) { recompute() }
     }

@@ -36,7 +36,7 @@ struct FinishedResult: Identifiable, Equatable, Sendable {
         case cleared(Calibration)
         /// The run had none, and one is in force.
         case added(Calibration)
-        /// The scan step, Q scale, voltage or rotation a reconstruction resolved is not the one in force.
+        /// The scan step, Q scale, voltage, rotation or origin a reconstruction resolved is not the one in force.
         case imagingConditions
         /// The run's peaks are not the active ones.
         case disksDetectedAgain
@@ -44,8 +44,12 @@ struct FinishedResult: Identifiable, Equatable, Sendable {
         case settings
         /// Nothing the run stood on is known to have changed, but it is not the run the recipe holds.
         case notInRecipe
-        /// A saved picture: drawn in another scan rotation than the one in force.
+        /// A saved picture: drawn in another scan rotation or transpose than the one in force.
         case pictureRotation
+        /// A saved picture: drawn with another Q scale than the one in force.
+        case pictureQScale
+        /// A saved picture: the precipitates in it were counted from another smallest size.
+        case pictureObjectSize
         /// A saved picture: its scale is another scan step than the one in force.
         case pictureScanStep
     }
@@ -55,8 +59,8 @@ struct FinishedResult: Identifiable, Equatable, Sendable {
         let descriptor: SessionResultDescriptor
         /// What changed about the picture alone; what changed about its run is the result's `changes`.
         let changes: [Change]
-        /// A calibration the picture was drawn with and the file does not say ("the scan rotation"), nil when there is none.
-        let unrecordedCalibration: String?
+        /// Why a change of what the picture was drawn with cannot be told, nil when it can.
+        let untold: String?
         var id: String { descriptor.id }
     }
 
@@ -74,23 +78,28 @@ struct FinishedResult: Identifiable, Equatable, Sendable {
     let isHeld: Bool
     let savedPictures: [SavedPicture]
     let changes: [Change]
+    /// Why a change of what the result stands on cannot be told, nil when all of it is on record and can be compared now.
+    let untold: String?
+    /// The dataset the window had open when the list was made (`DatasetSession.epoch`); ids repeat from one to the next.
+    let dataset: Int
 
-    /// Whether everything the result stands on is recorded, so a later change of it can be told.
-    var isRecorded: Bool { step != nil && unrecordedCalibration == nil }
-    /// Only the picture is left of a result that is not held, so what the file does not say about it counts for the result.
-    private var unrecordedCalibration: String? { isHeld ? nil : savedPictures.first?.unrecordedCalibration }
+    /// Whether every change of what the result stands on would be in `changes`.
+    var isRecorded: Bool { untold == nil }
     var isCurrent: Bool { changes.isEmpty }
     /// The state in words; nil when there is nothing to say.
     var stateSentence: String? {
-        if let sentence = Self.sentence(for: changes) { return sentence }
-        if step == nil { return "The session does not say which run made this, so a later change of calibration cannot be told." }
-        return unrecordedCalibration.map(Self.sentence(forUnrecorded:))
+        Self.stateSentence(changes: changes, untold: untold)
     }
 }
 
 // MARK: - The words
 
 extension FinishedResult {
+
+    static func stateSentence(changes: [Change], untold: String?) -> String? {
+        let sentences = [sentence(for: changes), untold].compactMap(\.self)
+        return sentences.isEmpty ? nil : sentences.joined(separator: " ")
+    }
 
     /// "Computed before the origin and the ellipse changed and the disks were detected again. Run it again to bring it up to
     /// date.", nil without a change.
@@ -111,7 +120,7 @@ extension FinishedResult {
         if !replaced.isEmpty { events.append(named(replaced) + " changed") }
         if !cleared.isEmpty { events.append(named(cleared) + (cleared.count == 1 ? " was cleared" : " were cleared")) }
         if !added.isEmpty { events.append(named(added) + (added.count == 1 ? " was set" : " were set")) }
-        if changes.contains(.imagingConditions) { events.append("the scan step, Q scale, voltage or rotation changed") }
+        if changes.contains(.imagingConditions) { events.append("the scan step, Q scale, voltage, rotation or origin changed") }
         if changes.contains(.disksDetectedAgain) { events.append("the disks were detected again") }
         if changes.contains(.settings) { events.append("the settings changed") }
 
@@ -121,14 +130,12 @@ extension FinishedResult {
         }
         if changes.contains(.notInRecipe) { sentences.append("This run is not the one in the recipe now.") }
         var picture: [String] = []
-        if changes.contains(.pictureRotation) { picture.append("the scan rotation changed") }
+        if changes.contains(.pictureRotation) { picture.append("the scan rotation or transpose changed") }
+        if changes.contains(.pictureQScale) { picture.append("the Q scale changed") }
+        if changes.contains(.pictureObjectSize) { picture.append("the smallest precipitate size changed") }
         if changes.contains(.pictureScanStep) { picture.append("the scan step changed") }
         if !picture.isEmpty { sentences.append("The picture was saved before \(joined(picture)).") }
         return sentences.isEmpty ? nil : sentences.joined(separator: " ")
-    }
-
-    nonisolated static func sentence(forUnrecorded calibration: String) -> String {
-        "The file does not say which \(calibration) this picture was drawn with, so a later change of it cannot be told."
     }
 
     /// The app's sentences are English whatever the Mac's language, so not `ListFormatter`.
@@ -189,8 +196,17 @@ enum FinishedResultList {
         var dpcFrame: [String: String] = [:]
         var scanStep: Double?
         var scanStepUnits: String?
-        /// Whether a parallax or ptychography run resolved another calibration than the one in force.
-        var imagingConditionsDiffer: (SessionLineage.Node) -> Bool = { _ in false }
+        /// The Q scale in Å⁻¹ per detector pixel, nil without one (or in mrad without a voltage).
+        var qStep: Double?
+        var dataset = 0
+        /// How the calibration a parallax or ptychography run resolved compares with the one in force.
+        var imagingConditions: (SessionLineage.Node) -> Comparison = { _ in .same }
+    }
+
+    enum Comparison {
+        case same, different
+        /// They cannot be compared; the sentence says why.
+        case untold(String)
     }
 
     /// Newest run first; results whose run is not recorded after them, in the order of the rooms.
@@ -201,7 +217,7 @@ enum FinishedResultList {
         var runs: [String] = []
         var unnamed: [SessionResultDescriptor] = []
         for picture in saved {
-            guard let step = run(of: picture, in: lineage) else { unnamed.append(picture); continue }
+            guard let step = run(of: picture, in: lineage, active: active) else { unnamed.append(picture); continue }
             if picturesOfRun[step] == nil { runs.append(step) }
             picturesOfRun[step, default: []].append(picture)
         }
@@ -217,8 +233,8 @@ enum FinishedResultList {
                 pictures = unnamed.filter(isOfThisMap)
                 unnamed.removeAll(where: isOfThisMap)
             }
-            var changes = node.map { self.changes(since: $0, in: lineage, active: active, inForce: inForce) }
-                ?? (map.isInRecipe ? [] : [.notInRecipe])
+            var (changes, untold) = node.map { state(since: $0, in: lineage, active: active, inForce: inForce) }
+                ?? (map.isInRecipe ? [] : [.notInRecipe], noRun)
             for key in map.changedSettings {
                 guard let part = calibrationSettings[key] else {
                     if !changes.contains(.settings) { changes.append(.settings) }
@@ -232,14 +248,25 @@ enum FinishedResultList {
                 id: node.map { "run-" + $0.id } ?? "held-" + (map.mode.replayKind ?? map.mode.rawValue),
                 mode: map.mode, title: map.mode.resultTitle, caption: map.caption, extent: map.extent,
                 step: node?.id, finished: node?.recorded, isHeld: true,
-                savedPictures: pictures.map { savedPicture($0, inForce: inForce) }, changes: changes)
+                savedPictures: pictures.map { savedPicture($0, in: lineage, active: active, inForce: inForce) },
+                changes: changes, untold: untold, dataset: inForce.dataset)
+        }
+        func onlySaved(_ pictures: [SessionResultDescriptor], id: String, node: SessionLineage.Node?) -> FinishedResult {
+            let saved = pictures.map { savedPicture($0, in: lineage, active: active, inForce: inForce) }
+            let first = pictures[0]
+            let mode = AnalysisMode.owningResult(productKind: first.kind)
+            let run = node.map { state(since: $0, in: lineage, active: active, inForce: inForce) } ?? ([], noRun)
+            return FinishedResult(
+                id: id, mode: mode, title: mode?.resultTitle ?? first.displayName, caption: first.displayName,
+                extent: extent(of: first), step: node?.id, finished: node?.recorded, isHeld: false, savedPictures: saved,
+                // Its first picture is all there is to see, so what is known about that picture is said with the run's state.
+                changes: run.changes + saved[0].changes, untold: run.untold ?? saved[0].untold, dataset: inForce.dataset)
         }
         for step in runs {
             guard let node = lineage.node(id: step), let pictures = picturesOfRun[step] else { continue }
-            results.append(onlySaved(pictures, id: "run-" + step, node: node, inForce: inForce,
-                                     changes: changes(since: node, in: lineage, active: active, inForce: inForce)))
+            results.append(onlySaved(pictures, id: "run-" + step, node: node))
         }
-        results += unnamed.map { onlySaved([$0], id: "saved-" + $0.id, node: nil, inForce: inForce, changes: []) }
+        results += unnamed.map { onlySaved([$0], id: "saved-" + $0.id, node: nil) }
 
         return results.enumerated().sorted { a, b in
             switch (a.element.finished, b.element.finished) {
@@ -253,9 +280,11 @@ enum FinishedResultList {
         }.map(\.element)
     }
 
-    /// What changed since a run, by its node alone.
-    static func changes(since node: SessionLineage.Node, in lineage: SessionLineage, active: Set<String>,
-                        inForce: InForce) -> [FinishedResult.Change] {
+    private static let noRun = "The session does not say which run made this, so a later change of calibration cannot be told."
+
+    /// What changed since a run, by its node alone, and why more may have.
+    private static func state(since node: SessionLineage.Node, in lineage: SessionLineage, active: Set<String>,
+                              inForce: InForce) -> (changes: [FinishedResult.Change], untold: String?) {
         /// A cleared calibration is none.
         func present(_ id: String?) -> String? {
             id.flatMap(lineage.node(id:)).flatMap { SessionLineage.isClearedCalibration($0) ? nil : $0.id }
@@ -270,7 +299,14 @@ enum FinishedResultList {
             default: break
             }
         }
-        if changes.isEmpty, inForce.imagingConditionsDiffer(node) { changes.append(.imagingConditions) }
+        var untold: String?
+        if changes.isEmpty {
+            switch inForce.imagingConditions(node) {
+            case .same: break
+            case .different: changes.append(.imagingConditions)
+            case .untold(let reason): untold = reason
+            }
+        }
         // Off the path because the disks were detected again, not because a rewind put older ones back.
         let disksInForce = lineage.nodes.last { $0.kind == "disk_detection" && active.contains($0.id) }
         if (node.inputs ?? []).contains(where: { $0.role == "peaks" && !active.contains($0.step) }),
@@ -279,46 +315,46 @@ enum FinishedResultList {
         } else if !active.contains(node.id), changes.isEmpty {
             changes.append(.notInRecipe)
         }
-        return changes
+        return (changes, untold)
     }
 
     /// The run a saved picture names, as `AppState.lineageNode` accepts it: a recorded node of the picture's own kind. A
     /// picture of precipitate objects belongs to the phase map they were read from.
-    static func run(of picture: SessionResultDescriptor, in lineage: SessionLineage) -> String? {
-        guard let kind = SessionLineage.lineageKind(forProductKind: picture.kind),
-              let node = picture.provenance["lineage_step"].flatMap(lineage.node(id:)),
-              node.kind == kind, node.source != "v1" else { return nil }
-        switch kind {
+    static func run(of picture: SessionResultDescriptor, in lineage: SessionLineage, active: Set<String>) -> String? {
+        guard let node = ownNode(of: picture, in: lineage) else { return nil }
+        switch node.kind {
         case "precipitate_objects":
             return (node.inputs ?? []).first { $0.role == "phases" }.flatMap { lineage.node(id: $0.step)?.id } ?? node.id
         case "parallax":
             // Each stage rewrites the run's step; a picture saved between two stages keeps the earlier one as a step of its own.
-            return lineage.nodes.last { $0.kind == kind && isEarlierStage(node, of: $0) }?.id ?? node.id
+            // After a rewind the earlier one is the run again.
+            let further = lineage.nodes.filter { $0.kind == node.kind && isEarlierStage(node, of: $0) }
+            return (further.last { active.contains($0.id) } ?? further.last ?? node).id
         default:
             return node.id
         }
     }
 
+    private static func ownNode(of picture: SessionResultDescriptor, in lineage: SessionLineage) -> SessionLineage.Node? {
+        guard let kind = SessionLineage.lineageKind(forProductKind: picture.kind),
+              let node = picture.provenance["lineage_step"].flatMap(lineage.node(id:)),
+              node.kind == kind, node.source != "v1" else { return nil }
+        return node
+    }
+
     /// Whether parallax step `later` is `earlier` taken further: the same calibration, at least as far aligned, and every
-    /// setting of the earlier one's stages unchanged.
+    /// setting of the earlier one's stages unchanged. Aligning further drops the stages after the alignment (upsampling,
+    /// corrected phase, depth), so a step that has one is only the same run at the same alignment.
     private static func isEarlierStage(_ earlier: SessionLineage.Node, of later: SessionLineage.Node) -> Bool {
-        let progress: Set<String> = [
-            "alignment_levels", "alignment_complete", "alignment_bin", "alignment_bin_passes", "aberration_fit"]
+        let alignment: Set<String> = ["alignment_levels", "alignment_complete", "alignment_bin", "alignment_bin_passes"]
+        let calibration: Set<String> = ["scan_sampling_angstrom", "reciprocal_sampling_inv_angstrom_per_pixel", "energy_ev",
+                                        "rotation_rad", "transpose"]
+        let fit = "aberration_fit"
+        let isOnlyAligned = earlier.parameters.keys.allSatisfy { alignment.contains($0) || calibration.contains($0) || $0 == fit }
+        let progress = isOnlyAligned ? alignment.union([fit]) : [fit]
         func levels(_ node: SessionLineage.Node) -> Int { node.parameters["alignment_levels"].flatMap(Int.init) ?? 0 }
         return later.recorded >= earlier.recorded && later.frame == earlier.frame && levels(later) >= levels(earlier)
             && earlier.parameters.allSatisfy { progress.contains($0.key) || later.parameters[$0.key] == $0.value }
-    }
-
-    private static func onlySaved(_ pictures: [SessionResultDescriptor], id: String, node: SessionLineage.Node?,
-                                  inForce: InForce, changes: [FinishedResult.Change]) -> FinishedResult {
-        let saved = pictures.map { savedPicture($0, inForce: inForce) }
-        let first = pictures[0]
-        let mode = AnalysisMode.owningResult(productKind: first.kind)
-        return FinishedResult(
-            id: id, mode: mode, title: mode?.resultTitle ?? first.displayName, caption: first.displayName,
-            extent: extent(of: first), step: node?.id, finished: node?.recorded, isHeld: false, savedPictures: saved,
-            // Its first picture is all there is to see, so what changed about that picture is said with the run's changes.
-            changes: changes + saved[0].changes)
     }
 
     static func extent(of picture: SessionResultDescriptor) -> FinishedResult.Extent {
@@ -329,10 +365,11 @@ enum FinishedResultList {
         return .wholeScan
     }
 
-    static func savedPicture(_ picture: SessionResultDescriptor, inForce: InForce) -> FinishedResult.SavedPicture {
+    private static func savedPicture(_ picture: SessionResultDescriptor, in lineage: SessionLineage, active: Set<String>,
+                                     inForce: InForce) -> FinishedResult.SavedPicture {
         var changes: [FinishedResult.Change] = []
-        // Only what turns with the frame: ε_xx, ε_yy and ε_xy, and the direction of a deflection. A lattice rotation, a residual
-        // and a magnitude are the same in every frame; iDPC is not, and records none (`unrecordedCalibration`).
+        // Only what turns with the frame: ε_xx, ε_yy and ε_xy, and the direction of a deflection. A residual and a magnitude are
+        // the same in every frame, a lattice rotation in every one that is not transposed; iDPC records no frame (`untold`).
         let frame: (now: [String: String], keys: [String])? = switch picture.kind {
         case "strain_exx", "strain_eyy", "strain_exy":
             (inForce.strainFrame, ["strain_frame", "qr_rotation_deg", "qr_transposed"])
@@ -347,6 +384,23 @@ enum FinishedResultList {
            frame.keys.contains(where: { picture.provenance[$0] != frame.now[$0] }) {
             changes.append(.pictureRotation)
         }
+        func isTransposed(_ frame: [String: String]) -> Bool {
+            frame["strain_frame"] == "scan" && frame["qr_transposed"] == "true"
+        }
+        if picture.kind == "strain_theta", picture.provenance["strain_frame"] != nil,
+           isTransposed(picture.provenance) != isTransposed(inForce.strainFrame) {
+            changes.append(.pictureRotation)   // its sign
+        }
+        if let then = picture.provenance[qStepKey].flatMap(Double.init), let now = inForce.qStep,
+           abs(then - now) > 1e-6 * abs(then) {
+            changes.append(.pictureQScale)
+        }
+        // The objects join their phase map's result, so a count from another smallest size is said here.
+        if let own = ownNode(of: picture, in: lineage), own.kind == "precipitate_objects",
+           let now = lineage.nodes.last(where: { $0.kind == own.kind && active.contains($0.id) }),
+           ["minimum_object_area_px", "connectivity"].contains(where: { own.parameters[$0] != now.parameters[$0] }) {
+            changes.append(.pictureObjectSize)
+        }
         // A reconstruction has its own pixel size; a scan map has one pixel per scan position.
         if picture.provenance["display_domain"] == ProductDomain.scan.rawValue,
            let then = picture.pixelSizeRow.flatMap({
@@ -358,19 +412,27 @@ enum FinishedResultList {
            abs(then - now) > 1e-6 * abs(then) {
             changes.append(.pictureScanStep)
         }
-        return FinishedResult.SavedPicture(descriptor: picture, changes: changes,
-                                           unrecordedCalibration: unrecordedCalibration(ofKind: picture.kind))
+        return FinishedResult.SavedPicture(descriptor: picture, changes: changes, untold: untold(about: picture, inForce: inForce))
     }
+
+    /// The Q scale an iDPC phase was integrated with, in Å⁻¹ per detector pixel.
+    private static let qStepKey = "reciprocal_angstrom_per_detector_pixel"
 
     /// What a picture of this kind is drawn with beyond what its run or its own record says. Its run is judged by the origin
     /// alone (DPC) or by none (detected disks), and these pictures apply more than that when they are drawn.
-    private static func unrecordedCalibration(ofKind kind: String) -> String? {
-        switch kind {
-        case "idpc_phase": "scan rotation, Q scale or voltage"   // integrated after the rotation, in rad
-        case "idpc_qualitative": "scan rotation"
-        case "dpc_magnitude_mrad": "Q scale or voltage"
-        case "bragg_vector_map": "origin or ellipse"
-        default: nil
+    private static func untold(about picture: SessionResultDescriptor, inForce: InForce) -> String? {
+        func notSaid(_ calibration: String) -> String {
+            "The file does not say which \(calibration) this picture was drawn with, so a later change of it cannot be told."
+        }
+        switch picture.kind {
+        case "idpc_phase":   // integrated after the rotation, in rad
+            if picture.provenance[qStepKey] == nil { return notSaid("scan rotation, Q scale or voltage") }
+            return notSaid("scan rotation")
+                + (inForce.qStep == nil ? " There is no complete Q scale now to compare with the picture's." : "")
+        case "idpc_qualitative": return notSaid("scan rotation")
+        case "dpc_magnitude_mrad": return notSaid("Q scale or voltage")
+        case "bragg_vector_map": return notSaid("origin or ellipse")
+        default: return nil
         }
     }
 }

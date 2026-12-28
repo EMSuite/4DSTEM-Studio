@@ -151,6 +151,21 @@ final class FinishedResultsAppStateTests: XCTestCase {
         XCTAssertEqual(preview.changes, [])
     }
 
+    /// Ids repeat from one dataset to the next. Mutation: the held map drawn or opened for an entry of another one - red.
+    func testAnEntryOfAnotherDatasetDrawsAndOpensNothing() async throws {
+        let state = windowWithStrain()
+        let entry = try XCTUnwrap(state.finishedResults.first)
+        await state.openDemoFixture(calibrated: true)
+        XCTAssertNotEqual(state.datasetSession.epoch, entry.dataset, "precondition")
+        _ = run("strain", state.strain.currentReplaySignature, in: state)
+        state.strain.publish(strainMap())
+        let mode = state.navigation.analysisMode
+        let picture = try await state.finishedResultPicture(entry)
+        XCTAssertNil(picture)
+        await state.openFinishedResult(entry)
+        XCTAssertEqual(state.navigation.analysisMode, mode)
+    }
+
     /// Mutation: the quality field left on, so the residual shows under the strain map's name - red.
     func testOpeningAResultShowsTheMapNotItsQualityField() async throws {
         let state = windowWithStrain()
@@ -159,9 +174,10 @@ final class FinishedResultsAppStateTests: XCTestCase {
         XCTAssertFalse(state.resultPresentation.inspectQualityField)
     }
 
-    /// Another voltage is said; a missing one (a session file does not keep a typed voltage) is not. A stage that is gone, as
-    /// after fitting the aberrations again, is neither named nor opened. Mutation: an unresolved calibration read as another
-    /// one, or the remembered stage trusted - red.
+    /// Another voltage is said, a cleared rotation too; with a missing voltage (a session file does not keep a typed one) the
+    /// rest is compared and the voltage is said to be unknown. A stage that is gone, as
+    /// after fitting the aberrations again, is neither named nor opened. Mutation: an incomplete calibration read as
+    /// no change, or the remembered stage trusted - red.
     func testAParallaxRunIsJudgedByItsImagingConditionsAndShowsAStageItHolds() async throws {
         let state = AppState()
         await state.openDemoFixture(calibrated: true)
@@ -178,6 +194,16 @@ final class FinishedResultsAppStateTests: XCTestCase {
         XCTAssertEqual(try parallax().changes, [.imagingConditions])
         state.calibrationSession.acceleratingVoltage = nil
         XCTAssertEqual(try parallax().changes, [])
+        XCTAssertFalse(try parallax().isRecorded)
+        XCTAssertEqual(try parallax().stateSentence, "No voltage is set, so whether it changed since this was made cannot be told.")
+        let rotation = state.calibrationSession.calibration.rotationRad
+        state.calibrationSession.calibration.rotationRad = 0.5
+        XCTAssertEqual(try parallax().changes, [.imagingConditions], "the other values are compared without a voltage")
+        state.calibrationSession.calibration.rotationRad = nil
+        state.calibrationSession.acceleratingVoltage = voltage
+        XCTAssertEqual(try parallax().changes, [.imagingConditions], "a cleared rotation is another one")
+        state.calibrationSession.calibration.rotationRad = rotation
+        XCTAssertNil(try parallax().stateSentence)
 
         state.phaseContrast.parallaxResultProduct = .correctedPhase
         XCTAssertEqual(try parallax().caption, ParallaxResultProduct.preprocess.rawValue)

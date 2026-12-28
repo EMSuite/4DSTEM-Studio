@@ -22,7 +22,8 @@ extension AppState {
                                        strainFrame: strainFrameProvenance, dpcFrame: dpcFrameProvenance,
                                        scanStep: calibrationSession.calibration.rPixelSize,
                                        scanStepUnits: calibrationSession.calibration.rPixelUnits,
-                                       imagingConditionsDiffer: { [unowned self] in imagingConditionsDiffer(from: $0) }))
+                                       qStep: qStepInForce, dataset: datasetSession.epoch,
+                                       imagingConditions: { [unowned self] in imagingConditions(of: $0) }))
     }
 
     /// The maps the window holds, in the order of the rooms.
@@ -91,22 +92,69 @@ extension AppState {
         return held.contains(remembered) ? remembered : held.last ?? .preprocess
     }
 
-    /// Whether a parallax or ptychography run resolved a scan step, Q scale, voltage, rotation or origin that is not in force
-    /// now: the check its replay makes before it runs. No claim about a run recorded on another detector view, whose pixels
-    /// are not these, nor while the calibration in force is incomplete: a session file does not keep a typed voltage, so
-    /// after a reopen a missing one says nothing about the run.
-    private func imagingConditionsDiffer(from node: SessionLineage.Node) -> Bool {
-        guard node.kind == "parallax" || node.kind == "ptychography",
-              node.frame == SessionLineage.Frame(loadedView.specification),
-              let now = try? ParallaxPhysicalCalibration.resolve(
-                  calibration: calibrationSession.calibration, acceleratingVoltageKV: calibrationSession.acceleratingVoltage),
-              case .success(let plan) = ReplayPlanner.parse(SessionReplayRecord.Step(
-                  kind: node.kind, parameters: node.parameters, recorded: node.recorded)) else { return false }
-        return switch plan {
-        case .parallax(let parallax): parallax.calibrationRefusal(against: now) != nil
-        case .ptychography(let ptychography): ptychography.calibrationRefusal(against: now) != nil
-        default: false
+    /// Whether a parallax or ptychography run resolved the scan step, Q scale, voltage and rotation (ptychography the origin
+    /// too) that are in force now, by the tolerances its replay checks them with. One that was cleared is another one. Two things
+    /// cannot be compared, and are said: a run on another detector view, whose pixels are not these, and a voltage that is not
+    /// set, because a session file does not keep a typed one and a reopen loses it. The other values are still compared then.
+    private func imagingConditions(of node: SessionLineage.Node) -> FinishedResultList.Comparison {
+        guard node.kind == "parallax" || node.kind == "ptychography" else { return .same }
+        guard node.frame == SessionLineage.Frame(loadedView.specification) else {
+            return .untold("It was made on another view of the data, so a later change of calibration cannot be told.")
         }
+        guard case .success(let plan) = ReplayPlanner.parse(SessionReplayRecord.Step(
+            kind: node.kind, parameters: node.parameters, recorded: node.recorded)) else {
+            return .untold("The session does not say which calibration this used, so a later change of it cannot be told.")
+        }
+        let energyThen: Double, readsOrigin: Bool
+        switch plan {
+        case .parallax(let run): (energyThen, readsOrigin) = (run.calibration.energyEV, false)
+        case .ptychography(let run): (energyThen, readsOrigin) = (run.calibration.energyEV, true)
+        default: return .same
+        }
+        let calibration = calibrationSession.calibration
+        let voltage = calibrationSession.acceleratingVoltage
+        let energy = voltage.map { $0 * 1_000 } ?? energyThen
+        let wavelength = ParallaxPreprocessor.electronWavelengthAngstrom(energyEV: energy)
+        let origin = calibration.originProvenance == .geometricDefault
+            ? nil : ParallaxPhysicalCalibration.diffractionOrigin(calibration: calibration)
+        guard let rotation = calibration.rotationRad, origin != nil || !readsOrigin,
+              let scanStep = calibration.rPixelSize.flatMap({
+                  CalibrationUnitConversion.realAngstromPerPixel(value: $0, units: calibration.rPixelUnits)
+              }),
+              let qStep = calibration.qPixelSize.flatMap({
+                  CalibrationUnitConversion.reciprocalInvAngstromPerPixel(
+                      value: $0, units: calibration.qPixelUnits, wavelengthAngstrom: wavelength)
+              }) else { return .different }
+        let now = ParallaxPhysicalCalibration(
+            scanSamplingAngstrom: scanStep, reciprocalSamplingInvAngstrom: qStep, energyEV: energy, wavelengthAngstrom: wavelength,
+            originQX: origin?.qx ?? 0, originQY: origin?.qy ?? 0,
+            rotationRad: Double(rotation), transpose: calibration.transposeQR ?? false)
+        let refusal = switch plan {
+        case .parallax(let run): run.calibrationRefusal(against: now)
+        case .ptychography(let run): run.calibrationRefusal(against: now)
+        default: String?.none
+        }
+        if refusal != nil { return .different }
+        return voltage == nil ? .untold("No voltage is set, so whether it changed since this was made cannot be told.") : .same
+    }
+
+    /// The Q scale in force in Å⁻¹ per detector pixel.
+    private var qStepInForce: Double? {
+        let calibration = calibrationSession.calibration
+        let wavelength = calibrationSession.acceleratingVoltage.map {
+            ParallaxPreprocessor.electronWavelengthAngstrom(energyEV: $0 * 1_000)
+        }
+        return calibration.qPixelSize.flatMap {
+            CalibrationUnitConversion.reciprocalInvAngstromPerPixel(value: $0, units: calibration.qPixelUnits,
+                                                                    wavelengthAngstrom: wavelength)
+        }
+    }
+
+    /// Whether a result read from the list earlier still names what the window holds: ids repeat from one dataset to the next,
+    /// and a map may have been computed again since.
+    private func isInList(_ result: FinishedResult) -> Bool {
+        result.dataset == datasetSession.epoch
+            && finishedResults.contains { $0.id == result.id && $0.isHeld == result.isHeld }
     }
 
     // MARK: - Its picture
@@ -115,11 +163,13 @@ extension AppState {
     /// the result names is gone. Throws when the session file cannot be read.
     func finishedResultPicture(_ result: FinishedResult) async throws -> RGBAImage? {
         guard let draw = finishedResultDrawing(result) else { return nil }
-        return try await Task.detached(priority: .utility) { try draw() }.value
+        let picture = try await Task.detached(priority: .utility) { try draw() }.value
+        return result.dataset == datasetSession.epoch ? picture : nil
     }
 
     /// The drawing of that picture: the values are taken here, the work is the closure's, on whatever thread calls it.
     func finishedResultDrawing(_ result: FinishedResult) -> (@Sendable () throws -> RGBAImage?)? {
+        guard isInList(result) else { return nil }
         if result.isHeld {
             guard let source = heldPictureSource(for: result) else { return nil }
             return { source().flatMap { FinishedResultPicture.picture(of: $0) } }
@@ -198,8 +248,9 @@ extension AppState {
     // MARK: - Opening one
 
     /// Show a result large: a held map in its own room, as its room shows it; one that is only saved, as its saved picture.
-    /// Neither runs anything, so the numbers are the ones the run made.
+    /// Neither runs anything, so the numbers are the ones the run made. Nothing happens when the window no longer has it.
     func openFinishedResult(_ result: FinishedResult) async {
+        guard isInList(result) else { return }
         guard result.isHeld, let mode = result.mode else {
             if let saved = result.savedPictures.first { await openSavedPicture(saved.descriptor) }
             return

@@ -111,6 +111,22 @@ final class FinishedResultTests: XCTestCase {
         XCTAssertEqual(list.first?.savedPictures.count, 2)
     }
 
+    /// Mutation: a picture counted from another smallest size shown as the current one, or a typed thickness read as a new
+    /// count - red.
+    func testAPictureOfPrecipitatesCountedOtherwiseSaysSo() {
+        func changes(_ now: [String: String]) -> [Change] {
+            var s = session()
+            let old = record("precipitate_objects", ["minimum_object_area_px": "4", "connectivity": "8"], at: 9, in: &s.lineage)
+            s.lineage.markProduct(step: old, as: "result_precipitate_objects")
+            XCTAssertNotEqual(record("precipitate_objects", now, at: 10, in: &s.lineage), old, "precondition")
+            let list = results(saved: [picture("precipitate_objects", step: old)], s.lineage)
+            XCTAssertEqual(list.map(\.step), [s.phases])
+            return list[0].changes
+        }
+        XCTAssertEqual(changes(["minimum_object_area_px": "9", "connectivity": "8"]), [.pictureObjectSize])
+        XCTAssertEqual(changes(["minimum_object_area_px": "4", "connectivity": "8", "thickness_nm": "50"]), [])
+    }
+
     /// A phase map of part of the scan records no run: a picture saved of it is known by what it carries, and one of another
     /// region is not it. Mutation: joined by the task alone, or not at all - red.
     func testAMapOfPartOfTheScanKnowsItsPictures() {
@@ -230,9 +246,16 @@ final class FinishedResultTests: XCTestCase {
         var lineage = SessionLineage()
         let step = record("parallax", at: 1, in: &lineage)
         var inForce = List.InForce()
-        inForce.imagingConditionsDiffer = { $0.kind == "parallax" }
-        let list = results(held: [.init(mode: .ptychography, caption: "", extent: .wholeScan, step: step)], lineage, inForce)
-        XCTAssertEqual(list[0].changes, [.imagingConditions])
+        inForce.imagingConditions = { $0.kind == "parallax" ? .different : .same }
+        let map = List.Held(mode: .ptychography, caption: "", extent: .wholeScan, step: step)
+        XCTAssertEqual(results(held: [map], lineage, inForce)[0].changes, [.imagingConditions])
+        inForce.imagingConditions = { _ in .untold("Why.") }
+        for result in [results(held: [map], lineage, inForce)[0],
+                       results(saved: [picture("parallax_alignment", step: step)], lineage, inForce)[0]] {
+            XCTAssertEqual(result.changes, [])
+            XCTAssertFalse(result.isRecorded)
+            XCTAssertEqual(result.stateSentence, "Why.")
+        }
     }
 
     /// Only what turns with the frame is compared, and only in one convention. Mutation: every strain picture compared, or a
@@ -247,7 +270,11 @@ final class FinishedResultTests: XCTestCase {
         }
         XCTAssertEqual(changes("strain_exx", then, then), [])
         XCTAssertEqual(changes("strain_exx", then, now), [.pictureRotation])
-        XCTAssertEqual(changes("strain_theta", then, now), [])
+        XCTAssertEqual(changes("strain_theta", then, now), [], "a lattice rotation does not turn with the frame")
+        now["qr_transposed"] = "true"
+        XCTAssertEqual(changes("strain_theta", then, now), [.pictureRotation], "but a transpose turns its sign")
+        XCTAssertEqual(changes("strain_theta", ["strain_frame": "detector"], now), [.pictureRotation])
+        XCTAssertEqual(changes("strain_theta", ["strain_frame": "detector"], then), [])
         XCTAssertEqual(changes("strain_exx", ["strain_frame": "detector"], now), [.pictureRotation])
         XCTAssertEqual(changes("strain_exx", [:], now), [], "an older picture records no frame")
         var older = then; older["qr_rotation_convention"] = nil
@@ -265,6 +292,15 @@ final class FinishedResultTests: XCTestCase {
             XCTAssertFalse(result.isRecorded, kind)
             XCTAssertTrue(result.stateSentence?.hasPrefix("The file does not say which") == true, kind)
         }
+        // The Q scale of an iDPC phase is in the file and compared.
+        let phase = picture("idpc_phase", step: dpc, ["reciprocal_angstrom_per_detector_pixel": "0.01"])
+        var inForce = List.InForce(); inForce.qStep = 0.01
+        let same = results(saved: [phase], lineage, inForce)[0]
+        XCTAssertEqual(same.changes, [])
+        XCTAssertEqual(same.stateSentence,
+                       "The file does not say which scan rotation this picture was drawn with, so a later change of it cannot be told.")
+        inForce.qStep = 0.02
+        XCTAssertEqual(results(saved: [phase], lineage, inForce)[0].changes, [.pictureQScale])
         XCTAssertTrue(results(saved: [picture("dpc_magnitude", step: dpc)], lineage)[0].isRecorded)
         XCTAssertTrue(results(held: [.init(mode: .dpc, caption: "", extent: .wholeScan, step: dpc)],
                               saved: [picture("idpc_phase", step: dpc)], lineage)[0].isRecorded, "the window holds the field")
@@ -294,6 +330,25 @@ final class FinishedResultTests: XCTestCase {
         XCTAssertEqual(list([parallax(1), parallax(1, rotation: "0.4")]).count, 2, "another calibration")
         XCTAssertEqual(list([parallax(3), parallax(0)]).count, 2, "started again")
         XCTAssertEqual(list([parallax(3, kde: "0.25"), parallax(3, kde: "0.5")]).count, 2, "another setting")
+        func corrected(_ levels: Int) -> [String: String] {
+            parallax(levels).merging(["q_lowpass_inv_angstrom": "0", "aberration_fit": "true"]) { $1 }
+        }
+        XCTAssertEqual(list([corrected(1), corrected(2)]).count, 2, "corrected from a coarser alignment")
+        XCTAssertEqual(list([parallax(1), corrected(1)]).count, 1)
+    }
+
+    /// Mutation: the picture given to the later stage that the rewind left - red.
+    func testAfterARewindAnEarlierParallaxStageIsTheRunAgain() throws {
+        var lineage = SessionLineage()
+        let one = record("parallax", ["alignment_levels": "1"], at: 1, in: &lineage)
+        lineage.markProduct(step: one, as: "p1")
+        let two = record("parallax", ["alignment_levels": "2"], at: 2, in: &lineage)
+        let pictures = [picture("parallax_alignment", step: one, id: "p1")]
+        XCTAssertEqual(results(saved: pictures, lineage).map(\.step), [two])
+        lineage.apply(try lineage.rewindPlan(to: one).get())
+        let list = results(saved: pictures, lineage)
+        XCTAssertEqual(list.map(\.step), [one])
+        XCTAssertEqual(list.first?.changes, [])
     }
 
     /// The units may differ, the length may not. Mutation: the numbers compared without their units - red.

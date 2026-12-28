@@ -18,8 +18,8 @@ extension Mac4DSTEMAgentDoor {
                   summary: "Every finished result of the session, newest first: virtual image, groups, strain, orientation, phases, "
                       + "DPC, parallax and ptychography in memory, and the pictures saved in the session file, one entry per run. "
                       + "current is false when the calibration, the disks or the settings changed since; state says what. recorded is "
-                      + "false when the run, or a calibration the picture was drawn with, is not known, so a change of it cannot be "
-                      + "told. A map without a recorded run (part of the scan, or run again by Reopen at Full Extent) and its saved "
+                      + "false when the run, or a calibration it used, is not known or cannot be compared now, so current may miss a "
+                      + "change. A map without a recorded run (part of the scan, or run again by Reopen at Full Extent) and its saved "
                       + "pictures can be separate entries. A preview or a region is marked in extent.",
                   input: .window) { call in
             guard let state = call.window?.state as? AppState else { return notAWindow }
@@ -83,8 +83,7 @@ extension FinishedResult {
          "recorded": isRecorded, "current": isCurrent, "state": AgentJSON.orNull(stateSentence),
          "saved_pictures": savedPictures.map { picture -> [String: Any] in
              ["id": picture.id, "name": picture.descriptor.displayName, "kind": picture.descriptor.kind,
-              "state": AgentJSON.orNull(FinishedResult.sentence(for: picture.changes)
-                                            ?? picture.unrecordedCalibration.map(FinishedResult.sentence(forUnrecorded:)))]
+              "state": AgentJSON.orNull(FinishedResult.stateSentence(changes: picture.changes, untold: picture.untold))]
          }]
     }
 }

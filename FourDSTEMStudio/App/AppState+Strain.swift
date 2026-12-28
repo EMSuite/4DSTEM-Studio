@@ -117,6 +117,7 @@ extension AppState {
         strain.publish(map, originProvenance: originFitProvenance,
                        withoutEllipse: !calibrationSession.calibration.hasEllipse,
                        qualityReasons: qualityReasons)
+        unsavedWork.landed(.strain)
         refreshPrecipitateJoins()
         // Recipe step (v2 S5): the run's modes plus the RESOLVED basis — an
         // automatic basis re-derived on a different view can legitimately

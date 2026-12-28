@@ -4,7 +4,7 @@
 //        Sidecar…" and the inspector's "Reopen Without This Session" act (owner card Q2 a, 2026-10-04).
 //
 //  The reopen replaces the window's dataset, so everything computed in the window and not saved to the session
-//  is lost; the app has no "unsaved work" test, so the question is always asked. Hosted on the dataset window
+//  is lost; `UnsavedWork` knows only the results of the long runs, so the question is always asked. Hosted on the dataset window
 //  itself (`DatasetWindow.body`), which is always mounted — the sidebar can be hidden and the menu command would
 //  then look dead. The flag it shows is `SessionSidecarLocator.confirmsIgnore`; Reopen runs
 //  `AppState.confirmReopenIgnoringSessionSidecar()`.

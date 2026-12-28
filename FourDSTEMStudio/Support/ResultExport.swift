@@ -755,6 +755,7 @@ extension AppState {
                 self.reportLineageOmission(lineageOmission)
                 guard self.isCurrentOperation(token), self.datasetSession.epoch == epoch else { return }
                 self.sessionSidecar.noteWritten()
+                if vectors != nil { self.unsavedWork.saved(.disks) }   // the file gives them back (#583)
                 self.sessionLoadSpecification = specification   // the file now records this view (review a5)
                 let inventoryRefreshError = await self.refreshSessionInventory(from: url) {
                     self.isCurrentOperation(token) && self.datasetSession.epoch == epoch

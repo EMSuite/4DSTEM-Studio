@@ -213,6 +213,7 @@ final class AgentDoorPhasesTests: XCTestCase {
         let run = try XCTUnwrap(Mac4DSTEMAgentDoor.phaseMappingLastRun(of: state) as? [String: Any])
         XCTAssertEqual(run["region"] as? [Int], [2, 1, 4, 5])
         XCTAssertEqual(run["positions"] as? Int, 20)
+        XCTAssertFalse(state.unsavedResults.contains(.phase), "a trial on part of the scan is not asked about (#583)")
         XCTAssertEqual(run["no_data"] as? Int, 0, "a position outside the region is not one without peaks")
         XCTAssertNil(state.precipitateClassification.result, "no objects from part of a scan")
         XCTAssertFalse(state.replay.lineage.activeNodes().contains { $0.kind == "phase_mapping" }, "a trial is not replayed")

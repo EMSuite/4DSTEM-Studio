@@ -183,8 +183,10 @@ final class LegacySessionDiskRestoreTests: XCTestCase {
         XCTAssertFalse(state.replay.record.isEmpty)
         XCTAssertNil(state.replay.record.steps.first { $0.kind == SessionPeakRestore.diskStepKind })
         state.statusText = ""
+        state.unsavedWork.landed(.disks)
         state.saveCurrentResultToSessionSidecar()
         try await waitForSave(state)
+        XCTAssertEqual(state.unsavedResults, [], "the file gives the disks back, so nobody is asked about them (#583)")
 
         let saved = try BraggVectorEMDWriter.loadSession(from: opened.sidecar)
         XCTAssertNotNil(saved.replayRecord, "the recipe without a disk step travels with the save")

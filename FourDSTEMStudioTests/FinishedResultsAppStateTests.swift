@@ -75,6 +75,23 @@ final class FinishedResultsAppStateTests: XCTestCase {
         XCTAssertEqual(state.finishedResults.map(\.title), ["Virtual image"])
     }
 
+    /// After a reopen the opening pass makes the recipe's image again and records nothing. Mutation: that image listed as one
+    /// nobody knows the run of, or not at all - red.
+    func testTheRecipesOwnImageMadeAgainOnOpeningIsItsRun() async throws {
+        let state = AppState()
+        let shape = state.resultPresentation.virtualShape
+        let step = run("virtual_detector", Aperture.replayParameters(shape: shape.rawValue, aperture: state.aperture), in: state)
+        state.resultPresentation.holdVirtualImage(.init(product: virtualImage(step: nil), epoch: state.datasetSession.epoch,
+                                                        aperture: state.aperture, shape: shape))
+        let result = try XCTUnwrap(state.finishedResults.first)
+        XCTAssertEqual(result.step, step)
+        XCTAssertEqual(result.changes, [])
+        let picture = try await state.finishedResultPicture(result)
+        XCTAssertNotNil(picture)
+        await state.openFinishedResult(result)
+        XCTAssertEqual(state.resultPresentation.resultImage?.pixels, [1, 2, 3, 4])
+    }
+
     /// Mutation: a saved strain picture on screen kept when the map in memory is opened - red.
     func testOpeningTheHeldMapShowsItsNumbersOverASavedPicture() async throws {
         let state = windowWithStrain()
@@ -126,10 +143,12 @@ final class FinishedResultsAppStateTests: XCTestCase {
         state.acomSession.scope = .preview
         _ = run("acom", try XCTUnwrap(state.settingsReplaySignature(for: .acom), "a resolved model has a signature"), in: state)
         state.acomSession.orientationMap = OrientationMap(width: 2, height: 2)
+        state.acomSession.hasOrientationMap = true
         state.acomSession.lastRunScope = .preview
         state.acomSession.scope = .fullScan
-        XCTAssertEqual(state.finishedResults.map(\.extent), [.preview])
-        XCTAssertEqual(state.finishedResults[0].changes, [])
+        let preview = try XCTUnwrap(state.finishedResults.first)
+        XCTAssertEqual(preview.extent, .preview)
+        XCTAssertEqual(preview.changes, [])
     }
 
     /// Mutation: the quality field left on, so the residual shows under the strain map's name - red.

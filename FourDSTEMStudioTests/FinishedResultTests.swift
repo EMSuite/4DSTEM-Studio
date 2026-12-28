@@ -254,6 +254,48 @@ final class FinishedResultTests: XCTestCase {
         XCTAssertEqual(changes("strain_exx", older, now), [], "an angle in an unknown convention is not compared")
     }
 
+    /// iDPC turns with the rotation, milliradians and radians with the Q scale, the Bragg map with the origin, and the file says
+    /// none of it. Mutation: such a picture called current without a word - red.
+    func testAPictureDrawnWithACalibrationTheFileDoesNotNameSaysSo() {
+        var lineage = SessionLineage()
+        let dpc = record("dpc", at: 1, in: &lineage), disks = record("disk_detection", at: 2, in: &lineage)
+        for (kind, step) in [("idpc_phase", dpc), ("idpc_qualitative", dpc), ("dpc_magnitude_mrad", dpc), ("bragg_vector_map", disks)] {
+            let result = results(saved: [picture(kind, step: step)], lineage)[0]
+            XCTAssertEqual(result.step, step)
+            XCTAssertFalse(result.isRecorded, kind)
+            XCTAssertTrue(result.stateSentence?.hasPrefix("The file does not say which") == true, kind)
+        }
+        XCTAssertTrue(results(saved: [picture("dpc_magnitude", step: dpc)], lineage)[0].isRecorded)
+        XCTAssertTrue(results(held: [.init(mode: .dpc, caption: "", extent: .wholeScan, step: dpc)],
+                              saved: [picture("idpc_phase", step: dpc)], lineage)[0].isRecorded, "the window holds the field")
+    }
+
+    /// A stage saved on the way is the same reconstruction; one with another calibration, or started again, is not. Mutation:
+    /// each step a result, or every parallax step the same one - red.
+    func testStagesOfOneParallaxRunAreOneResult() {
+        func parallax(_ levels: Int, rotation: String = "0.2", kde: String? = nil) -> [String: String] {
+            var p = ["rotation_rad": rotation, "alignment_levels": String(levels), "alignment_complete": String(levels == 3)]
+            p["kde_sigma_px"] = kde
+            return p
+        }
+        func list(_ steps: [[String: String]]) -> [FinishedResult] {
+            var lineage = SessionLineage()
+            var saved: [SessionResultDescriptor] = []
+            for (index, parameters) in steps.enumerated() {
+                let step = record("parallax", parameters, at: index, in: &lineage)
+                lineage.markProduct(step: step, as: "p\(index)")
+                saved.append(picture("parallax_alignment", step: step, id: "p\(index)"))
+            }
+            return results(saved: saved, lineage)
+        }
+        let one = list([parallax(0), parallax(1), parallax(3, kde: "0.25")])
+        XCTAssertEqual(one.map(\.changes), [[]])
+        XCTAssertEqual(one.first?.savedPictures.count, 3)
+        XCTAssertEqual(list([parallax(1), parallax(1, rotation: "0.4")]).count, 2, "another calibration")
+        XCTAssertEqual(list([parallax(3), parallax(0)]).count, 2, "started again")
+        XCTAssertEqual(list([parallax(3, kde: "0.25"), parallax(3, kde: "0.5")]).count, 2, "another setting")
+    }
+
     /// The units may differ, the length may not. Mutation: the numbers compared without their units - red.
     func testASavedPictureWithAnotherScanStepSaysSo() {
         let s = session()

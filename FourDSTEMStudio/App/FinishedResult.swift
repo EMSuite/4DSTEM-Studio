@@ -55,6 +55,8 @@ struct FinishedResult: Identifiable, Equatable, Sendable {
         let descriptor: SessionResultDescriptor
         /// What changed about the picture alone; what changed about its run is the result's `changes`.
         let changes: [Change]
+        /// A calibration the picture was drawn with and the file does not say ("the scan rotation"), nil when there is none.
+        let unrecordedCalibration: String?
         var id: String { descriptor.id }
     }
 
@@ -73,13 +75,16 @@ struct FinishedResult: Identifiable, Equatable, Sendable {
     let savedPictures: [SavedPicture]
     let changes: [Change]
 
-    /// Whether the run is recorded, so a later change of calibration can be told.
-    var isRecorded: Bool { step != nil }
+    /// Whether everything the result stands on is recorded, so a later change of it can be told.
+    var isRecorded: Bool { step != nil && unrecordedCalibration == nil }
+    /// Only the picture is left of a result that is not held, so what the file does not say about it counts for the result.
+    private var unrecordedCalibration: String? { isHeld ? nil : savedPictures.first?.unrecordedCalibration }
     var isCurrent: Bool { changes.isEmpty }
     /// The state in words; nil when there is nothing to say.
     var stateSentence: String? {
         if let sentence = Self.sentence(for: changes) { return sentence }
-        return isRecorded ? nil : "The session does not say which run made this, so a later change of calibration cannot be told."
+        if step == nil { return "The session does not say which run made this, so a later change of calibration cannot be told." }
+        return unrecordedCalibration.map(Self.sentence(forUnrecorded:))
     }
 }
 
@@ -120,6 +125,10 @@ extension FinishedResult {
         if changes.contains(.pictureScanStep) { picture.append("the scan step changed") }
         if !picture.isEmpty { sentences.append("The picture was saved before \(joined(picture)).") }
         return sentences.isEmpty ? nil : sentences.joined(separator: " ")
+    }
+
+    static func sentence(forUnrecorded calibration: String) -> String {
+        "The file does not say which \(calibration) this picture was drawn with, so a later change of it cannot be told."
     }
 
     /// The app's sentences are English whatever the Mac's language, so not `ListFormatter`.
@@ -279,8 +288,25 @@ enum FinishedResultList {
         guard let kind = SessionLineage.lineageKind(forProductKind: picture.kind),
               let node = picture.provenance["lineage_step"].flatMap(lineage.node(id:)),
               node.kind == kind, node.source != "v1" else { return nil }
-        guard kind == "precipitate_objects" else { return node.id }
-        return (node.inputs ?? []).first { $0.role == "phases" }.flatMap { lineage.node(id: $0.step)?.id } ?? node.id
+        switch kind {
+        case "precipitate_objects":
+            return (node.inputs ?? []).first { $0.role == "phases" }.flatMap { lineage.node(id: $0.step)?.id } ?? node.id
+        case "parallax":
+            // Each stage rewrites the run's step; a picture saved between two stages keeps the earlier one as a step of its own.
+            return lineage.nodes.last { $0.kind == kind && isEarlierStage(node, of: $0) }?.id ?? node.id
+        default:
+            return node.id
+        }
+    }
+
+    /// Whether parallax step `later` is `earlier` taken further: the same calibration, at least as far aligned, and every
+    /// setting of the earlier one's stages unchanged.
+    private static func isEarlierStage(_ earlier: SessionLineage.Node, of later: SessionLineage.Node) -> Bool {
+        let progress: Set<String> = [
+            "alignment_levels", "alignment_complete", "alignment_bin", "alignment_bin_passes", "aberration_fit"]
+        func levels(_ node: SessionLineage.Node) -> Int { node.parameters["alignment_levels"].flatMap(Int.init) ?? 0 }
+        return later.recorded >= earlier.recorded && later.frame == earlier.frame && levels(later) >= levels(earlier)
+            && earlier.parameters.allSatisfy { progress.contains($0.key) || later.parameters[$0.key] == $0.value }
     }
 
     private static func onlySaved(_ pictures: [SessionResultDescriptor], id: String, node: SessionLineage.Node?,
@@ -305,8 +331,8 @@ enum FinishedResultList {
 
     static func savedPicture(_ picture: SessionResultDescriptor, inForce: InForce) -> FinishedResult.SavedPicture {
         var changes: [FinishedResult.Change] = []
-        // Only what turns with the frame: ε_xx, ε_yy and ε_xy, and the direction of a deflection. A rotation, a residual, a
-        // magnitude and a phase are the same in every frame.
+        // Only what turns with the frame: ε_xx, ε_yy and ε_xy, and the direction of a deflection. A lattice rotation, a residual
+        // and a magnitude are the same in every frame; iDPC is not, and records none (`unrecordedCalibration`).
         let frame: (now: [String: String], keys: [String])? = switch picture.kind {
         case "strain_exx", "strain_eyy", "strain_exy":
             (inForce.strainFrame, ["strain_frame", "qr_rotation_deg", "qr_transposed"])
@@ -332,7 +358,20 @@ enum FinishedResultList {
            abs(then - now) > 1e-6 * abs(then) {
             changes.append(.pictureScanStep)
         }
-        return FinishedResult.SavedPicture(descriptor: picture, changes: changes)
+        return FinishedResult.SavedPicture(descriptor: picture, changes: changes,
+                                           unrecordedCalibration: unrecordedCalibration(ofKind: picture.kind))
+    }
+
+    /// What a picture of this kind is drawn with beyond what its run or its own record says. Its run is judged by the origin
+    /// alone (DPC) or by none (detected disks), and these pictures apply more than that when they are drawn.
+    private static func unrecordedCalibration(ofKind kind: String) -> String? {
+        switch kind {
+        case "idpc_phase": "scan rotation, Q scale or voltage"   // integrated after the rotation, in rad
+        case "idpc_qualitative": "scan rotation"
+        case "dpc_magnitude_mrad": "Q scale or voltage"
+        case "bragg_vector_map": "origin or ellipse"
+        default: nil
+        }
     }
 }
 

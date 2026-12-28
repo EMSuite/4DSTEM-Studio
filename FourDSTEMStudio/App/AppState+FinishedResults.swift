@@ -46,15 +46,7 @@ extension AppState {
                               // Groups and phases are not in the linear record, so its silence says nothing about them.
                               isInRecipe: recorded != nil || settingsReplaySignature(for: mode) == nil))
         }
-        if let image = resultPresentation.heldVirtualImage, image.epoch == datasetSession.epoch {
-            let run = lineageNode(named: image.product.provenance["lineage_step"], kind: "virtual_detector")
-            // The image made by itself when a file opens is no result: it records no run, and nobody asked for it. Neither does
-            // a replay record one, but its image is the one the recipe names.
-            let recipe = ProductWorkflow.recordedReplayStep(for: .virtualDetector, in: replay.record.steps)?.parameters
-            if run != nil || recipe == Aperture.replayParameters(shape: image.shape.rawValue, aperture: image.aperture) {
-                add(.virtualDetector, image.product.displayName, producer: run)
-            }
-        }
+        if let image = resultVirtualImage { add(.virtualDetector, image.product.displayName, producer: image.run) }
         if let groups = diffractionGroups.result {
             add(.diffractionGroups, DiffractionGroupsProduct.groupMapDisplayName(groups: groups.groupCount),
                 isStale: diffractionGroups.isStale)
@@ -76,6 +68,19 @@ extension AppState {
             add(.singleslicePtychography, ParallaxResultProduct.iterativePhase.rawValue)
         }
         return held
+    }
+
+    /// The virtual image the window holds and the run it is, nil when it is no result. The image made by itself when a file
+    /// opens records no run, and nobody asked for it, unless the recipe names that very detector: then it is the recipe's image
+    /// again (after a reopen or a replay), of the recipe's run when that run was recorded with these numbers.
+    private var resultVirtualImage: (product: DisplayedProduct, run: SessionLineage.Node?)? {
+        guard let image = resultPresentation.heldVirtualImage, image.epoch == datasetSession.epoch else { return nil }
+        let kind = "virtual_detector"
+        if let run = lineageNode(named: image.product.provenance["lineage_step"], kind: kind) { return (image.product, run) }
+        let detector = Aperture.replayParameters(shape: image.shape.rawValue, aperture: image.aperture)
+        guard replay.record.steps.contains(where: { $0.kind == kind && $0.parameters == detector }) else { return nil }
+        let run = replay.lineage.activeNodes().first { $0.kind == kind && $0.source != "v1" && $0.parameters == detector }
+        return (image.product, run)
     }
 
     /// The stage of a parallax run that stands for it: the one its room showed last, else the furthest one held (fitting the
@@ -141,8 +146,8 @@ extension AppState {
     private func heldPictureSource(for result: FinishedResult) -> (@Sendable () -> FinishedResultPicture.Source?)? {
         switch result.mode {
         case .virtualDetector:
-            guard let product = resultPresentation.heldVirtualImage?.product, case .scalar(let image) = product.payload,
-                  product.provenance["lineage_step"] == result.step else { return nil }
+            guard let held = resultVirtualImage, held.run?.id == result.step,
+                  case .scalar(let image) = held.product.payload else { return nil }
             return { .scalar(image, .viridis) }
         case .diffractionGroups:
             guard let groups = diffractionGroups.result else { return nil }
@@ -204,8 +209,8 @@ extension AppState {
         resultPresentation.inspectQualityField = false   // the map, not a quality field left on in another room
         if mode == .virtualDetector {
             // Published before the room is entered: Imaging runs the detector again when its image does not fit the controls.
-            guard let image = resultPresentation.heldVirtualImage?.product,
-                  image.provenance["lineage_step"] == result.step else { return }
+            guard let held = resultVirtualImage, held.run?.id == result.step else { return }
+            let image = held.product
             resultPresentation.resultColormap = .viridis
             resultPresentation.publish(image)
             // The scan step may have been set since the image landed; its pixels are the scan's either way.

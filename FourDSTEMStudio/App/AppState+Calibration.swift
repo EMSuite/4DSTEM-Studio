@@ -387,15 +387,16 @@ extension AppState {
     }
 
     /// R–Q rotation calibration: find the rotation (and detector transpose)
-    /// that makes the CoM field curl-free. Runs origin calibration first if
-    /// needed — the solver wants the descan-corrected field.
-    /// A centre set by hand stays (#584, as #364): the field is measured about it
+    /// that makes the CoM field curl-free. Runs origin calibration first when
+    /// there is no origin — the solver wants the descan-corrected field.
+    /// A centre without a map, set by hand (#584, as #364) or from the file or a
+    /// session (#610), stays: the field is measured about it
     /// and the descan goes with a plane fitted to the field, as in py4DSTEM's
     /// phase methods; the origin itself is not touched.
     func calibrateRotation(maximizeDivergence: Bool = false) async {
         guard let descriptor else { return }
 
-        if !calibrationSession.calibration.hasFittedOrigin, calibrationSession.calibration.originProvenance != .manual {
+        if !calibrationSession.calibration.hasOrigin {
             await calibrateOrigin()
             guard calibrationSession.calibration.hasFittedOrigin else { return }
         }

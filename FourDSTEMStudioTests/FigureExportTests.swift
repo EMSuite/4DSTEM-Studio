@@ -380,6 +380,9 @@ final class FigureExportTests: XCTestCase {
 
     /// The EDS panel is the room's own picture: the contrast the person set for a map changes it. Red before: the panel was made from the
     /// per-pixel numbers in the default colours, which for wt% and at% could also show the main element reversed (EMSuiteUI#357).
+    /// Two drawings of one state can differ by one gray level in a few pixels (82 of 749,856 seen on a busy Mac): SwiftUI's
+    /// `ImageRenderer` rounds them, for both run on the main actor with no `await` between, so nothing can land in the session. One
+    /// level is "the same picture" here, more is another one.
     func testTheEDSPanelIsTheRoomsPicture() async throws {
         let state = AppState()
         state.openSpectrumImage(try SpectroQuantFixtures.image())
@@ -394,9 +397,12 @@ final class FigureExportTests: XCTestCase {
         func panel() throws -> [UInt8] { raster(try XCTUnwrap(state.figurePanels(chosen: [FigureChoice.edsMapsID]).first).image).bytes }
 
         let plain = try panel()
-        XCTAssertEqual(try panel(), plain, "the same picture twice")
+        func largestStep(_ other: [UInt8]) -> Int {
+            other.count == plain.count ? zip(other, plain).reduce(0) { max($0, abs(Int($1.0) - Int($1.1))) } : 256
+        }
+        XCTAssertLessThanOrEqual(largestStep(try panel()), 1, "the same picture twice")
         state.edxRoom.appearance.adjustments["Al"] = MapAdjustment(low: 0.4, high: 0.6, gamma: 0.3)
-        XCTAssertNotEqual(try panel(), plain, "the figure does not follow the room's contrast")
+        XCTAssertGreaterThan(largestStep(try panel()), 1, "the figure does not follow the room's contrast")
     }
 
     /// The figure of a window: panels at data resolution, one image, the size the layout says at the chosen scale; refusals say why.

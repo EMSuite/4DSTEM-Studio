@@ -18,7 +18,7 @@ CuboKit (a Swift package the app is built with)
 ================================================================================
 
 The app links CuboKit (https://github.com/EMSuite/CuboKit, branch integration, commit
-04f1259f4e87151f86c7de84c334107e9851780a), Copyright (C) 2026 Paul Lobpreis, GPL-3.0-only,
+72bc761def0610efb4735769fa2acb0d0aa2940f), Copyright (C) 2026 Paul Lobpreis, GPL-3.0-only,
 for the 4D-STEM core: virtual imaging and detectors, centre of mass, probe and origin fitting, the strain fit, DPC and
 iDPC, parallax and ptychography. Its methods are ported from py4DSTEM (see the py4DSTEM section below), which is its
 reference. Its own notices are in its NOTICE.
@@ -28,7 +28,7 @@ DiffractoKit (a Swift package the app is built with)
 ================================================================================
 
 The app links DiffractoKit (https://github.com/EMSuite/DiffractoKit, branch integration, commit
-63398af008c92a0b3656db8604b46cd7831ea1fb), Copyright (C) 2026 Paul Lobpreis, GPL-3.0-only,
+2aa8c3bc35dc6de6f530b70c938df1d58439deaf), Copyright (C) 2026 Paul Lobpreis, GPL-3.0-only,
 for crystal structures, the CIF import, kinematic reflection lists, ring and ellipse calibration, the known-crystal Q
 calibration, the ACOM orientation matcher, phase mapping and orientation-relationship variants. Its scattering table and
 lattice conventions are py4DSTEM's (GPL-3.0); pymatgen (MIT) was its oracle and none of its code is copied. Its own
@@ -39,7 +39,7 @@ SpectroKit (a Swift package the app is built with)
 ================================================================================
 
 The app links SpectroKit (https://github.com/EMSuite/SpectroKit, branch integration, commit
-fe3be13b7ee492c26cfd876d3eb19d9da7c5a1d2), Copyright (C) 2026 Paul Lobpreis, GPL-3.0-only,
+7d0e9ddd63a190d6b614b7c05b9e0397fdc8f3c9), Copyright (C) 2026 Paul Lobpreis, GPL-3.0-only,
 for the Spectroscopy room: the EDS spectrum image, line windows and maps, Auto ID and the quantification with its
 uncertainties. The app embeds its resource bundle of NIST EPQ tables (see the NIST EPQ section below). Its
 eXSpy/HyperSpy and other third-party notices are in its NOTICE.
@@ -59,7 +59,7 @@ ImagoKit (a Swift package the app is built with)
 ================================================================================
 
 The app links ImagoKit (https://github.com/EMSuite/ImagoKit, branch integration, commit
-9284470cdd9f181fa38a56dd0741894168531c81), Copyright (C) 2026 Paul Lobpreis, GPL-3.0-only,
+2b486713ab1c8b6d9ed6f54f2994c77d64ab74cb), Copyright (C) 2026 Paul Lobpreis, GPL-3.0-only,
 for the exact-length 2D FFT (radix-2, 3, 5 and general lengths on vDSP, with an exact Bluestein path for every other
 length), the 1D FFT of the ACOM azimuthal transform, line profiles, labelling, object measurements and labelled
 statistics. The kit's FFT2D is this application's former Core/Compute FFT2D source, the same arithmetic, written by the
@@ -71,7 +71,7 @@ EMSuiteUI (a Swift package the app is built with)
 ================================================================================
 
 The app links EMSuiteUI (https://github.com/EMSuite/EMSuiteUI, branch integration, commit
-fc6abea198f585e6050056f738d35e2df571bafb), Copyright (C) 2026 Paul Lobpreis, GPL-3.0-only,
+9529394e587bde47f3cbe8998a5cc66c9d778188), Copyright (C) 2026 Paul Lobpreis, GPL-3.0-only,
 for the window shell, the inspector, the controls, the Metal image view and the EDS room mac4DSTEM shares with macTEM. Its own notices
 are in its NOTICE.
 

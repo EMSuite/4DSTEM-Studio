@@ -20,6 +20,14 @@ enum RunInterruption: Equatable {
     case quit
 }
 
+/// A look into a file that may hold spectra, before anything is asked (`AppState.askBeforeOpening`): the work, what the status line
+/// says meanwhile, and what it said before.
+struct OpenLook {
+    let task: Task<Void, Never>
+    let line: String
+    let statusBefore: String
+}
+
 extension AppState {
     /// An analysis whose work would be lost: a cancellable run that is not the dataset's own load, and not a session-file save
     /// (an open during a save keeps its own refusal, "Still saving the session file").
@@ -79,11 +87,22 @@ extension AppState {
     /// may hold spectra is looked into first and the question comes only when it turns out to be another dataset (#606). The
     /// window's own file is known to be one.
     func askBeforeOpening(_ url: URL, configure: Bool) -> Bool {
+        endOpenLook()   // the person chose another file meanwhile
         let action = RunInterruption.open(url, configure: configure)
         let own = descriptor.map { URL(fileURLWithPath: $0.filePath).standardizedFileURL } == url.standardizedFileURL
         guard hasDataset, !own, Self.mayHoldSpectra(url), needsQuestion(action) else { return askBeforeInterruptingRun(action) }
-        Task { await openSpectraOrAsk(url, configure: configure) }
+        let line = "Looking into \(url.lastPathComponent)…"
+        openLook = OpenLook(task: Task { await openSpectraOrAsk(url, configure: configure) }, line: line, statusBefore: statusText)
+        statusText = line
         return true
+    }
+
+    /// The look is over or given up; its status line goes with it, unless something else has written there since.
+    func endOpenLook(cancelling: Bool = true) {
+        guard let look = openLook else { return }
+        if cancelling { look.task.cancel() }
+        if statusText == look.line { statusText = look.statusBefore }
+        openLook = nil
     }
 
     /// The look `askBeforeOpening` waits for, and what follows from it.
@@ -92,6 +111,8 @@ extension AppState {
         let accessed = access.start(url)
         defer { if accessed { access.stop(url) } }
         let content = await Self.spectra(in: url, sniff: access.kind)
+        if Task.isCancelled { return }
+        endOpenLook(cancelling: false)
         if case .none = content {
             // Asked now, or nothing is left to ask about and the open goes ahead.
             if askBeforeInterruptingRun(.open(url, configure: configure)) { return }
@@ -105,10 +126,20 @@ extension AppState {
 
     /// Load in the Open with Options sheet. The sheet's own opening asked already; a run or a result that came since is asked about.
     func loadPending() {
-        guard let pending = promotionRun.pendingLoad else { return }
-        if sessionSaveIsInFlight { statusText = Self.openWaitsForSave(pending.url); return }
+        guard let pending = promotionRun.pendingLoad, !refusesLoad(pending.url) else { return }
         if askBeforeInterruptingRun(.load(pending.url)) { return }
         commitPendingLoad()
+    }
+
+    /// Load waits for a session-file save and for another open, as every open does, and says so.
+    private func refusesLoad(_ url: URL) -> Bool {
+        if sessionSaveIsInFlight { statusText = Self.openWaitsForSave(url); return true }
+        return refusesSecondOpen()
+    }
+
+    /// The Open with Options sheet went (an agent can load or discard it too): a question about its Load goes with it.
+    func withdrawLoadQuestion() {
+        if case .load = pendingRunInterruption { pendingRunInterruption = nil }
     }
 
     /// The question's words for what the action would stop and lose now.
@@ -159,7 +190,7 @@ extension AppState {
             unsavedWork.withoutAsking { if configure { openFileForConfiguration(url: url) } else { openFile(url: url) } }
             if configure { unsavedWork.giveUp(agreed) }
         case .load(let url):
-            if sessionSaveIsInFlight { statusText = Self.openWaitsForSave(url); return }
+            guard promotionRun.pendingLoad?.url == url, !refusesLoad(url) else { return }
             if analysisIsRunning { operationCenter.reset() }
             commitPendingLoad()
         case .quit:

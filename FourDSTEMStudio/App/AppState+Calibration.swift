@@ -194,6 +194,13 @@ extension AppState {
     /// stops here with its own status line and is the outcome (#573): an agent's job must not go on with the origin before it.
     @discardableResult
     func originFromBraggPeaksInOneStep() async -> AnalysisRunOutcome? {
+        // A region that cannot be fitted is said before the detection, which can take minutes, not after it (#452).
+        if let descriptor {
+            do { _ = try originFitRegion(descriptor) } catch {
+                presentComputeFailure(error)
+                return .failed(error.localizedDescription)
+            }
+        }
         if !hasCurrentBraggVectors {
             let detection = await runDiskDetection()
             guard detection == .published, resultPresentation.braggVectors != nil else { return detection }

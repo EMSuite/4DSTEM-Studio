@@ -106,7 +106,7 @@ extension Mac4DSTEMAgentDoor {
                                      summary: "For origin: centreOfMass (default, fast) or friedel (a beamstop hides the direct beam)."),
                       AgentParameter("fit_over", .choice(["whole_scan", "selected_region"]),
                                      summary: "For origin and origin_from_bragg_peaks: fit the origin over the whole scan, or only over the "
-                                         + "real-space region (set_imaging region_shape and radius, select_scan_position), for "
+                                         + "real-space region (set_imaging region_shape and region_radius, select_scan_position), for "
                                          + "example the vacuum beside a particle. Left out: as the panel has it."),
                       AgentParameter("zone_axis", .text, summary: "For q_from_zone_axis: u v w, for example 0 0 1."),
                       AgentParameter("hidden_radius_px", .number(0...100_000),

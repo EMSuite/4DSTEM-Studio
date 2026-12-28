@@ -55,6 +55,7 @@ final class AnalysisSettingsPerDatasetTests: XCTestCase {
     /// Every family off its defaults.
     private func setEverySetting(of state: AppState) {
         state.calibrationSession.originFitFunction = .parabola
+        state.calibrationSession.originFitScope = .selectedRegion
         state.calibrationSession.originMethod = .friedel
         state.calibrationSession.probeRadiusSource = .meanPattern
         state.learnedDetection.detectorClass = .learned
@@ -91,7 +92,7 @@ final class AnalysisSettingsPerDatasetTests: XCTestCase {
     private func differences(_ state: AppState, from expected: AppState) -> [String] {
         func calibration(_ s: AppState) -> [String] {
             let c = s.calibrationSession
-            return ["\(c.originFitFunction)", "\(c.originMethod)", "\(c.probeRadiusSource)"]
+            return ["\(c.originFitFunction)", "\(c.originFitScope)", "\(c.originMethod)", "\(c.probeRadiusSource)"]
         }
         func strain(_ s: AppState) -> [String] {
             let p = s.strain

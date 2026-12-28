@@ -291,10 +291,11 @@ extension Mac4DSTEMAgentDoor {
         AgentTool(name: "reopen_full_extent", title: "Reopen at Full Extent",
                   summary: "Reopens a cropped or binned dataset at its full extent and replays the recorded recipe on it, as Reopen at "
                       + "Full Extent does. It answers at once; get_window says busy until the replay is done.",
-                  input: .window, acts: true) { call in
+                  input: .window, parameters: [discardUnsavedParameter], acts: true) { call in
             guard let state = call.window?.state as? AppState else { return notAWindow }
             guard !state.agentBusy else { return busyRefusal }
             guard state.hasDataset else { return .refusal(status: 404, message: "This window has no dataset open.") }
+            if let refusal = openRefusal(state, discardUnsaved: call.arguments["discard_unsaved"] == "true", reopening: true) { return refusal }
             state.statusText = "An agent pressed Reopen at Full Extent."
             let id = state.agentRunWithOutcome("reopen_full_extent") {
                 let earlier = state.replayRun.startedAt
@@ -334,6 +335,7 @@ struct AgentExportOutcome: Equatable {
     enum State: String { case writing, written, failed, cancelled }
     let file: String
     let state: State
+    /// Why it was not written, or why the written copy was not opened.
     var error: String?
     /// The run that opens the written file, when the agent asked for that.
     var openRunID: Int?

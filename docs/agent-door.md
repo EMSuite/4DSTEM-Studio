@@ -251,9 +251,11 @@ result's display `orientation` (0, 90, 180, 270) and `mirrored` (display only, n
   `std` (population, numpy's default ddof 0), `min` and `max`; null for a colour result.
 - **The work stays with the dataset (#576).** `save_session` does what File > Save Session does: the calibration, the detected disks,
   the strain, orientation and phase maps as maps to work with after a reopen, and the recipe. (`save_to_session` keeps the displayed
-  result for Results, and the maps with it.) `get_window`'s `session` names the maps the file holds (`kept_maps`) and the finished results
-  it does not hold (`unsaved_results`). `open_file` and `open_file_with_options` refuse while there are any, since the open would lose
-  them: call `save_session` first, or pass `discard_unsaved` true. The person's own opens, close and quit ask on the Mac instead.
+  result for Results, and the maps with it.) `get_window`'s `session` names the maps the file holds (`kept_maps`), why any of them is
+  not in the window (`kept_maps_not_used`) and the finished results the file does not hold (`unsaved_results`). While there are any, whatever
+  would lose them refuses: `open_file`, `open_file_with_options`, `set_open_options` with `load` for what landed since, `reopen_full_extent`,
+  and `preprocess` with `open_after`. Call `save_session` first, or pass `discard_unsaved` true. The person's own opens, close and quit
+  ask on the Mac instead.
 - **A fresh start on a file (#330).** `open_file` with `without_session` true opens the file with its saved session left aside,
   as Reopen Without Session does: the session file is neither read nor changed.
 - **Numbers as numbers (#515).** `get_result_values` gives the displayed result's fields (those `export_result` data writes,

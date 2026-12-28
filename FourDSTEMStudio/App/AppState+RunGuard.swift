@@ -15,7 +15,18 @@ import Foundation
 enum RunInterruption: Equatable {
     case close
     case open(URL, configure: Bool)
+    /// Reopen at Full Extent: the whole file replaces the loaded part of it.
+    case reopenWhole
     case quit
+}
+
+/// The last question as it was asked. Its words stay while the dialog is on screen, closing included: by then the run it names can have
+/// ended, and the results it names are saved or gone.
+struct AskedInterruption {
+    let question: RunInterruptionWording.Question
+    /// The results the question named, and whether it named a run: what came after it was not answered for.
+    let results: UnsavedWork.Stamp
+    let wasRunning: Bool
 }
 
 extension AppState {
@@ -25,22 +36,36 @@ extension AppState {
         isBusy && activeOperation != nil && !datasetSession.isLoading && !SessionSidecarLocator.isSaveInFlight(activeOperation)
     }
 
-    /// Whether closing this window would lose something: a running analysis, or results the session file does not hold.
-    var hasWorkToLose: Bool { analysisIsRunning || !unsavedResults.isEmpty }
+    /// The unsaved results the action would lose. The recipe that runs after Reopen at Full Extent detects the disks again.
+    func resultsLost(by action: RunInterruption) -> [UnsavedWork.Item] {
+        let detectsAgain = action == .reopenWhole && replay.record.steps.contains { $0.kind == SessionPeakRestore.diskStepKind }
+        return detectsAgain ? unsavedResults.filter { $0 != .disks } : unsavedResults
+    }
 
-    /// True when the action waits for the question; false when it may go ahead now.
+    /// True when the action waits for the question; false when it may go ahead now. While one question is on screen another action
+    /// waits too, and is forgotten: two answers to one dialog could not be told apart.
     @discardableResult
     func askBeforeInterruptingRun(_ action: RunInterruption) -> Bool {
-        guard hasWorkToLose else { return false }
-        pendingRunInterruption = action
+        guard pendingRunInterruption == nil else {
+            statusText = "Answer the question in this window first"
+            return true
+        }
+        guard analysisIsRunning || !resultsLost(by: action).isEmpty else { return false }
+        ask(action)
         return true
+    }
+
+    func ask(_ action: RunInterruption) {
+        askedInterruption = AskedInterruption(question: interruptionQuestion(action),
+                                              results: unsavedWork.stamp(for: resultsLost(by: action)), wasRunning: analysisIsRunning)
+        pendingRunInterruption = action
     }
 
     /// The question's words and buttons for what this window would lose now.
     func interruptionQuestion(_ action: RunInterruption) -> RunInterruptionWording.Question {
         let running = analysisIsRunning
         return RunInterruptionWording.question(action, running: running, operation: running ? activeOperation : nil,
-                                               unsaved: unsavedResults, saveRefusal: gates.sidecarRewriteRefusal())
+                                               unsaved: resultsLost(by: action), mayBeSaved: gates.mayWriteSidecar)
     }
 
     /// A session-file save is in flight: closing or quitting would cancel it unwritten, so both wait for it, as an open does.
@@ -60,10 +85,16 @@ extension AppState {
     /// The question was answered with going ahead: the run stops, as the window's own close always stopped it (`windowClosed`), the
     /// session is saved when that was the answer, then the action follows. A save that is cancelled or fails keeps everything open.
     func confirmRunInterruption(saving: Bool = false) {
-        guard let action = pendingRunInterruption else { return }
+        guard let action = pendingRunInterruption, let asked = askedInterruption else { return }
         pendingRunInterruption = nil
+        let landed = saving ? [] : unsavedWork.landed(since: asked.results, among: resultsLost(by: action))
+        if !landed.isEmpty || analysisIsRunning && !asked.wasRunning {
+            // Not answered for. Asked in the next turn: the dialog that is closing takes its flag back after its button's action.
+            Task { ask(action) }
+            return
+        }
         if action == .quit {
-            RunGuard.answerQuit(self, saving ? .save : .goAhead)
+            RunGuard.answerQuit(self, saving ? .save : .goAhead(asked.results))
             return
         }
         operationCenter.reset()
@@ -78,6 +109,7 @@ extension AppState {
         case .close: closeWindowWithoutAsking?()
         case .open(let url, let configure):
             unsavedWork.withoutAsking { if configure { openFileForConfiguration(url: url) } else { openFile(url: url) } }
+        case .reopenWhole: Task { await promoteAndReplayRecipe() }
         case .quit: break   // `RunGuard` quits, once every window has answered
         }
     }
@@ -87,6 +119,13 @@ extension AppState {
         guard let action = pendingRunInterruption else { return }
         pendingRunInterruption = nil
         if action == .quit { RunGuard.answerQuit(self, .cancel) }
+    }
+
+    /// Reopen at Full Extent, as its button asks for it. The recipe runs again on the whole file, but the maps of the loaded part are
+    /// gone with it, and a map can hold what the recipe does not bring back.
+    func reopenAtFullExtent() async {
+        if askBeforeInterruptingRun(.reopenWhole) { return }
+        await promoteAndReplayRecipe()
     }
 }
 
@@ -102,7 +141,7 @@ enum RunInterruptionWording {
     }
 
     static func question(_ action: RunInterruption, running: Bool, operation: String?, unsaved: [UnsavedWork.Item],
-                         saveRefusal: String?) -> Question {
+                         mayBeSaved: Bool) -> Question {
         guard !unsaved.isEmpty else {
             return Question(title: title(operation: operation), message: message(action, operation: operation), save: nil,
                             goAhead: confirmButton(action))
@@ -113,13 +152,16 @@ enum RunInterruptionWording {
         var sentences = running ? [message(action, operation: operation)] : []
         sentences.append("\(results.prefix(1).uppercased() + results.dropFirst()) \(several ? "are" : "is") not in the session file, and "
             + "\(consequence(action)) loses \(several ? "them" : "it").")
-        guard let saveRefusal else {
+        guard !mayBeSaved else {
+            if action == .reopenWhole {
+                sentences.append("If you save, remove \(several ? "them" : "it") in Results again before you save the whole file’s maps.")
+            }
             return Question(title: running ? "Stop \(operation ?? "the Running Analysis") and Save the Session?" : "Save the Session?",
                             message: sentences.joined(separator: " "),
                             save: running ? "Stop, Save and \(verb)" : "Save Session",
                             goAhead: running ? "Stop and \(verb) Without Saving" : "Don’t Save")
         }
-        sentences.append("The session cannot be saved now. \(saveRefusal)")
+        sentences.append("The session file cannot be written now: Cancel, and the Session section of the sidebar says why.")
         return Question(title: running ? title(operation: operation) : "\(verb) Without Saving?", message: sentences.joined(separator: " "),
                         save: nil, goAhead: running ? "Stop and \(verb) Without Saving" : "\(verb) Without Saving")
     }
@@ -134,6 +176,7 @@ enum RunInterruptionWording {
         switch action {
         case .close: "Close"
         case .open: "Open"
+        case .reopenWhole: "Reopen"
         case .quit: "Quit"
         }
     }
@@ -142,6 +185,7 @@ enum RunInterruptionWording {
         switch action {
         case .close: "closing the window"
         case .open(let url, _): "opening \(url.lastPathComponent)"
+        case .reopenWhole: "reopening the whole file"
         case .quit: "quitting \(AppName.display)"
         }
     }
@@ -160,8 +204,8 @@ enum RunInterruptionWording {
     }
 
     /// The same for results the session file does not hold.
-    static func doorRefusal(unsaved: [UnsavedWork.Item]) -> String {
-        "This window holds results that are not in the session file (\(UnsavedWork.list(unsaved))), and opening another dataset would "
+    static func doorRefusal(unsaved: [UnsavedWork.Item], action: String = "opening another dataset") -> String {
+        "This window holds results that are not in the session file (\(UnsavedWork.list(unsaved))), and \(action) would "
             + "lose them. Call save_session first, or pass discard_unsaved true when they are not needed."
     }
 }
@@ -172,7 +216,12 @@ enum RunInterruptionWording {
 /// because SwiftUI has no quit confirmation.
 @MainActor
 enum RunGuard {
-    enum QuitAnswer { case save, goAhead, cancel }
+    enum QuitAnswer: Equatable {
+        case save
+        /// Without saving the results the question named.
+        case goAhead(UnsavedWork.Stamp)
+        case cancel
+    }
 
     private final class Entry {
         weak var state: AppState?
@@ -184,6 +233,7 @@ enum RunGuard {
         var asked: AppState
         var waiting: [AppState]
         var saving: [AppState] = []
+        var answered: [(state: AppState, results: UnsavedWork.Stamp)] = []
     }
     private static var windows: [Entry] = []
     private static var quit: Quit?
@@ -204,6 +254,7 @@ enum RunGuard {
         guard var current = quit else { return }
         current.waiting.removeAll { $0 === state }
         current.saving.removeAll { $0 === state }
+        current.answered.removeAll { $0.state === state }
         quit = current
         if current.asked === state { answerQuit(state, .cancel) }   // its question went with it
     }
@@ -218,6 +269,11 @@ enum RunGuard {
             saving.statusText = "Still saving the session file — quit when the save finishes"
             return .terminateCancel
         }
+        // A question already on screen is answered first: Quit would take its place, and its action would be lost.
+        if let asked = states.first(where: { $0.pendingRunInterruption != nil }) {
+            bringForward(asked)
+            return .terminateCancel
+        }
         var toAsk = states.filter { !$0.unsavedResults.isEmpty }
         // One question answers for the runs of every window (#313).
         if !toAsk.contains(where: \.analysisIsRunning), let running = states.first(where: \.analysisIsRunning) { toAsk.insert(running, at: 0) }
@@ -227,12 +283,15 @@ enum RunGuard {
         return .terminateLater
     }
 
+    private static func bringForward(_ state: AppState) {
+        guard let window = entry(state)?.window else { return }
+        if window.isMiniaturized { window.deminiaturize(nil) }
+        window.makeKeyAndOrderFront(nil)
+    }
+
     private static func ask(_ state: AppState) {
-        if let window = entry(state)?.window {
-            if window.isMiniaturized { window.deminiaturize(nil) }
-            window.makeKeyAndOrderFront(nil)
-        }
-        state.pendingRunInterruption = .quit
+        bringForward(state)
+        state.ask(.quit)
     }
 
     /// One window's question was answered: the next window's follows, or everything goes ahead.
@@ -243,7 +302,19 @@ enum RunGuard {
             current.reply(false)
             return
         }
-        if answer == .save { current.saving.append(state) }
+        switch answer {
+        case .save: current.saving.append(state)
+        case .goAhead(let results): current.answered.append((state, results))
+        case .cancel: break   // answered above
+        }
+        // A result that landed in another window since its answer, or in one that had nothing to ask about, was not answered for.
+        if current.waiting.isEmpty {
+            current.waiting = windows.compactMap(\.state).filter { state in
+                guard !current.saving.contains(where: { $0 === state }) else { return false }
+                let known = current.answered.last { $0.state === state }?.results ?? UnsavedWork.Stamp.none
+                return !state.unsavedWork.landed(since: known, among: state.unsavedResults).isEmpty
+            }
+        }
         if !current.waiting.isEmpty {
             let next = current.waiting.removeFirst()
             current.asked = next

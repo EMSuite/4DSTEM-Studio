@@ -254,6 +254,7 @@ enum AgentDoorCoverage {
         "session.compareA": .tool("compare_results"),
         "session.compareB": .tool("compare_results"),
         "session.keptMap": .seen,
+        "session.keptMap.remove": .personOnly("takes a map out of the session file, and making it again can take hours"),
         "session.savedResult": .seen,
         "settings.advanced.resetAll": .personOnly("it resets the agents switches too, and the door must not change its own rights"),
         "settings.agents.folder.choose": .personOnly("the door must not widen its own rights"),

@@ -435,7 +435,8 @@ extension AppState {
                  "value_units": saved.valueUnits, "provenance": saved.provenance] as [String: Any]
             },
             // The analyses whose maps the file holds as maps, not pictures; and the finished results it does not hold (#576).
-            "kept_maps": sessionInventory.workingMaps.map(\.rawValue),
+            "kept_maps": sessionInventory.workingMaps.map(\.kind.rawValue),
+            "kept_maps_not_used": Dictionary(uniqueKeysWithValues: unsavedWork.notUsed.map { ($0.key.rawValue, $0.value) }),
             "unsaved_results": unsavedResults.map(\.rawValue),
             "recipe_steps": replay.record.steps.map(\.kind),
         ]

@@ -99,6 +99,7 @@ extension Mac4DSTEMAgentDoor {
                   parameters: reductionParameters + [
                       AgentParameter("keep_in_memory", .boolean, summary: "Read the whole view into memory (refused when too large)."),
                       AgentParameter("action", .choice(["set", "load", "discard"]), summary: "set (default), load or discard."),
+                      discardUnsavedParameter,
                   ],
                   acts: true) { call in
             guard let state = call.window?.state as? AppState else { return notAWindow }
@@ -123,6 +124,9 @@ extension Mac4DSTEMAgentDoor {
                 guard pending.preview != nil else {
                     return .refusal(status: 409, message: "The preview is still being sampled; ask again in a moment.")
                 }
+                // The window goes on working while the configurator is up: a run, or a result that landed since open_file_with_options.
+                if let refusal = openRefusal(state, discardUnsaved: call.arguments["discard_unsaved"] == "true",
+                                             answered: state.unsavedWork.waived) { return refusal }
                 state.statusText = agentChangeLine("the open options", call.arguments)
                 state.commitPendingLoad()
                 answer["loading"] = true
@@ -144,6 +148,7 @@ extension Mac4DSTEMAgentDoor {
                       AgentParameter("name", .text, summary: "A new file in the Agent folder; .h5 is added. With ask_person, the name the Save dialog proposes."),
                       AgentParameter("ask_person", .boolean, summary: "true: the Save dialog asks the person where."),
                       AgentParameter("open_after", .boolean, summary: "true: open the copy when written and carry on with it."),
+                      discardUnsavedParameter,
                   ],
                   acts: true) { call in
             guard let state = call.window?.state as? AppState else { return notAWindow }
@@ -152,6 +157,9 @@ extension Mac4DSTEMAgentDoor {
                 return .refusal(status: 404, message: "This window has no dataset open to preprocess.")
             }
             let a = call.arguments
+            let openAfter = a["open_after"] == "true"
+            if openAfter, let refusal = openRefusal(state, discardUnsaved: a["discard_unsaved"] == "true") { return refusal }
+            let answered = state.unsavedWork.stamp(for: UnsavedWork.Item.allCases)
             var configuration = pending.configuration
             if let refusal = applyReduction(a, to: &configuration) { return .refusal(status: 400, message: refusal) }
             pending.configuration = configuration
@@ -185,15 +193,19 @@ extension Mac4DSTEMAgentDoor {
                     }
                 }
             }
-            let openAfter = a["open_after"] == "true"
             state.statusText = "An agent started preprocessing into \(quotedAgentText(destination.lastPathComponent))."
             state.agentLastExport = AgentExportOutcome(file: destination.lastPathComponent, state: .writing)
             state.writePreprocessed(pending: pending, to: destination) { outcome in
                 switch outcome {
                 case .wrote(let message):
                     state.statusText = "An agent preprocessed: " + message
-                    let opening = openAfter ? state.agentRun("open_file") { await state.openFileAsync(url: destination) } : nil
-                    state.agentLastExport = AgentExportOutcome(file: destination.lastPathComponent, state: .written, openRunID: opening)
+                    // A result that landed while the copy was written was not in the answer.
+                    let landed = openAfter ? state.unsavedWork.landed(since: answered, among: state.unsavedResults) : []
+                    let opening = openAfter && landed.isEmpty ? state.agentRun("open_file") { await state.openFileAsync(url: destination) } : nil
+                    state.agentLastExport = AgentExportOutcome(
+                        file: destination.lastPathComponent, state: .written,
+                        error: landed.isEmpty ? nil : "The copy was written, not opened. " + RunInterruptionWording.doorRefusal(unsaved: landed),
+                        openRunID: opening)
                 case .failed(let message):
                     state.agentExportFailed(destination.lastPathComponent, SimpleError(message), alert: false)   // the sheet shows it
                 case .cancelled:

@@ -26,17 +26,22 @@ extension Mac4DSTEMAgentDoor {
     /// may go ahead. During an analysis it names the run (#313), and results the session file does not hold are named too (#576)
     /// unless the agent said to discard them: the window asks the person before an open stops a run or loses results
     /// (`RunInterruptionDialog`), and an agent neither raises that question nor does either by opening.
-    static func openRefusal(_ state: AppState, discardUnsaved: Bool) -> AgentToolOutput? {
+    /// `answered` are the results an earlier step of the same open was already told to discard.
+    static func openRefusal(_ state: AppState, discardUnsaved: Bool, reopening: Bool = false,
+                            answered: UnsavedWork.Stamp = .none) -> AgentToolOutput? {
         if state.analysisIsRunning {
             return .refusal(status: 409, message: RunInterruptionWording.doorRefusal(operation: state.activeOperation))
         }
         if state.agentBusy { return busyRefusal }
-        let unsaved = state.unsavedResults
-        return unsaved.isEmpty || discardUnsaved ? nil : .refusal(status: 409, message: RunInterruptionWording.doorRefusal(unsaved: unsaved))
+        let unsaved = state.unsavedWork.landed(since: answered, among: reopening ? state.resultsLost(by: .reopenWhole) : state.unsavedResults)
+        guard !unsaved.isEmpty, !discardUnsaved else { return nil }
+        let message = reopening ? RunInterruptionWording.doorRefusal(unsaved: unsaved, action: "reopening the whole file")
+            : RunInterruptionWording.doorRefusal(unsaved: unsaved)
+        return .refusal(status: 409, message: message)
     }
 
     static let discardUnsavedParameter = AgentParameter(
-        "discard_unsaved", .boolean, summary: "true: open although results are not in the session file (get_window's "
+        "discard_unsaved", .boolean, summary: "true: go ahead although results are not in the session file (get_window's "
             + "session.unsaved_results); they are lost. Default false: refused, so that save_session can keep them first.")
 
     static let runTools: [AgentTool] = [

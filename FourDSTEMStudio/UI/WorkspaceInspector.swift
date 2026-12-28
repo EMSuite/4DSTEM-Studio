@@ -416,7 +416,7 @@ private struct DatasetActionSections: View {
                         InspectorAdaptiveButton(
                             "Reopen at Full Extent", systemImage: "arrow.up.left.and.arrow.down.right"
                         ) {
-                            PendingEdits.run { await appState.promoteAndReplayRecipe() }
+                            PendingEdits.run { await appState.reopenAtFullExtent() }
                         }
                         .disabled(appState.isBusy || appState.datasetSession.isLoading || appState.replayRun.isRunning)
                         .accessibilityIdentifier("inspector.promoteToFullExtent")

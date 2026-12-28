@@ -34,8 +34,15 @@ package final class ResultPresentation {
     }
     /// How the product on screen is drawn; follows the product (`publish`, `replaceProduct`).
     package private(set) var look = ResultLook(family: .intensity)
+    /// What a colour map is picked for. Values that repeat after a turn are a kind of their own: Twilight picked for an object's phase is
+    /// no pick for the strains, which share its family.
+    private struct ValueKind: Hashable {
+        var family: ResultLook.Family
+        var repeats = false
+    }
+    private var valueKind: ValueKind { ValueKind(family: look.family, repeats: look.turn != nil) }
     /// What a window draws images in: the setting (`AppPreferences.mapColormap`), or a person's pick in this window.
-    @ObservationIgnored private var chosenColormaps: [ResultLook.Family: ColormapKind] = [:]
+    @ObservationIgnored private var chosenColormaps: [ValueKind: ColormapKind] = [:]
 
     /// What a person set by hand, one entry for each kind of product: a strain's window or a gamma never lands on the next image.
     private struct Adjustment {
@@ -169,8 +176,8 @@ package final class ResultPresentation {
         (extremesCache, sortedCache, openingWindowCache, qualityRangeCache) = (nil, nil, nil, nil)
         guard let product else { return }
         look = product.look
-        let opens = chosenColormaps[look.family] ?? look.family.colormap
-        // Twilight picked for an angle is not offered where the values do not repeat.
+        let opens = chosenColormaps[valueKind] ?? look.family.colormap
+        // Twilight as the setting for images is not offered where the values do not repeat.
         withoutVersionChange { resultColormap = opens.isCyclic && look.turn == nil ? look.family.colormap : opens }
     }
 
@@ -180,9 +187,9 @@ package final class ResultPresentation {
         resultVersion = priorVersion
     }
 
-    /// A person's pick in the pane: it holds for every result of the same family in this window, until they pick another.
+    /// A person's pick in the pane: it holds for every result of the same kind of value in this window, until they pick another.
     package func chooseColormap(_ colormap: ColormapKind) {
-        chosenColormaps[look.family] = colormap
+        chosenColormaps[valueKind] = colormap
         resultColormap = colormap
     }
 
@@ -198,7 +205,7 @@ package final class ResultPresentation {
     /// `ResultPresentationSeamTests.testAppStatePublicationUsesTheOwnerAndKeepsTheVersionContract`, which asserts
     /// `resultVersion == 1` after exactly one `publish`.
     package func seedInitialColormap(_ colormap: ColormapKind) {
-        chosenColormaps[.intensity] = colormap
+        chosenColormaps[ValueKind(family: .intensity)] = colormap
         withoutVersionChange { resultColormap = colormap }
     }
 

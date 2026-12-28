@@ -294,6 +294,21 @@ final class ResultWindowTests: XCTestCase {
         XCTAssertEqual(shown.displayRangeHi, byHand)
     }
 
+    /// Twilight picked for an object's phase is no pick for the strains, which are signed too but do not repeat. Mutation: one pick for
+    /// both - red.
+    func testTheMapPickedForAPhaseIsNotTheStrains() {
+        let shown = ResultPresentation()
+        shown.publish(product("strain_exx", strain))
+        shown.chooseColormap(.viridis)
+        shown.publish(product("ptychography_object_phase", [0, 1]))
+        XCTAssertEqual(shown.resultColormap, .rdbu)
+        shown.chooseColormap(.twilight)
+        shown.publish(product("strain_eyy", strain))
+        XCTAssertEqual(shown.resultColormap, .viridis)
+        shown.publish(product("ptychography_object_phase", [0, 1]))
+        XCTAssertEqual(shown.resultColormap, .twilight)
+    }
+
     /// The range is read from the map once for each product, also for a caller that bumps the version later. Mutation: the caches kept
     /// over a replaced product - red.
     func testAReplacedProductHasItsOwnRange() {

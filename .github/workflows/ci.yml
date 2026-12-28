@@ -31,8 +31,8 @@
 # queues the runner behind it. Dispatch CI on a branch to run it before merging,
 # and on main before a tag.
 # `saving` drives the app on the runner's screen (`tools/run-tests.sh ui`): save, reopen, export. It runs when `scientific` does;
-# a dispatch with `only-saving` runs it without the other two. That run reports `unit (XCTest)` as skipped on the commit it ran on, which
-# GitHub counts as passed: never use it on the head of a pull request that still waits for its `unit`.
+# a dispatch with `only-saving` runs it without the other two. That run leaves a skipped `unit (XCTest)` on the commit it ran on, which can
+# stand in the place of the pull request's own: never use it on the head of a pull request that still waits for its `unit`.
 # `kit boundary` is a plain grep and runs on Linux, off the macOS runner queue.
 #   * `tools/run-tests.sh scientific`  — every harness in that script's
 #     `scientific` array (the array is the roster; no count is stated here so

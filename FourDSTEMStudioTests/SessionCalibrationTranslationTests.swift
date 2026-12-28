@@ -185,6 +185,8 @@ final class ProductStatusNegativeControlTests: XCTestCase {
         XCTAssertEqual(app.currentResultPersistenceMetadata.provenance[rule], ProductQuantitativeVerdict.checkedRule)
         XCTAssertEqual(app.scientificBundleMaps()?.first?.provenance[rule], ProductQuantitativeVerdict.checkedRule)
         XCTAssertTrue(ProvenanceKeyLabel.hiddenKeys.contains(rule), "the badge says it; the key is for the file")
+        let older = product.removingProvenance([rule])
+        XCTAssertTrue(ProductComparison.provenanceDifferences(product, older).isEmpty, "nor is it a difference between two results")
     }
 
     /// Red before: strain was Quantitative from its kind alone.

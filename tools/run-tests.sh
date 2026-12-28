@@ -494,7 +494,7 @@ ui_tests() (
   ran="$(xcrun xcresulttool get test-results summary --path "$gate/ui.xcresult" --format json 2>/dev/null \
     | /usr/bin/python3 -I -c 'import json, sys; print(json.load(sys.stdin).get("totalTestCount", 0))' 2>/dev/null)" || ran=0
   if (( rc == 0 && ${ran:-0} == 0 )); then echo "ui: no journey ran (${*:-all})"; rc=1; fi
-  if (( rc == 0 )) && [[ $# -eq 0 || " $* " == *" all "* || " $* " == *" SavingJourney"* ]] && [[ ! -f "$saved/after.h5" ]]; then
+  if (( rc == 0 )) && [[ $# -eq 0 || " $* " == *" all "* || " $* " == *" SavingJourney "* ]] && [[ ! -f "$saved/after.h5" ]]; then
     echo "ui: SavingJourney passed and left no after.h5 in $saved"; rc=1
   fi
   if [[ -f "$saved/after.h5" ]]; then

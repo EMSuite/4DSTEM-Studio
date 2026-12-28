@@ -282,7 +282,8 @@ package enum ProductComparison {
 
     package static func provenanceDifferences(_ lhs: DisplayedProduct, _ rhs: DisplayedProduct)
         -> [(key: String, left: String?, right: String?)] {
-        Set(lhs.provenance.keys).union(rhs.provenance.keys).sorted().compactMap { key in
+        // The rule behind the badge is no difference in how the two were made.
+        Set(lhs.provenance.keys).union(rhs.provenance.keys).subtracting([ProductQuantitativeVerdict.ruleKey]).sorted().compactMap { key in
             let left = lhs.provenance[key], right = rhs.provenance[key]
             return left == right ? nil : (key, left, right)
         }

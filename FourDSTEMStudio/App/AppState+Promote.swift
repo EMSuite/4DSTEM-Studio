@@ -135,9 +135,15 @@ extension AppState {
         // sidecar restore adopted in place. Registered after the guard: a
         // refused promote touched nothing and restates nothing.
         defer {
+            // The run behind each map that came back from the session file: `adopt` forgets which run made what (#576).
+            let producers = StoredWorkingMap.Kind.allCases.compactMap { lineageProducer(ofKind: $0.rawValue) }
             replay.adopt(recipeBeforePromote.isEmpty ? nil : recipeBeforePromote,
                          lineage: lineageBeforePromote.isEmpty ? nil : lineageBeforePromote,
                          recordedOn: frameBeforePromote)
+            for made in producers {
+                guard let node = lineageNode(named: made.id, kind: made.kind), WorkingMapCodec.Run(made).isRecorded(as: node) else { continue }
+                replay.creditRestoredProduct(kind: made.kind, step: node.id)
+            }
         }
         let load = beginDatasetLoading("Reopening \(source.fileName) at full extent…")
         await activate(

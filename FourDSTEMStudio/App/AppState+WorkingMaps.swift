@@ -5,8 +5,9 @@
 //
 //  A map that comes back is the map: its room, its reports, its exports and the next run's controls find what they found before the file
 //  was closed. It belongs to the run in the session's record that made it, so the record decides whether it is still current, exactly
-//  as for a map made in this window; and it comes back only beside the disks and the calibration it was made from, or those it was saved
-//  beside (`WorkingMapCodec.refusal`). A map that cannot be used is left in the file, and the Output says why.
+//  as for a map made in this window; and it comes back only beside the disks and the calibration it was made from, or, when the record
+//  holds its run, those the file has now (`WorkingMapCodec.refusal`). A map that cannot be used is left in the file, and the Output
+//  says why.
 //
 
 import Foundation
@@ -35,13 +36,30 @@ extension AppState {
         return WorkingMapCodec.Held(
             maps: maps, view: loadedView.specification,
             madeFromDisks: Set(maps.map(\.kind).filter { unsavedWork.isMade(UnsavedWork.Item($0), fromDisks: revision) }),
-            disks: resultPresentation.braggVectors, calibration: calibrationStamp(for: descriptor))
+            disks: resultPresentation.braggVectors)
     }
 
     /// The origin and the ellipse in force, as a run records them.
-    private func calibrationStamp(for descriptor: DatasetDescriptor) -> PhaseMappingProduct.CalibrationStamp {
+    func calibrationStamp(for descriptor: DatasetDescriptor) -> PhaseMappingProduct.CalibrationStamp {
         let calibration = calibrationSession.calibration
         return .init(calibration: calibration, referenceOrigin: calibration.referenceOrigin(detectorQX: descriptor.qx, detectorQY: descriptor.qy).point)
+    }
+
+    /// Whether the origin and the ellipse in force are the session file's: a save would write what is there. They are not when the file's
+    /// were refused at the open, or when the file has none and the dataset's own changed since.
+    private func holdsCalibration(of saved: PixelCalibration?, for descriptor: DatasetDescriptor) -> Bool {
+        guard let saved else { return false }
+        let now = sessionPixelCalibration(descriptor: descriptor)
+        return now.qx0Mean == saved.qx0Mean && now.qy0Mean == saved.qy0Mean
+            && now.ellipseA == saved.ellipseA && now.ellipseB == saved.ellipseB && now.ellipseTheta == saved.ellipseTheta
+            && now.originMaps?.fittedQX == saved.originMaps?.fittedQX && now.originMaps?.fittedQY == saved.originMaps?.fittedQY
+    }
+
+    /// Before a trial (a preview, a region) takes the place of a map of the whole scan that no file holds: the Output says it is gone.
+    func sayWhatATrialReplaces(_ item: UnsavedWork.Item) {
+        guard unsavedResults.contains(item) else { return }
+        activityLog.record("This trial takes the place of \(item.name) of the whole scan, which was not in the session file. "
+            + "File > Save Session before a trial keeps it.")
     }
 
     /// What a step's record says of a map that the file keeps.
@@ -87,6 +105,7 @@ extension AppState {
         let stamp = await Task.detached(priority: .userInitiated) { disks.map(WorkingMapCodec.DisksStamp.init) }.value
         guard epoch == datasetSession.epoch else { return }
         let now = WorkingMapCodec.Basis(disks: stamp, calibration: calibrationStamp(for: descriptor))
+        let isTheFiles = holdsCalibration(of: snapshot.calibration, for: descriptor)
         var restored: [StoredWorkingMap.Kind] = []
         for read in reads {
             guard epoch == datasetSession.epoch else { return }
@@ -95,7 +114,7 @@ extension AppState {
                 sayWorkingMapNotUsed(kind, reason)
             case .map(let stored):
                 do {
-                    let (context, note) = try await restoreWorkingMap(stored, for: descriptor, now: now, epoch: epoch)
+                    let (context, note) = try await restoreWorkingMap(stored, for: descriptor, now: now, isTheFiles: isTheFiles, epoch: epoch)
                     guard epoch == datasetSession.epoch else { return }
                     guard let context else { continue }   // the room holds a map already
                     replay.creditRestoredProduct(kind: stored.kind.rawValue, step: recordedStep(of: context, stored.kind))
@@ -130,19 +149,20 @@ extension AppState {
 
     /// One map back into its room, with what is worth saying about it; no context when the room is taken. Throws a refusal.
     private func restoreWorkingMap(_ stored: StoredWorkingMap, for descriptor: DatasetDescriptor, now: WorkingMapCodec.Basis,
-                                   epoch: Int) async throws -> (WorkingMapCodec.Context?, note: String?) {
+                                   isTheFiles: Bool, epoch: Int) async throws -> (WorkingMapCodec.Context?, note: String?) {
         switch stored.kind {
         case .strain:
             let (map, header) = try await Task.detached(priority: .userInitiated) { try WorkingMapCodec.strain(from: stored) }.value
             guard epoch == datasetSession.epoch, strain.map == nil else { return (nil, nil) }
-            try checkWorkingMap(stored, header.context, descriptor, now: now, scale: nil)
+            try checkWorkingMap(stored, header.context, descriptor, now: now, isTheFiles: isTheFiles, scale: nil)
             WorkingMapCodec.restore(map, header, into: strain)
             return (header.context, nil)
         case .orientation:
             let (map, header) = try await Task.detached(priority: .userInitiated) { try WorkingMapCodec.orientation(from: stored) }.value
             guard epoch == datasetSession.epoch, acomSession.orientationMap == nil else { return (nil, nil) }
             let isPhysical = ACOMQScaleProvenance(rawValue: header.semantics.scaleProvenance)?.isPhysical ?? false
-            try checkWorkingMap(stored, header.context, descriptor, now: now, scale: (header.semantics.invAngstromPerPixel, isPhysical))
+            try checkWorkingMap(stored, header.context, descriptor, now: now, isTheFiles: isTheFiles,
+                                scale: (header.semantics.invAngstromPerPixel, isPhysical))
             let note = try WorkingMapCodec.restore(map, header, into: acomSession, held: heldAndLibraryCrystalModels) { model, cif in
                 if let cif {
                     holdCrystalModel(model)
@@ -154,7 +174,7 @@ extension AppState {
             rebuildOrientationTemplates(for: descriptor)
             return (header.context, note)
         case .phase:
-            return try await restorePhaseMap(stored, for: descriptor, now: now, epoch: epoch)
+            return try await restorePhaseMap(stored, for: descriptor, now: now, isTheFiles: isTheFiles, epoch: epoch)
         }
     }
 
@@ -175,10 +195,10 @@ extension AppState {
     }
 
     /// The scan and the view a map belongs to must be the loaded ones, and so must its disks and its calibration
-    /// (`WorkingMapCodec.refusal`). `scale` is the diffraction scale it was matched at: without its run in the record nothing else would
-    /// say that the scale has changed since.
+    /// (`WorkingMapCodec.refusal`; `isTheFiles`: the calibration in force is the session file's). `scale` is the diffraction scale it
+    /// was matched at: without its run in the record nothing else would say that the scale has changed since.
     private func checkWorkingMap(_ stored: StoredWorkingMap, _ context: WorkingMapCodec.Context, _ descriptor: DatasetDescriptor,
-                                 now: WorkingMapCodec.Basis, scale: (invAngstromPerPixel: Double, isPhysical: Bool)?) throws {
+                                 now: WorkingMapCodec.Basis, isTheFiles: Bool, scale: (invAngstromPerPixel: Double, isPhysical: Bool)?) throws {
         guard stored.view == loadedView.specification else {
             throw WorkingMapCodec.Refusal("it was made on another view of the file (\(stored.view.provenanceSummary ?? "the whole file")) "
                 + "than the one open now")
@@ -187,7 +207,8 @@ extension AppState {
             throw WorkingMapCodec.Refusal("it has \(stored.width) × \(stored.height) positions and the scan has \(descriptor.rx) × \(descriptor.ry)")
         }
         let isRecorded = recordedStep(of: context, stored.kind) != nil
-        if let refusal = WorkingMapCodec.refusal(context, now: now, runIsRecorded: isRecorded) { throw refusal }
+        if let refusal = WorkingMapCodec.refusal(context, now: now, runIsRecorded: isRecorded,
+                                                 windowHoldsTheFilesCalibration: isTheFiles) { throw refusal }
         if let scale, !isRecorded {
             let here = acomScaleSemantics
             guard here.provenance.isPhysical ? here.invAngstromPerPixel == scale.invAngstromPerPixel : !scale.isPhysical else {
@@ -197,10 +218,11 @@ extension AppState {
     }
 
     private func restorePhaseMap(_ stored: StoredWorkingMap, for descriptor: DatasetDescriptor, now: WorkingMapCodec.Basis,
-                                 epoch: Int) async throws -> (WorkingMapCodec.Context?, note: String?) {
+                                 isTheFiles: Bool, epoch: Int) async throws -> (WorkingMapCodec.Context?, note: String?) {
         let header = try await Task.detached(priority: .userInitiated) { try WorkingMapCodec.phaseHeader(from: stored) }.value
         guard epoch == datasetSession.epoch, phaseMapping.map == nil else { return (nil, nil) }
-        try checkWorkingMap(stored, header.context, descriptor, now: now, scale: (header.run.invAngstromPerPixel, header.run.qScaleIsPhysical))
+        try checkWorkingMap(stored, header.context, descriptor, now: now, isTheFiles: isTheFiles,
+                            scale: (header.run.invAngstromPerPixel, header.run.qScaleIsPhysical))
         let setup: PhaseSetupRecord.Restored
         switch header.setup.restored(held: heldAndLibraryCrystalModels) {
         case .success(let value): setup = value

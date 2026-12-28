@@ -20,14 +20,12 @@ final class WorkingMapCodecTests: XCTestCase {
     private static let recorded = Date(timeIntervalSinceReferenceDate: 788_918_400.25)
     private static let run = WorkingMapCodec.Run(step: "run-7", recorded: recorded)
 
-    /// The run a map belongs to, and the disks and calibration it was made from and saved beside, as every header holds them.
+    /// The run a map belongs to, and the disks and calibration it was made from, as every header holds them.
     private static let context = #"""
         {"run": {"step": "run-7", "recorded": 788918400.25},
          "madeFrom": {"disks": {"positions": 2, "disks": 17, "digest": 11345678901234567891},
                       "calibration": {"originX": 63.5, "originY": 62.25, "ellipse": [1.01, 0.99, 0.25],
-                                      "originMaps": {"width": 2, "height": 3, "count": 6, "digest": 12345678901234567890}}},
-         "savedBeside": {"disks": {"positions": 3, "disks": 18, "digest": 7},
-                         "calibration": {"originX": 1.5, "originY": 2.5, "ellipse": []}}}
+                                      "originMaps": {"width": 2, "height": 3, "count": 6, "digest": 12345678901234567890}}}}
         """#
 
     private func expectContext(_ context: WorkingMapCodec.Context, line: UInt = #line) throws {
@@ -41,13 +39,11 @@ final class WorkingMapCodecTests: XCTestCase {
         let disks = try XCTUnwrap(context.madeFrom.disks, line: line)
         XCTAssertEqual([disks.positions, disks.disks], [2, 17], line: line)
         XCTAssertEqual(disks.digest, 11_345_678_901_234_567_891, line: line)
-        XCTAssertEqual(context.savedBeside?.disks?.disks, 18, line: line)
-        XCTAssertEqual(context.savedBeside?.calibration?.originX, 1.5, line: line)
     }
 
     /// Written again as it was read.
     private func written(_ source: WorkingMapCodec.Source, _ context: WorkingMapCodec.Context) throws -> StoredWorkingMap {
-        try source.stored(view: Self.view, disks: context.madeFrom.disks, savedBeside: context.savedBeside)
+        try source.stored(view: Self.view, disks: context.madeFrom.disks)
     }
 
     private func object(_ json: String) throws -> NSDictionary {
@@ -72,8 +68,9 @@ final class WorkingMapCodecTests: XCTestCase {
 
     // MARK: Whether a map is used
 
-    /// A map is used with the disks and the calibration it was made from, and, while the record holds its run, with those it was saved
-    /// beside. Mutations: either of the two not compared; what it was saved beside accepted without the run.
+    /// A map is used with the disks and the calibration it was made from, and, while the record holds its run, with the others its own
+    /// file holds. Mutations: either of the two not compared; the file's accepted without the run; a calibration that is not the file's
+    /// accepted with it.
     func testAMapIsUsedOnlyWithWhatItWasMadeFrom() throws {
         func disks(_ x: Float) -> WorkingMapCodec.DisksStamp {
             .init(BraggVectors(scanWidth: 1, scanHeight: 1, peaks: [[BraggPeak(x: x, y: 2, intensity: 3)]]))
@@ -81,9 +78,9 @@ final class WorkingMapCodecTests: XCTestCase {
         func calibration(_ x: Float) -> PhaseMappingProduct.CalibrationStamp { .init(calibration: Calibration(), referenceOrigin: (x, 8)) }
         var context = WorkingMapCodec.Context(run: Self.run, calibration: calibration(8))
         context.madeFrom.disks = disks(1)
-        context.savedBeside = .init(disks: disks(2), calibration: calibration(9))
-        func refusal(_ d: Float?, _ c: Float, recorded: Bool) -> String? {
-            WorkingMapCodec.refusal(context, now: .init(disks: d.map(disks), calibration: calibration(c)), runIsRecorded: recorded)?.reason
+        func refusal(_ d: Float?, _ c: Float, recorded: Bool, filesCalibration: Bool = true) -> String? {
+            WorkingMapCodec.refusal(context, now: .init(disks: d.map(disks), calibration: calibration(c)), runIsRecorded: recorded,
+                                    windowHoldsTheFilesCalibration: filesCalibration)?.reason
         }
         XCTAssertNil(refusal(1, 8, recorded: false))
         XCTAssertNil(refusal(nil, 8, recorded: false), "a window without disks contradicts nothing")
@@ -91,9 +88,9 @@ final class WorkingMapCodecTests: XCTestCase {
         let otherCentre = "the origin or the ellipse is not the one it was made with. Run it again"
         XCTAssertEqual(refusal(2, 8, recorded: false), otherDisks)
         XCTAssertEqual(refusal(1, 9, recorded: false), otherCentre)
-        XCTAssertNil(refusal(2, 9, recorded: true), "as it was when the session was saved: the record says it is out of date")
-        XCTAssertEqual(refusal(3, 9, recorded: true), otherDisks)
-        XCTAssertEqual(refusal(2, 10, recorded: true), otherCentre)
+        XCTAssertNil(refusal(2, 9, recorded: true), "what a later save wrote: the record says the map is out of date")
+        XCTAssertEqual(refusal(2, 9, recorded: true, filesCalibration: false), otherCentre)
+        XCTAssertNil(refusal(1, 8, recorded: false, filesCalibration: false), "its own calibration, wherever the window has it from")
         // A map that was older than the window's disks when it was saved: which disks made it is not known.
         context.madeFrom.disks = nil
         XCTAssertNil(refusal(2, 9, recorded: true))
@@ -185,8 +182,8 @@ final class WorkingMapCodecTests: XCTestCase {
 
     // MARK: Orientation
 
-    private static func orientation(templates: Int = 200, backend: String = "Accelerate CPU", settings: String? = nil,
-                                    template: [Int32] = [17, -1]) -> StoredWorkingMap {
+    static func orientation(templates: Int = 200, backend: String = "Accelerate CPU", settings: String? = nil,
+                            template: [Int32] = [17, -1]) -> StoredWorkingMap {
         let recorded = settings ?? #"""
             {"material": "si_diamond", "scale_inv_angstrom_per_pixel": "0.0125", "matching_backend": "Accelerate CPU", "scope": "fullScan",
              "quality": "best", "refines_in_plane": "true"}
@@ -268,8 +265,8 @@ final class WorkingMapCodecTests: XCTestCase {
         }
     }
 
-    /// The map of an imported phase brings its CIF text; without a model that rebuilds, the map is still there and says what is missing.
-    /// Mutation: the model refusal thrown, which loses the map.
+    /// The map of an imported phase brings its CIF text; without a model that rebuilds, the map is still there and says what is missing,
+    /// and the next save writes it as it was. Mutations: the model refusal thrown, which loses the map; the map left out of that save.
     func testAnOrientationMapWhosePhaseIsGoneIsKeptAndSaysSo() throws {
         let (map, saved) = try WorkingMapCodec.orientation(from: Self.orientation())
         var header = saved, phase = try setup(.structures).slots[1]
@@ -279,6 +276,10 @@ final class WorkingMapCodecTests: XCTestCase {
         let note = try WorkingMapCodec.restore(map, header, into: session, held: []) { _, _ in XCTFail("nothing to hold") }
         XCTAssertEqual(note?.contains("θ-Al2Cu"), true)
         XCTAssertEqual(session.orientationMap?.results.first?.templateIndex, 17)
+        let again = try XCTUnwrap(WorkingMapCodec.source(of: session, model: nil, run: Self.run))
+        try expectSame(written(again, header.context), written(.orientation(map, header), header.context))
+        session.resetForDataset(rx: 2, ry: 1)
+        XCTAssertNil(session.restoredHeader, "the next dataset's map is not written with it")
     }
 
     // MARK: Phases, typed zone axes

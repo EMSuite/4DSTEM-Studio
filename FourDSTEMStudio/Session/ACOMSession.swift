@@ -103,6 +103,8 @@ package final class ACOMSession {
     package var lastRunSemantics: ACOMRunSemantics?
     /// The origin and ellipse the map was matched with, for the session file (#576).
     @ObservationIgnored package var lastRunCalibration: PhaseMappingProduct.CalibrationStamp?
+    /// What the session file said of a map that came back while its crystal did not: without the crystal nothing else could write it again.
+    @ObservationIgnored package var restoredHeader: WorkingMapCodec.OrientationHeader?
     package var lastMatchedPositionCount: Int?
     package var lastPositionsPerSecond: Double?
     package var lastEndToEndDuration: TimeInterval?
@@ -262,6 +264,7 @@ package final class ACOMSession {
         lastRunQuality = nil
         lastRunSemantics = nil
         lastRunCalibration = nil
+        restoredHeader = nil
         lastMatchedPositionCount = nil
         lastPositionsPerSecond = nil
         lastEndToEndDuration = nil
@@ -292,6 +295,7 @@ package final class ACOMSession {
         lastRunQuality = nil
         lastRunSemantics = nil
         lastRunCalibration = nil
+        restoredHeader = nil
         lastMatchedPositionCount = nil
         onResultInvalidated?()
     }

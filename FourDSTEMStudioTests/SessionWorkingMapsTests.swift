@@ -250,6 +250,55 @@ final class SessionWorkingMapsTests: XCTestCase {
         XCTAssertEqual(elsewhere.unsavedWork.notUsed, [.strain: "the origin or the ellipse is not the one it was made with. Run it again"])
     }
 
+    /// Save Calibration to Session writes another centre beside a kept map, and a save of new disks writes those: the map comes back and
+    /// reads out of date, as it did in the window it was made in. Mutation: what the file holds now compared with what made the map alone.
+    func testAKeptMapOutlivesLaterSavesOfTheCalibrationAndTheDisks() async throws {
+        let first = try await opened()
+        try await detected(first)
+        try await strained(first)
+        let saved = await first.saveSession()
+        XCTAssertTrue(saved, first.statusText)
+        first.setManualOrigin(x: 30, y: 30)
+        first.saveCalibrationToSessionSidecar()
+        try await waitUntil("the calibration is saved") { !first.isBusy }
+        XCTAssertNil(first.errorMessage)
+        let second = try await reopened(after: first)
+        XCTAssertEqual(second.unsavedWork.notUsed, [:])
+        XCTAssertNotNil(second.strain.map, "\(second.activityLog.messages.suffix(5))")
+        XCTAssertNotEqual(second.taskProductState(for: .strain), .current)
+
+        // New disks, and no map in the window that the save could carry.
+        second.strain.clear()
+        let disks = try XCTUnwrap(second.resultPresentation.braggVectors)
+        var moved = disks.peaks
+        moved[0][0].x += 0.5
+        second.resultPresentation.setBraggVectors(BraggVectors(scanWidth: disks.scanWidth, scanHeight: disks.scanHeight, peaks: moved,
+                                                               detectionProvenance: disks.detectionProvenance))
+        XCTAssertEqual(second.heldWorkingMaps().kinds, [])
+        let again = await second.saveSession()
+        XCTAssertTrue(again, second.statusText)
+        let third = try await reopened(after: second)
+        XCTAssertEqual(third.unsavedWork.notUsed, [:])
+        XCTAssertNotNil(third.strain.map, "\(third.activityLog.messages.suffix(5))")
+    }
+
+    /// Reopen at Full Extent puts the record of before back after the open has restored the whole file's maps: they keep their run, so the
+    /// window goes on saying whether they are current. Mutation: the runs not credited again, and the map is no longer part of the recipe.
+    func testAMapThatComesBackWithTheWholeFileKeepsItsRun() async throws {
+        let first = try await opened(.fullExtent)
+        try await detected(first)
+        try await strained(first)
+        let saved = await first.saveSession()
+        XCTAssertTrue(saved, first.statusText)
+        let run = try XCTUnwrap(first.lineageProducer(ofKind: "strain"))
+        let part = try await reopened(after: first)
+        XCTAssertNil(part.strain.map, "precondition: the map is the whole file's")
+        await part.promoteToFullExtent(runReestablishingAnalysis: false)
+        XCTAssertTrue(part.loadedView.isFullExtent, part.statusText)
+        XCTAssertNotNil(part.strain.map, "\(part.activityLog.messages.suffix(5))")
+        XCTAssertEqual(part.lineageProducer(ofKind: "strain")?.id, run.id)
+    }
+
     /// A record counts its steps from s1 again for a dataset opened without its session, so a step of the map's name can be another run.
     /// Mutation: the run recognised by its name alone - the map of the old run comes back as the new run's.
     func testAnotherRunOfTheSameNameIsNotTheMaps() async throws {
@@ -258,10 +307,9 @@ final class SessionWorkingMapsTests: XCTestCase {
         try await strained(first)
         let held = first.heldWorkingMaps(), disks = try XCTUnwrap(held.disks)
         guard case .strain(let map, var header)? = held.maps.first else { return XCTFail("\(held.kinds)") }
-        let now = WorkingMapCodec.Basis(disks: .init(disks), calibration: held.calibration)
         header.context.madeFrom.calibration?.originX += 1   // made elsewhere: only its own run in the record lets it in
         func stored() throws -> StoredWorkingMap {
-            try WorkingMapCodec.Source.strain(map, header).stored(view: Self.crop, disks: now.disks, savedBeside: now)
+            try WorkingMapCodec.Source.strain(map, header).stored(view: Self.crop, disks: .init(disks))
         }
         try write([stored()], of: first, disks: disks, record: true)
         let its = try await reopened(after: first)
@@ -282,7 +330,7 @@ final class SessionWorkingMapsTests: XCTestCase {
         let d = try XCTUnwrap(first.descriptor), n = d.rx * d.ry
         let x = (0..<n).map { Float(d.qx) / 2 + Float($0) / 7 / Float(n) }, y = (0..<n).map { Float(d.qy) / 2 - Float($0) / 11 / Float(n) }
         first.calibrationSession.calibration.origin = OriginMaps(width: d.rx, height: d.ry, measuredX: x, measuredY: y, fittedX: x, fittedY: y)
-        first.calibrationSession.calibration.originProvenance = .measuredInApp
+        first.calibrationSession.calibration.originProvenance = .fitted
         first.calibrationSession.calibration.ellipseA = 1.0123456789
         first.calibrationSession.calibration.ellipseB = 0.98765432101
         first.calibrationSession.calibration.ellipseTheta = 0.1234567891
@@ -294,7 +342,7 @@ final class SessionWorkingMapsTests: XCTestCase {
         XCTAssertTrue(saved, first.statusText)
         let second = try await reopened(after: first)
         XCTAssertNotNil(second.strain.map, "\(second.activityLog.messages.suffix(5))")
-        XCTAssertEqual(second.heldWorkingMaps().calibration, made)
+        XCTAssertEqual(second.calibrationStamp(for: d), made)
     }
 
     // MARK: Taking one out, and trials
@@ -342,6 +390,31 @@ final class SessionWorkingMapsTests: XCTestCase {
         XCTAssertTrue(again, state.statusText)
         XCTAssertEqual(try BraggVectorEMDWriter.loadWorkingMaps(from: file), kept)
         XCTAssertTrue(log(state, contains: "Not in the session file: the phase map of a region"), "\(state.activityLog.messages.suffix(5))")
+    }
+
+    /// A preview takes the place of a map of the whole scan in the window. The Output says so when no file holds that map, and only then.
+    /// Mutations: nothing said; said of a map that is saved.
+    func testATrialSaysWhichUnsavedMapItReplaces() async throws {
+        let state = try await opened()
+        try await detected(state)
+        state.acomSession.modelSelection = .library("al_fcc")
+        state.acomSession.quality = .fast
+        state.acomSession.backend = .cpu
+        state.navigation.analysisMode = .acom
+        func run(_ scope: ACOMRunScope) async {
+            state.acomSession.scope = scope
+            let outcome = await state.runACOM()
+            XCTAssertEqual(outcome, .published, state.statusText)
+        }
+        let line = "takes the place of the orientation map of the whole scan"
+        await run(.fullScan)
+        let saved = await state.saveSession()
+        XCTAssertTrue(saved, state.statusText)
+        await run(.preview)
+        XCTAssertFalse(log(state, contains: line), "the file has it")
+        await run(.fullScan)
+        await run(.preview)
+        XCTAssertTrue(log(state, contains: line), "\(state.activityLog.messages.suffix(5))")
     }
 
     /// Results and the sidebar say which kept map is not in its room, and why. Mutation: the reason dropped.

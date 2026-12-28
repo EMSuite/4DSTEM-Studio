@@ -118,7 +118,7 @@ extension AppState {
             rememberSidecarGrant(url, for: descriptor, what: "The session")
             return true
         } catch BraggVectorEMDWriter.WriterError.cancelled {
-            marks.forEach(undoLineageProductMark)
+            if datasetSession.epoch == epoch { marks.forEach(undoLineageProductMark) }
             guard isCurrentOperation(token) else {
                 activityLog.record("Saving the session was cancelled before it was written — superseded by another dataset or task; "
                     + "nothing was saved to \(url.lastPathComponent)")
@@ -127,7 +127,7 @@ extension AppState {
             statusText = "Session save cancelled"
             return false
         } catch {
-            marks.forEach(undoLineageProductMark)
+            if datasetSession.epoch == epoch { marks.forEach(undoLineageProductMark) }
             guard isCurrentOperation(token) else { return false }
             present(error)
             return false
@@ -186,7 +186,7 @@ extension AppState {
     /// A map the window shows and the file does not keep: a trial of a region or a preview, or a map of grains.
     private func sayWhatWasNotSaved(with maps: WorkingMapCodec.Held) {
         var left: [String] = []
-        if acomSession.orientationMap != nil, !maps.kinds.contains(.orientation) { left.append("the orientation preview") }
+        if acomSession.orientationMap != nil, acomSession.lastRunScope != .fullScan { left.append("the orientation preview") }
         if phaseMapping.map != nil, !maps.kinds.contains(.phase) {
             left.append(phaseMapping.lastRun?.orientationSource == .grains ? "the grain map" : "the phase map of a region")
         }

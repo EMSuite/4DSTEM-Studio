@@ -50,6 +50,11 @@ extension AppState {
             statusText = "Answer the question in this window first"
             return true
         }
+        // Going ahead would cancel the save unwritten. An open from the menu, a close and a quit say so in their own words before this.
+        if sessionSaveIsInFlight {
+            statusText = "Still saving the session file. Try again when the save finishes"
+            return true
+        }
         guard analysisIsRunning || !resultsLost(by: action).isEmpty else { return false }
         ask(action)
         return true
@@ -100,7 +105,9 @@ extension AppState {
         operationCenter.reset()
         guard saving else { return goAhead(action) }
         Task {
-            if await saveSession() { goAhead(action) }
+            guard await saveSession() else { return }
+            // Save was the answer: what the file still does not hold is asked about, not lost.
+            if resultsLost(by: action).isEmpty { goAhead(action) } else { ask(action) }
         }
     }
 
@@ -329,6 +336,12 @@ enum RunGuard {
         Task {
             for state in saving {
                 guard await state.saveSession() else { return reply(false) }
+                let left = state.unsavedResults
+                guard left.isEmpty else {
+                    let has = left.count > 1 || left == [.disks] ? "are" : "is"
+                    state.statusText = "\(AppName.display) did not quit: \(UnsavedWork.list(left)) \(has) still not in the session file"
+                    return reply(false)
+                }
             }
             reply(true)
         }

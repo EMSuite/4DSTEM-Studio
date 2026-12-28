@@ -6,7 +6,7 @@
 //  Per map: a header (JSON) with what the map was made with, and one column per quantity, in the type the map holds it in, so that a
 //  restored map equals the saved one bit for bit. The header always says what the map belongs to: the run of the session's record that
 //  made it, and the disks and the calibration of that run. Those and the view of the file, which the store keeps, decide on a reopen
-//  whether the map is used (`refusal(_:now:runIsRecorded:)`).
+//  whether the map is used (`refusal(_:now:runIsRecorded:windowHoldsTheFilesCalibration:)`).
 //
 //  Only maps of the whole scan are kept. A preview, a map of a region (a trial, #332) and a grains run (not offered, #468) stay
 //  pictures: a trial must not replace the saved map it was tried beside.
@@ -54,7 +54,7 @@ package nonisolated enum WorkingMapCodec {
         }
     }
 
-    /// The disks and the calibration a map stands on, or a window or file holds.
+    /// The disks and the calibration a map stands on, or a window holds.
     package nonisolated struct Basis: Codable, Equatable, Sendable {
         /// Nil: none, or not known.
         package var disks: DisksStamp?
@@ -91,8 +91,6 @@ package nonisolated enum WorkingMapCodec {
         package var run: Run?
         /// What the map was made from. Its disks are nil when the window had others by the time of the save.
         package var madeFrom: Basis
-        /// What the session file held beside the map when the map was written.
-        package var savedBeside: Basis?
 
         package init(run: Run?, calibration: PhaseMappingProduct.CalibrationStamp?) {
             self.run = run
@@ -103,15 +101,17 @@ package nonisolated enum WorkingMapCodec {
     /// Why a map of the loaded scan and view is not used with what the window holds `now`; nil when it is.
     ///
     /// A map is used with the disks and the calibration it was made from. When the session's record still holds its run
-    /// (`runIsRecorded`), it is also used with those the file was written with: the record then says that the map is out of date, and
-    /// the window shows it so, as it did before it was closed. In any other case nothing could say that the map is another one's.
-    package nonisolated static func refusal(_ context: Context, now: Basis, runIsRecorded: Bool) -> Refusal? {
-        let saved = runIsRecorded ? context.savedBeside : nil
+    /// (`runIsRecorded`), it is also used with the others that the same file holds, which a later save wrote: the record then says that
+    /// the map is out of date, and the window shows it so, as it did before it was closed. In any other case nothing could say that the
+    /// map is another one's. The disks of a window that has just opened are always the file's; its calibration is not when the file's
+    /// was refused, or when the dataset's own has changed since.
+    package nonisolated static func refusal(_ context: Context, now: Basis, runIsRecorded: Bool,
+                                            windowHoldsTheFilesCalibration: Bool) -> Refusal? {
         // A window without disks holds nothing that contradicts the map.
-        guard now.disks == nil || now.disks == context.madeFrom.disks || saved != nil && now.disks == saved?.disks else {
+        guard now.disks == nil || now.disks == context.madeFrom.disks || runIsRecorded else {
             return Refusal("it was made from other disks than the ones here. Run it again")
         }
-        guard now.calibration == context.madeFrom.calibration || saved != nil && now.calibration == saved?.calibration else {
+        guard now.calibration == context.madeFrom.calibration || runIsRecorded && windowHoldsTheFilesCalibration else {
             return Refusal("the origin or the ellipse is not the one it was made with. Run it again")
         }
         return nil
@@ -218,12 +218,11 @@ package nonisolated enum WorkingMapCodec {
             }
         }
 
-        /// `disks` are the ones the map was made from, when they are known; `savedBeside` is what the file is written with.
-        package func stored(view: LoadSpecification, disks: DisksStamp? = nil, savedBeside: Basis? = nil) throws -> StoredWorkingMap {
+        /// `disks` are the ones the map was made from, when they are known.
+        package func stored(view: LoadSpecification, disks: DisksStamp? = nil) throws -> StoredWorkingMap {
             func placed(_ context: Context) -> Context {
                 var context = context
                 context.madeFrom.disks = disks
-                context.savedBeside = savedBeside
                 return context
             }
             switch self {
@@ -268,33 +267,28 @@ package nonisolated enum WorkingMapCodec {
         }
     }
 
-    /// The maps a save carries, with the disks and the calibration it writes beside them: taken on the main actor, turned into columns
-    /// off it.
+    /// The maps a save carries, with the disks it writes beside them: taken on the main actor, turned into columns off it.
     package nonisolated struct Held: Sendable {
         package let maps: [Source]
         package let view: LoadSpecification
         /// The maps that were made from `disks`; another one is older than they are.
         package let madeFromDisks: Set<StoredWorkingMap.Kind>
         package let disks: BraggVectors?
-        package let calibration: PhaseMappingProduct.CalibrationStamp?
 
-        package static let none = Held(maps: [], view: .fullExtent, madeFromDisks: [], disks: nil, calibration: nil)
+        package static let none = Held(maps: [], view: .fullExtent, madeFromDisks: [], disks: nil)
 
-        package init(maps: [Source], view: LoadSpecification, madeFromDisks: Set<StoredWorkingMap.Kind>, disks: BraggVectors?,
-                     calibration: PhaseMappingProduct.CalibrationStamp?) {
+        package init(maps: [Source], view: LoadSpecification, madeFromDisks: Set<StoredWorkingMap.Kind>, disks: BraggVectors?) {
             self.maps = maps
             self.view = view
             self.madeFromDisks = madeFromDisks
             self.disks = disks
-            self.calibration = calibration
         }
 
         package var kinds: [StoredWorkingMap.Kind] { maps.map(\.kind) }
 
         package func stored() throws -> [StoredWorkingMap] {
-            guard !maps.isEmpty else { return [] }
-            let beside = Basis(disks: disks.map(DisksStamp.init), calibration: calibration)
-            return try maps.map { try $0.stored(view: view, disks: madeFromDisks.contains($0.kind) ? beside.disks : nil, savedBeside: beside) }
+            let stamp = maps.contains { madeFromDisks.contains($0.kind) } ? disks.map(DisksStamp.init) : nil
+            return try maps.map { try $0.stored(view: view, disks: madeFromDisks.contains($0.kind) ? stamp : nil) }
         }
     }
 

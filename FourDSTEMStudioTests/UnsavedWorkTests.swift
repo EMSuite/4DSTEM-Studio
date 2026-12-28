@@ -157,6 +157,55 @@ final class UnsavedWorkTests: XCTestCase {
         XCTAssertEqual(failing.unsavedResults, [.strain])
     }
 
+    /// An orientation map whose crystal the window no longer has cannot be written. Save was the answer, so what the save left out is asked
+    /// about again, and an app that was to quit stays and says why. Mutations: closing, or quitting, after any save that did not fail.
+    func testWhatASaveLeavesOutIsAskedAboutAgain() async throws {
+        func hold(_ state: AppState) throws {
+            state.acomSession.orientationMap = try WorkingMapCodec.orientation(from: WorkingMapCodecTests.orientation()).0
+            state.acomSession.lastRunScope = .fullScan
+            state.unsavedWork.landed(.orientation)
+            XCTAssertEqual(state.unsavedResults, [.strain, .orientation], "precondition")
+        }
+        let state = try window("scan.h5")
+        try hold(state)
+        var closed = 0
+        state.closeWindowWithoutAsking = { closed += 1 }
+        _ = state.windowShouldClose()
+        state.confirmRunInterruption(saving: true)
+        try await waitUntil("asked again") { state.pendingRunInterruption == .close }
+        XCTAssertEqual(state.unsavedResults, [.orientation], state.statusText)
+        XCTAssertEqual(state.askedInterruption?.question.message,
+                       "The orientation map is not in the session file, and closing the window loses it.")
+        XCTAssertEqual(closed, 0)
+        state.confirmRunInterruption()
+        XCTAssertEqual(closed, 1)
+
+        let quitting = try window("other.h5")
+        try hold(quitting)
+        RunGuard.enroll(quitting)
+        defer { RunGuard.withdraw(quitting) }
+        var replies: [Bool] = []
+        XCTAssertEqual(RunGuard.shouldTerminate { replies.append($0) }, .terminateLater)
+        quitting.confirmRunInterruption(saving: true)
+        try await waitUntil("an answer") { !replies.isEmpty }
+        XCTAssertEqual(replies, [false])
+        XCTAssertEqual(quitting.statusText, "\(AppName.display) did not quit: the orientation map is still not in the session file")
+    }
+
+    /// Whatever would replace the dataset waits for a save that is being written: going ahead would cancel it.
+    /// Mutation: the save counted as an idle window.
+    func testNothingReplacesTheDatasetDuringASave() async throws {
+        let state = try window("scan.h5", unsaved: false)
+        let token = state.beginCancellableOperation("Session file", status: "Saving the session…")
+        for action in [RunInterruption.open(folder.appendingPathComponent("next.h5"), configure: true), .reopenWhole] {
+            XCTAssertTrue(state.askBeforeInterruptingRun(action), "\(action)")
+            XCTAssertNil(state.pendingRunInterruption, "\(action)")
+            XCTAssertEqual(state.statusText, "Still saving the session file. Try again when the save finishes")
+        }
+        state.finishCancellableOperation(token)
+        XCTAssertFalse(state.askBeforeInterruptingRun(.reopenWhole))
+    }
+
     /// Opening another file: asked once, and going ahead does not ask again. Mutation: the open's own guard not waived.
     func testOpeningAnotherFileAsksOnce() throws {
         let state = try window("scan.h5")

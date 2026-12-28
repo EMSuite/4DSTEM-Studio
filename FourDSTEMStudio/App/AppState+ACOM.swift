@@ -367,6 +367,7 @@ extension AppState {
             statusText = "Discarded ACOM result because its material or Q scale changed"
             return .failed("Discarded ACOM result because its material or Q scale changed")
         }
+        if scope != .fullScan { sayWhatATrialReplaces(.orientation) }
         acomSession.orientationMap = map
         acomSession.hasOrientationMap = true
         // Recipe step. Everything recorded comes from the CAPTURED run
@@ -387,6 +388,7 @@ extension AppState {
         acomSession.lastRunQuality = quality
         acomSession.lastRunSemantics = runSemantics
         acomSession.lastRunCalibration = calibrationStamp
+        acomSession.restoredHeader = nil
         if scope == .fullScan { unsavedWork.landed(.orientation, disks: resultPresentation.braggVectorsRevision) }   // a preview is a trial
         acomSession.lastMatchedPositionCount = workCount
         let elapsed = max(Date().timeIntervalSince(actionStarted), 0.001)

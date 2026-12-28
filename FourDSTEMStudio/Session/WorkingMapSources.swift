@@ -30,9 +30,15 @@ extension WorkingMapCodec {
             qualityReasons: product.qualityReasons))
     }
 
-    /// `model` is the crystal chosen now, which is the map's own: another choice drops the map (`ACOMSession.invalidatePlan`).
+    /// `model` is the crystal chosen now, which is the map's own: another choice drops the map (`ACOMSession.invalidatePlan`). A map that
+    /// came back without its crystal is written with what the file said of it (`ACOMSession.restoredHeader`).
     @MainActor
     package static func source(of session: ACOMSession, model: CrystalModel?, run node: Run?) -> Source? {
+        if let map = session.orientationMap, var header = session.restoredHeader {
+            header.context = Context(run: node, calibration: session.lastRunCalibration)
+            header.reliabilityThreshold = session.reliabilityThreshold
+            return .orientation(map, header)
+        }
         guard let map = session.orientationMap, session.lastRunScope == .fullScan, let quality = session.lastRunQuality,
               let semantics = session.lastRunSemantics, let model, model.id == semantics.materialModelID else { return nil }
         let settings = ReplayStepPlan.ACOMReplayPlan.recordedParameters(
@@ -138,6 +144,7 @@ extension WorkingMapCodec {
             qualityReasons: header.semantics.qualityReasons)
         session.lastRunCalibration = header.context.madeFrom.calibration
         session.lastMatchedPositionCount = header.matchedPositionCount
+        session.restoredHeader = modelRefusal == nil ? nil : header
         return modelRefusal
     }
 

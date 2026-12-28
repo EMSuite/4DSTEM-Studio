@@ -119,7 +119,8 @@ view, the run and what it was computed from (`Core/Data/WorkingMapStore.swift`
 holds the file side and no analysis type, `Session/WorkingMapCodec.swift` turns a
 run into columns and back). It reopens as a working map only on its own view and
 with the disks and the calibration it was made with, or, when the replay record
-still holds its run, those it was saved beside. Otherwise the Output and Results
+still holds its run, those the file holds now: the map then reads out of date.
+Otherwise the Output and Results
 say why, and the stored map stays in the file. The file keeps one map of each analysis, so a save from another
 view of the dataset is refused while it holds a map of the first.
 Earlier versions open such a file, do not read its maps and keep them when they save. A rehearsal

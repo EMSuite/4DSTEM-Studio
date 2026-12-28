@@ -111,7 +111,8 @@ extension Mac4DSTEMAgentDoor {
             state.statusText = "An agent saves the session."
             let unsaved = state.unsavedResults.map(\.rawValue)
             let id = state.agentRunWithOutcome("save_session") {
-                await state.saveSession() ? .published : .failed(state.errorMessage ?? state.statusText)
+                // An alert this save raised is in the record already; one from before it is not this save's.
+                await state.saveSession() ? .published : .failed(state.statusText)
             }
             return .json(["saving": true, "unsaved_before": unsaved, "run_id": id])
         },

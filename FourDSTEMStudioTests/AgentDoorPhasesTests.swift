@@ -229,6 +229,10 @@ final class AgentDoorPhasesTests: XCTestCase {
         let export = try XCTUnwrap(state.recordExportRun(format: "png", fileName: "part.png", productKind: "phase_map"))
         let sink = try XCTUnwrap(state.replay.lineage.nodes.first { $0.id == export })
         XCTAssertFalse((sink.inputs ?? []).contains { $0.step == whole }, "the export names a run that made another map")
+        // The same run on the whole scan is one another dataset would lose. Mutation: its `landed` line removed - red.
+        let full = await state.runPhaseMapping()
+        XCTAssertEqual(full, .published, state.statusText)
+        XCTAssertTrue(state.unsavedResults.contains(.phase), "asked about (#583)")
 
         // #517: match_pattern refuses where the run did not go, outside the scan and where nothing can be compared, each in words.
         // Mutation: the position read as x * width + y, or a refusal swallowed - red.

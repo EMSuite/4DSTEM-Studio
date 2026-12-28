@@ -357,8 +357,9 @@ extension AppState {
     /// R–Q rotation calibration: find the rotation (and detector transpose)
     /// that makes the CoM field curl-free. Runs origin calibration first if
     /// needed — the solver wants the descan-corrected field.
-    /// A centre set by hand stays (#584, as #364): one centre for the whole scan
-    /// is a constant offset of the field, which its curl does not see.
+    /// A centre set by hand stays (#584, as #364): the field is measured about it
+    /// and the descan goes with a plane fitted to the field, as in py4DSTEM's
+    /// phase methods; the origin itself is not touched.
     func calibrateRotation(maximizeDivergence: Bool = false) async {
         guard let descriptor else { return }
 
@@ -376,14 +377,17 @@ extension AppState {
         let d = descriptor
         do {
             let epoch = datasetSession.epoch
+            let measuredAboutOneCentre = !calibrationSession.calibration.hasFittedOrigin
             guard let com = try await computeCoMField(cancellation: cancellation) else {
                 if cancellation.isCancelled { statusText = "R–Q rotation cancelled" }
                 return
             }
             let result = await Task.detached(priority: .userInitiated) {
-                RotationCalibration.solve(com: com, width: d.rx, height: d.ry,
-                                          maximizeDivergence: maximizeDivergence,
-                                          cancellation: cancellation)
+                let com = measuredAboutOneCentre
+                    ? OriginCalibration.lessFittedPlane(com: com, width: d.rx, height: d.ry) ?? com : com
+                return RotationCalibration.solve(com: com, width: d.rx, height: d.ry,
+                                                 maximizeDivergence: maximizeDivergence,
+                                                 cancellation: cancellation)
             }.value
             guard epoch == datasetSession.epoch else { return }
             if cancellation.isCancelled {

@@ -29,6 +29,23 @@ final class RotationPy4DSTEMParityTests: XCTestCase {
         XCTAssertEqual(shown, 41.1, accuracy: 0.01, "py4DSTEM float64 picks 41.1; the old Float refinement 41.2")
     }
 
+    /// The same field measured about one centre set by hand, with a descan of 1.8 and 2.2 px across the scan (#584): the plane
+    /// comes off first, as in py4DSTEM's phase methods. py4DSTEM 0.14.18's `fit_origin(fitfunction="plane")` and the curl
+    /// objective in float64 give 41.5 degrees (41.5 for the field without the descan too, less its own plane). On the field as
+    /// measured the objective's minimum is at 30.2 degrees. Mutation: `lessFittedPlane` returning the field unchanged - red.
+    func testADescanUnderAHandSetCentreDoesNotTurnTheAngle() throws {
+        var com = try floats("float-tie-40x40.f32", count: 40 * 40 * 2)
+        for y in 0..<40 { for x in 0..<40 {
+            let u = Double(x) / 39, v = Double(y) / 39, i = 2 * (y * 40 + x)
+            com[i] = Float(Double(com[i]) + 1.5 + 1.8 * u - 1.3 * v)
+            com[i + 1] = Float(Double(com[i + 1]) - 0.8 + 0.9 * u + 2.2 * v)
+        } }
+        let flat = try XCTUnwrap(OriginCalibration.lessFittedPlane(com: com, width: 40, height: 40))
+        let result = try XCTUnwrap(RotationCalibration.solve(com: flat, width: 40, height: 40))
+        XCTAssertFalse(result.transpose)
+        XCTAssertEqual(RQRotationConvention.displayDegrees(fromApp: result.rotationRad), 41.5, accuracy: 0.01)
+    }
+
     /// The demo's full-pattern centre of mass less the origin plane py4DSTEM fits to `get_origin`
     /// (`almgsi_demo_reference.py`). py4DSTEM gives 68.0 degrees on its default 1 degree grid (DPC.preprocess, float32),
     /// 68.1 on a 0.1 degree grid and in float64, transpose false. The demo plants no rotation: the curl curve is 1.3 %

@@ -52,6 +52,7 @@ extension AppState {
             if url.pathExtension.lowercased() == "msa" { losesResults = false }
         }
         guard analysisIsRunning || losesResults else { return false }
+        if pendingRunInterruption != nil { return true }   // one question at a time: a quit that waits for its answer keeps it
         pendingRunInterruption = action
         return true
     }

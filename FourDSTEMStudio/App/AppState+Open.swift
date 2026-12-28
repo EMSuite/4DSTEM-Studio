@@ -1059,6 +1059,7 @@ extension AppState {
         descriptor = nil
         datasetSession.clearDatasetListAndPreview()
         clearCalibration()
+        unsavedWork.clear()   // the dataset before is gone, and what it held with it: nothing left to ask about (#583)
         // A cancelled open must not be remembered — owner decision: you
         // cancelled because it was the wrong file, so promoting it to the
         // top of Recents is precisely backwards. `openFileAsync` also defers

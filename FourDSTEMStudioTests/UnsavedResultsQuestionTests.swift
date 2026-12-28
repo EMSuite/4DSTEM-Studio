@@ -124,6 +124,8 @@ final class UnsavedResultsQuestionTests: XCTestCase {
         XCTAssertEqual(first.pendingRunInterruption, .quit)
         XCTAssertTrue(first.interruptionQuestion(.quit).message.contains("loses the detected disks and the strain map."),
                       first.interruptionQuestion(.quit).message)
+        first.openFile(url: next)
+        XCTAssertEqual(first.pendingRunInterruption, .quit, "an open under the question does not take its place: the quit waits for its answer")
         first.dismissRunInterruption()
         XCTAssertEqual(replies, [false], "Cancel keeps the app")
         XCTAssertNotNil(first.strain.map)
@@ -254,7 +256,8 @@ final class UnsavedResultsQuestionTests: XCTestCase {
     }
 
     /// The same for the two orientation runs that no other test drives: a preview is a trial, a full scan counts, and so does a
-    /// grains map. Mutation: either `landed` line removed, or the preview counted - red.
+    /// grains map. Mutation: either `landed` line removed - red. (That a preview does not count is said twice, by the run and by
+    /// `AppState.unsavedResults`: a full map that a preview replaced on screen is gone too.)
     func testAFullOrientationMapAndAGrainsMapCount() async throws {
         let state = AppState()
         state.recoveryRecord = nil   // never touch the host's real recovery record

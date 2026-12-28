@@ -59,6 +59,7 @@ struct WindowCloseGuard: NSViewRepresentable {
             window.delegate = proxy
             appState.closeWindowWithoutAsking = { [weak window] in window?.close() }
             appState.bringWindowForward = { [weak window] in
+                NSApp.activate()   // Quit from the Dock of a hidden app
                 if window?.isMiniaturized == true { window?.deminiaturize(nil) }
                 window?.makeKeyAndOrderFront(nil)
             }

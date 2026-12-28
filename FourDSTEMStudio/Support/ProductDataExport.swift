@@ -77,7 +77,7 @@ extension AppState {
             return
         }
         let calibration = sessionPixelCalibration(descriptor: descriptor)
-        let token = beginCancellableOperation("Export data", status: "Writing \(map.displayName)…", totalUnits: 1)
+        let token = beginCancellableOperation("Export data", status: "Writing \(ResultWords.name(map.displayName))…", totalUnits: 1)
         Task { @MainActor [weak self] in
             guard let self else { return }
             defer { self.finishCancellableOperation(token) }
@@ -90,7 +90,7 @@ extension AppState {
                 self.recordExportRun(format: "emd_realslice", fileName: url.lastPathComponent,
                                      productKind: map.kind,
                                      productIsPartOfScan: map.provenance["scan_region"] != nil)   // lineage sink (ADR 047)
-                self.statusText = "Exported \(map.displayName) → \(url.lastPathComponent)"
+                self.statusText = "Exported \(ResultWords.name(map.displayName)) → \(url.lastPathComponent)"
             } catch BraggVectorEMDWriter.WriterError.cancelled {
                 self.statusText = "Data export cancelled"
             } catch {

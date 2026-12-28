@@ -470,6 +470,6 @@ extension AppState {
             return
         }
         resultPresentation.bumpResultVersion()
-        statusText = "Restored \(resultPresentation.product?.displayName ?? "result") ← \(url.lastPathComponent)"
+        statusText = "Restored \(resultPresentation.product.map { ResultWords.name($0.displayName) } ?? "result") ← \(url.lastPathComponent)"
     }
 }

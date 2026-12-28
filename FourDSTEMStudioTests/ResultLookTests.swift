@@ -146,6 +146,10 @@ final class ResultLookTests: XCTestCase {
         XCTAssertEqual(ResultWords.name("Strain · ε_xx"), "Strain · εxx")
         XCTAssertEqual(ResultWords.name("Strain · ε_xy"), "Strain · εxy")
         XCTAssertEqual(ResultWords.name("Virtual detector · Annulus"), "Virtual detector · Annulus")
+        let saved = SessionResultDescriptor(id: "strain_exx", kind: "strain_exx", displayName: "Strain · ε_xx", valueUnits: "strain", width: 4, height: 4,
+                                            storage: .scalarFloat32, pixelSizeRow: nil, pixelSizeColumn: nil, pixelUnits: nil, provenance: [:])
+        XCTAssertEqual(saved.shownName, "Strain · εxx", "in the list of saved results")
+        XCTAssertEqual(saved.displayName, "Strain · ε_xx", "as the file holds it")
     }
 
     // MARK: A turn

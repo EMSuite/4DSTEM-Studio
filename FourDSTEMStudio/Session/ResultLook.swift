@@ -247,6 +247,11 @@ package nonisolated enum ResultWords {
     }
 }
 
+extension SessionResultDescriptor {
+    /// The name as a person reads it, in the list of saved results and in the status line; `displayName` is what the file holds.
+    package nonisolated var shownName: String { ResultWords.name(displayName) }
+}
+
 /// Where the contrast window of the shown result comes from.
 package nonisolated enum ResultContrast: String, Hashable, Sendable {
     case automatic

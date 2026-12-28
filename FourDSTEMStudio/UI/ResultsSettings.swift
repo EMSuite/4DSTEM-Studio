@@ -39,13 +39,13 @@ struct ResultsSettings: View {
             titleVisibility: .visible,
             presenting: pendingResultRemoval
         ) { result in
-            Button("Remove \(result.displayName)", role: .destructive) {
+            Button("Remove \(result.shownName)", role: .destructive) {
                 pendingResultRemoval = nil
                 PendingEdits.run { await appState.removeSavedSessionResult(result) }
             }
             Button("Cancel", role: .cancel) { pendingResultRemoval = nil }
         } message: { result in
-            Text("This removes \(result.displayName) from the session file.")
+            Text("This removes \(result.shownName) from the session file.")
         }
         FigureExportSection()
     }
@@ -66,10 +66,10 @@ struct ResultsSettings: View {
                         .foregroundStyle(Color.accentColor)
                 }
             } label: {
-                Label(result.displayName, systemImage: result.storage == .rgba8 ? "paintpalette" : "map")
+                Label(result.shownName, systemImage: result.storage == .rgba8 ? "paintpalette" : "map")
                     .fontWeight(isCurrent ? .semibold : .regular)
                     .foregroundStyle(isCurrent ? Color.accentColor : Color.primary)
-                Text("\(result.width) × \(result.height) · \(result.valueUnits)")
+                Text("\(result.width) × \(result.height) · \(ResultWords.unit(result.valueUnits))")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 if let sampling = SessionResultPresentation.sampling(
@@ -94,12 +94,12 @@ struct ResultsSettings: View {
             InspectorAdaptiveButton("Set as A", systemImage: "a.square", help: "Load into comparison A") {
                 PendingEdits.run { await appState.loadSavedSessionResult(result, into: .a) }
             }
-            .accessibilityLabel("Set \(result.displayName) as comparison A")
+            .accessibilityLabel("Set \(result.shownName) as comparison A")
             .accessibilityIdentifier("session.compareA")
             InspectorAdaptiveButton("Set as B", systemImage: "b.square", help: "Load into comparison B") {
                 PendingEdits.run { await appState.loadSavedSessionResult(result, into: .b) }
             }
-            .accessibilityLabel("Set \(result.displayName) as comparison B")
+            .accessibilityLabel("Set \(result.shownName) as comparison B")
             .accessibilityIdentifier("session.compareB")
         }
 
@@ -113,7 +113,7 @@ struct ResultsSettings: View {
             // C4(a): removal rebuilds the sidecar too — same gate as the saves, asked for this removal (review a5:
             // removing the last result saved on another view stays possible, it is the remedy).
             .disabled(appState.isBusy || !appState.gates.mayRemoveFromSidecar(kind: result.kind))
-            .accessibilityLabel("Remove \(result.displayName)")
+            .accessibilityLabel("Remove \(result.shownName)")
         }
     }
 }

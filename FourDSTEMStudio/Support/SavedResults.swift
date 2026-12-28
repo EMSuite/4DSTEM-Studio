@@ -58,7 +58,7 @@ extension AppState {
                 currentResultID: saved.id
             )
             resultPresentation.bumpResultVersion()
-            statusText = "Viewed saved \(saved.displayName) ← \(url.lastPathComponent)"
+            statusText = "Viewed saved \(saved.shownName) ← \(url.lastPathComponent)"
         } catch {
             guard current() else { return }
             present(error)
@@ -126,7 +126,7 @@ extension AppState {
             case .a: comparisonProductA = product
             case .b: comparisonProductB = product
             }
-            statusText = "Loaded \(saved.displayName) into comparison \(slot == .a ? "A" : "B")"
+            statusText = "Loaded \(saved.shownName) into comparison \(slot == .a ? "A" : "B")"
         } catch {
             guard current() else { return }
             present(error)
@@ -233,7 +233,7 @@ extension AppState {
         let calibration = sessionPixelCalibration(descriptor: descriptor)
         let epoch = datasetSession.epoch
         let token = beginCancellableOperation(
-            "Session result removal", status: "Removing \(saved.displayName)…"
+            "Session result removal", status: "Removing \(saved.shownName)…"
         )
         defer { finishCancellableOperation(token) }
         do {
@@ -271,7 +271,7 @@ extension AppState {
                 resultPresentation.replaceProduct(nil)
                 resultPresentation.bumpResultVersion()
             }
-            statusText = "Removed \(saved.displayName) from \(url.lastPathComponent)"
+            statusText = "Removed \(saved.shownName) from \(url.lastPathComponent)"
         } catch BraggVectorEMDWriter.WriterError.cancelled {
             guard isCurrentOperation(token) else { return }
             statusText = "Session result removal cancelled"

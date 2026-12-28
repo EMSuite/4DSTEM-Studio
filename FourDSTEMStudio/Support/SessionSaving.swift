@@ -119,6 +119,7 @@ extension AppState {
         let metadata: (kind: String, displayName: String, valueUnits: String) =
             resultPresentation.product.map { ($0.kind, $0.displayName, $0.valueUnits) }
             ?? currentScalarResultMetadata
+        let shownName = ResultWords.name(metadata.displayName)
         if let map = currentScalarResultMapForPersistence() {
             scalarMap = map
             rgbaMap = nil
@@ -147,7 +148,7 @@ extension AppState {
         let vectorsWithoutRecipe = resultPresentation.braggVectorsWithoutRecipe
         let epoch = datasetSession.epoch
         let token = beginCancellableOperation(
-            "Session file", status: "Saving \(metadata.displayName)…"
+            "Session file", status: "Saving \(shownName)…"
         )
         Task { @MainActor [weak self] in
             guard let self else { return }
@@ -158,7 +159,7 @@ extension AppState {
                     Task { @MainActor [weak self] in
                         self?.updateCancellableOperation(
                             token, progress: fraction,
-                            status: "Saving \(metadata.displayName)… \(Int(fraction * 100)) %"
+                            status: "Saving \(shownName)… \(Int(fraction * 100)) %"
                         )
                     }
                 }
@@ -208,14 +209,14 @@ extension AppState {
                 guard self.isCurrentOperation(token), self.datasetSession.epoch == epoch else { return }
                 // The published target now exists and can back a bookmark.
                 self.statusText = inventoryRefreshError.map {
-                    "Saved \(metadata.displayName), but Results could not be refreshed: \($0)"
-                } ?? "Saved \(metadata.displayName) → \(url.lastPathComponent)"
-                self.rememberSidecarGrant(url, for: descriptor, what: metadata.displayName)
+                    "Saved \(shownName), but Results could not be refreshed: \($0)"
+                } ?? "Saved \(shownName) → \(url.lastPathComponent)"
+                self.rememberSidecarGrant(url, for: descriptor, what: shownName)
             } catch BraggVectorEMDWriter.WriterError.cancelled {
                 self.undoLineageProductMark(productMark)
                 guard self.isCurrentOperation(token) else {
                     // Same as the calibration save (review 2026-10-02 c4): a superseded save is logged, never silent.
-                    self.activityLog.record("Saving \(metadata.displayName) was cancelled before it was written — "
+                    self.activityLog.record("Saving \(shownName) was cancelled before it was written — "
                         + "superseded by another dataset or task; nothing was saved to \(url.lastPathComponent)")
                     return
                 }

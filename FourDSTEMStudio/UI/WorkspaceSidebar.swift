@@ -106,13 +106,13 @@ struct WorkspaceSidebar: View {
             titleVisibility: .visible,
             presenting: pendingResultRemoval
         ) { result in
-            Button("Remove \(result.displayName)", role: .destructive) {
+            Button("Remove \(result.shownName)", role: .destructive) {
                 pendingResultRemoval = nil
                 PendingEdits.run { await appState.removeSavedSessionResult(result) }
             }
             Button("Cancel", role: .cancel) { pendingResultRemoval = nil }
         } message: { result in
-            Text("This removes \(result.displayName) from the session file.")
+            Text("This removes \(result.shownName) from the session file.")
         }
     }
 
@@ -412,7 +412,7 @@ struct SessionSection: View {
         } label: {
             VStack(alignment: .leading, spacing: 2) {
                 Label(
-                    result.displayName,
+                    result.shownName,
                     systemImage: isCurrent
                         ? "eye.fill"
                         : (result.storage == .rgba8 ? "paintpalette" : "map")
@@ -436,7 +436,7 @@ struct SessionSection: View {
             Button(role: .destructive) {
                 pendingResultRemoval = result
             } label: {
-                Label("Remove \(result.displayName)", systemImage: "trash")
+                Label("Remove \(result.shownName)", systemImage: "trash")
             }
             // C4(a): removal rebuilds the sidecar too — same gate as the saves, asked for this removal (review a5:
             // removing the last result saved on another view stays possible, it is the remedy).
@@ -449,13 +449,13 @@ struct SessionSection: View {
     private func resultDetail(_ result: SessionResultDescriptor) -> String {
         "\(result.width)×\(result.height) · "
             + (result.storage == .rgba8 ? "RGBA8" : "float32")
-            + " · \(result.valueUnits)"
+            + " · \(ResultWords.unit(result.valueUnits))"
     }
 
     /// Everything the row had to drop, plus what Info's version carried in
     /// its tooltip.
     private func resultHelp(_ result: SessionResultDescriptor) -> String {
-        var lines = ["\(result.displayName) — \(resultDetail(result))"]
+        var lines = ["\(result.shownName) — \(resultDetail(result))"]
         if let sampling = SessionResultPresentation.sampling(
             row: result.pixelSizeRow, column: result.pixelSizeColumn,
             units: result.pixelUnits

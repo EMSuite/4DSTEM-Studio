@@ -492,6 +492,8 @@ package nonisolated struct Calibration: Sendable {
     }
 
     package var hasFittedOrigin: Bool { origin != nil }
+    /// Fitted, recorded in the file or a session, or set by hand: anything but the detector's middle.
+    package var hasOrigin: Bool { origin != nil || recordedMeanOrigin != nil }
     package var hasRotation: Bool { rotationRad != nil }
     /// The one ellipse predicate (review row 29): finite, both semi-axes positive. Feeds the
     /// correction, the readiness row and the importers' adoption. `a >= b` is NOT required here:

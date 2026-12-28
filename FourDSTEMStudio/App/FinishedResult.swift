@@ -22,7 +22,8 @@ import DSTEMSession
 /// One finished run of the session.
 struct FinishedResult: Identifiable, Equatable, Sendable {
 
-    /// How much of the scan the run covered. A preview and a region are trials: listed as what they are.
+    /// How much of the file's scan the run covered; every map of a view loaded with a scan crop is a region. A preview and a
+    /// region are trials: listed as what they are.
     enum Extent: Equatable, Sendable {
         case wholeScan, preview, region
     }
@@ -212,8 +213,10 @@ enum FinishedResultList {
         var qStepNeedsVoltage = false
         /// The session file's pictures were made on another view of the data than the one loaded (Reopen at Full Extent).
         var isSavedOnAnotherView = false
-        /// That other view was a part of the scan.
+        /// The view they were made on was a part of the scan.
         var isSavedOnPartOfScan = false
+        /// The detector view loaded now, nil when it is not compared.
+        var frame: SessionLineage.Frame?
         var dataset = 0
         /// How the calibration a parallax or ptychography run resolved compares with the one in force.
         var imagingConditions: (SessionLineage.Node) -> Comparison = { _ in .same }
@@ -249,7 +252,8 @@ enum FinishedResultList {
                 pictures = unnamed.filter(isOfThisMap)
                 unnamed.removeAll(where: isOfThisMap)
             }
-            var (changes, untold) = node.map { state(since: $0, pictures, in: lineage, active: active, inForce: inForce) }
+            var (changes, untold) = node.map {
+                state(since: $0, isHeld: true, pictures, in: lineage, active: active, inForce: inForce) }
                 ?? (map.isInRecipe ? [] : [.notInRecipe], noRun)
             for key in map.changedSettings {
                 guard let part = calibrationSettings[key] else {
@@ -271,7 +275,8 @@ enum FinishedResultList {
             let saved = pictures.map { savedPicture($0, in: lineage, active: active, inForce: inForce) }
             let first = pictures[0]
             let mode = AnalysisMode.owningResult(productKind: first.kind)
-            let run = node.map { state(since: $0, pictures, in: lineage, active: active, inForce: inForce) } ?? ([], noRun)
+            let run = node.map {
+                state(since: $0, isHeld: false, pictures, in: lineage, active: active, inForce: inForce) } ?? ([], noRun)
             return FinishedResult(
                 id: id, mode: mode, title: mode?.resultTitle ?? first.displayName, caption: first.displayName,
                 extent: extent(of: first, inForce: inForce), step: node?.id, finished: node?.recorded, isHeld: false,
@@ -302,13 +307,21 @@ enum FinishedResultList {
     static let noVoltage = "No voltage is set, so whether it changed since this was made cannot be told."
 
     /// What changed since a run, and why more may have. Of the run's saved `pictures` only what its node leaves out is read.
-    private static func state(since node: SessionLineage.Node, _ pictures: [SessionResultDescriptor], in lineage: SessionLineage,
-                              active: Set<String>, inForce: InForce) -> (changes: [FinishedResult.Change], untold: String?) {
+    private static func state(since node: SessionLineage.Node, isHeld: Bool, _ pictures: [SessionResultDescriptor],
+                              in lineage: SessionLineage, active: Set<String>, inForce: InForce)
+        -> (changes: [FinishedResult.Change], untold: String?) {
         /// A cleared calibration is none.
         func present(_ id: String?) -> String? {
             id.flatMap(lineage.node(id:)).flatMap { SessionLineage.isClearedCalibration($0) ? nil : $0.id }
         }
         var changes: [FinishedResult.Change] = []
+        /// Off the path because the disks were detected again, not because a rewind put older ones back.
+        func offPath() -> [FinishedResult.Change] {
+            let disksInForce = lineage.nodes.last { $0.kind == "disk_detection" && active.contains($0.id) }
+            if (node.inputs ?? []).contains(where: { $0.role == "peaks" && !active.contains($0.step) }),
+               let disksInForce, disksInForce.recorded > node.recorded { return [.disksDetectedAgain] }
+            return !active.contains(node.id) && changes.isEmpty ? [.notInRecipe] : []
+        }
         var usedQNode = false
         for use in lineage.calibrationUses(of: node) {
             guard let part = FinishedResult.Change.Calibration(lineageKind: use.kind) else { continue }
@@ -319,6 +332,11 @@ enum FinishedResultList {
             case (nil, _?): changes.append(.added(part))
             default: break
             }
+        }
+        // On another view a detector pixel is another size and the session's calibration may not have been taken over, so no
+        // number of the run is compared with one in force; the runs it stood on still are.
+        if (!isHeld && inForce.isSavedOnAnotherView) || (inForce.frame != nil && node.frame != inForce.frame) {
+            return (changes + offPath(), otherView)
         }
         var untold: String?
         switch inForce.imagingConditions(node) {
@@ -340,15 +358,7 @@ enum FinishedResultList {
                 changes.append(.cleared(.qScale))
             }
         }
-        // Off the path because the disks were detected again, not because a rewind put older ones back.
-        let disksInForce = lineage.nodes.last { $0.kind == "disk_detection" && active.contains($0.id) }
-        if (node.inputs ?? []).contains(where: { $0.role == "peaks" && !active.contains($0.step) }),
-           let disksInForce, disksInForce.recorded > node.recorded {
-            changes.append(.disksDetectedAgain)
-        } else if !active.contains(node.id), changes.isEmpty {
-            changes.append(.notInRecipe)
-        }
-        return (changes, untold)
+        return (changes + offPath(), untold)
     }
 
     /// Where a run records its Q scale in Å⁻¹ per detector pixel. The tolerance is the replay's (`scaleRelativeTolerance`).
@@ -398,15 +408,34 @@ enum FinishedResultList {
     }
 
     private static func extent(of picture: SessionResultDescriptor, inForce: InForce) -> FinishedResult.Extent {
-        if picture.provenance["scan_region"] != nil || inForce.isSavedOnPartOfScan { return .region }
+        if picture.provenance["scan_region"] != nil { return .region }
         for scope in ACOMRunScope.allCases where picture.kind.hasPrefix("acom_\(scope.resultQualifier)_") {
-            return FinishedResult.Extent(scope)
+            if scope != .fullScan { return FinishedResult.Extent(scope) }
         }
-        return .wholeScan
+        return inForce.isSavedOnPartOfScan ? .region : .wholeScan
     }
 
     private static func savedPicture(_ picture: SessionResultDescriptor, in lineage: SessionLineage, active: Set<String>,
                                      inForce: InForce) -> FinishedResult.SavedPicture {
+        // Compared within one view only: on another the session's calibration may not have been taken over.
+        var changes = inForce.isSavedOnAnotherView ? [] : drawingChanges(of: picture, inForce: inForce)
+        // The objects join their phase map's result, so a count from another smallest size is said here.
+        if let own = ownNode(of: picture, in: lineage), own.kind == "precipitate_objects",
+           let now = lineage.nodes.last(where: { $0.kind == own.kind && active.contains($0.id) }),
+           ["minimum_object_area_px", "connectivity"].contains(where: { own.parameters[$0] != now.parameters[$0] }) {
+            changes.append(.pictureObjectSize)
+        }
+        // So does an earlier stage of a parallax run. The preview it starts from stays what it was.
+        if picture.kind != "parallax_preprocess", let own = ownNode(of: picture, in: lineage), own.kind == "parallax",
+           let joined = run(of: picture, in: lineage, active: active).flatMap(lineage.node(id:)),
+           alignmentLevels(own) < alignmentLevels(joined) {
+            changes.append(.pictureAlignment)
+        }
+        return FinishedResult.SavedPicture(descriptor: picture, changes: changes, untold: untold(about: picture, inForce: inForce))
+    }
+
+    /// What changed of what the picture was drawn with, as far as it records that.
+    private static func drawingChanges(of picture: SessionResultDescriptor, inForce: InForce) -> [FinishedResult.Change] {
         var changes: [FinishedResult.Change] = []
         // Only what turns with the frame: ε_xx, ε_yy and ε_xy, and the direction of a deflection. A residual and a magnitude are
         // the same in every frame, a lattice rotation in every one that is not transposed; iDPC records no frame (`untold`).
@@ -443,18 +472,6 @@ enum FinishedResultList {
            abs(then - now) > 1e-6 * abs(then) {
             changes.append(.pictureQScale)
         }
-        // The objects join their phase map's result, so a count from another smallest size is said here.
-        if let own = ownNode(of: picture, in: lineage), own.kind == "precipitate_objects",
-           let now = lineage.nodes.last(where: { $0.kind == own.kind && active.contains($0.id) }),
-           ["minimum_object_area_px", "connectivity"].contains(where: { own.parameters[$0] != now.parameters[$0] }) {
-            changes.append(.pictureObjectSize)
-        }
-        // So does an earlier stage of a parallax run. The preview it starts from stays what it was.
-        if picture.kind != "parallax_preprocess", let own = ownNode(of: picture, in: lineage), own.kind == "parallax",
-           let joined = run(of: picture, in: lineage, active: active).flatMap(lineage.node(id:)),
-           alignmentLevels(own) < alignmentLevels(joined) {
-            changes.append(.pictureAlignment)
-        }
         // A reconstruction has its own pixel size; a scan map has one pixel per scan position.
         if picture.provenance["display_domain"] == ProductDomain.scan.rawValue,
            let then = picture.pixelSizeRow.flatMap({
@@ -466,7 +483,7 @@ enum FinishedResultList {
            abs(then - now) > 1e-6 * abs(then) {
             changes.append(.pictureScanStep)
         }
-        return FinishedResult.SavedPicture(descriptor: picture, changes: changes, untold: untold(about: picture, inForce: inForce))
+        return changes
     }
 
     /// The Q scale an iDPC phase was integrated with, in Å⁻¹ per detector pixel.

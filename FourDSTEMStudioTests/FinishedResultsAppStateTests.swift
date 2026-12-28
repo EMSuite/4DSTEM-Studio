@@ -181,6 +181,27 @@ final class FinishedResultsAppStateTests: XCTestCase {
         XCTAssertEqual(state.finishedResults.first?.extent, .region)
     }
 
+    /// The recipe keeps the numbers of the binned view it was made on. Mutation: the replayed image not found, or a map just
+    /// made at full extent called older than its settings - red.
+    func testAReplayAtFullExtentIsComparedWithTheRecipeCarriedOver() throws {
+        let state = AppState()
+        let binned = ReplayParameterFrame.detectorReduced(bin: 2, crop: nil)
+        let shape = state.resultPresentation.virtualShape
+        let step = SessionReplayRecord.Step(
+            kind: "virtual_detector", parameters: Aperture.replayParameters(shape: shape.rawValue, aperture: state.aperture),
+            recorded: Date())
+        _ = state.replay.record(kind: step.kind, parameters: step.parameters, under: binned)
+        let transform = try XCTUnwrap(binned.sourceTransform)
+        guard case .success(let carried) = ReplayRecordFrameMap.map(step, through: transform),
+              case .success(.virtualDetector(_, let full)) = ReplayPlanner.parse(carried) else { return XCTFail("carried over") }
+        state.aperture = full
+        state.replay.forgetProducedStep(kind: step.kind)
+        state.resultPresentation.holdVirtualImage(.init(product: virtualImage(step: nil), epoch: state.datasetSession.epoch,
+                                                        aperture: full, shape: shape))
+        XCTAssertEqual(state.finishedResults.map(\.mode), [.virtualDetector])
+        XCTAssertEqual(state.finishedResults.first?.changes, [])
+    }
+
     /// Mutation: the quality field left on, so the residual shows under the strain map's name - red.
     func testOpeningAResultShowsTheMapNotItsQualityField() async throws {
         let state = windowWithStrain()

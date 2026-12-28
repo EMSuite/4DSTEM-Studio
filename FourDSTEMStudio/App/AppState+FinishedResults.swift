@@ -24,8 +24,8 @@ extension AppState {
             strainFrame: strainFrameProvenance, dpcFrame: dpcFrameProvenance,
             scanStep: calibration.rPixelSize, scanStepUnits: calibration.rPixelUnits, qStep: qStepInForce,
             qStepNeedsVoltage: calibration.qPixelSize != nil && unit == "mrad" && calibrationSession.acceleratingVoltage == nil,
-            isSavedOnAnotherView: otherView != nil, isSavedOnPartOfScan: otherView?.scanCrop != nil,
-            dataset: datasetSession.epoch,
+            isSavedOnAnotherView: otherView != nil, isSavedOnPartOfScan: (otherView ?? loadedView.specification).scanCrop != nil,
+            frame: SessionLineage.Frame(loadedView.specification), dataset: datasetSession.epoch,
             imagingConditions: { [unowned self] in imagingConditions(of: $0) })
         return FinishedResultList.results(held: heldResults, saved: sessionInventory.results, lineage: replay.lineage,
                                           inForce: inForce)
@@ -39,18 +39,20 @@ extension AppState {
         func add(_ mode: AnalysisMode, _ caption: String, extent: FinishedResult.Extent = .wholeScan, isStale: Bool = false,
                  producer: SessionLineage.Node? = nil, unrecordedProvenance: [String: String] = [:]) {
             let producer = producer ?? mode.replayKind.flatMap(lineageProducer(ofKind:))
-            let recorded = producer?.parameters
-                ?? ProductWorkflow.recordedReplayStep(for: mode, in: replay.record.steps)?.parameters
+            let recipe = mode.replayKind.flatMap(recipeStep(ofKind:))
+            let recorded = producer?.parameters ?? recipe.flatMap { $0.isInLoadedView ? $0.parameters : nil }
             var changed: [String] = []
             if let recorded, let now = settingsReplaySignature(for: mode) {
                 // Orientation's scope is what `extent` says, and a preview moves the control on to the full scan by itself.
                 changed = now.keys.filter { $0 != "scope" && recorded[$0] != now[$0] }.sorted()
             }
             if isStale { changed.append("settings") }
-            held.append(.init(mode: mode, caption: caption, extent: extent, step: producer?.id,
+            let isCropped = loadedView.specification.scanCrop != nil
+            held.append(.init(mode: mode, caption: caption, extent: extent == .wholeScan && isCropped ? .region : extent,
+                              step: producer?.id,
                               unrecordedProvenance: unrecordedProvenance, changedSettings: changed,
                               // Groups and phases are not in the linear record, so its silence says nothing about them.
-                              isInRecipe: recorded != nil || settingsReplaySignature(for: mode) == nil))
+                              isInRecipe: producer != nil || recipe != nil || settingsReplaySignature(for: mode) == nil))
         }
         if let image = resultVirtualImage { add(.virtualDetector, image.product.displayName, producer: image.run) }
         if let groups = diffractionGroups.result {
@@ -76,6 +78,21 @@ extension AppState {
         return held
     }
 
+    /// The recipe's step of a kind, nil without one. Its numbers are in the detector pixels of the view loaded now, as the
+    /// controls are: after Reopen at Full Extent the recipe keeps those of the smaller view, and they are carried over the way
+    /// its replay does. Where they cannot be, nothing is to be compared with them (`isInLoadedView` false).
+    private func recipeStep(ofKind kind: String) -> (parameters: [String: String], isInLoadedView: Bool)? {
+        guard let step = replay.record.steps.first(where: { $0.kind == kind }) else { return nil }
+        let loaded = ReplayParameterFrame.of(loadedView.specification)
+        let recorded = replay.parameterFrame ?? loaded
+        if recorded == loaded { return (step.parameters, true) }
+        guard loaded == .detectorIdentity, let transform = recorded.sourceTransform,
+              case .success(let carried) = ReplayRecordFrameMap.map(step, through: transform) else {
+            return (step.parameters, false)
+        }
+        return (carried.parameters, true)
+    }
+
     /// The virtual image the window holds and the run it is, nil when it is no result. The image made by itself when a file
     /// opens records no run, and nobody asked for it, unless the recipe names that very detector: then it is the recipe's image
     /// again (after a reopen or a replay), of the recipe's run when that run was recorded with these numbers.
@@ -84,7 +101,9 @@ extension AppState {
         let kind = "virtual_detector"
         if let run = lineageNode(named: image.product.provenance["lineage_step"], kind: kind) { return (image.product, run) }
         let detector = Aperture.replayParameters(shape: image.shape.rawValue, aperture: image.aperture)
-        guard replay.record.steps.contains(where: { $0.kind == kind && $0.parameters == detector }) else { return nil }
+        guard let recipe = recipeStep(ofKind: kind), recipe.isInLoadedView, recipe.parameters == detector else { return nil }
+        // Reopened at full extent, the run on record is the smaller view's.
+        guard sessionLoadSpecification ?? loadedView.specification == loadedView.specification else { return (image.product, nil) }
         let run = replay.lineage.activeNodes().first { $0.kind == kind && $0.source != "v1" && $0.parameters == detector }
         return (image.product, run)
     }
@@ -98,14 +117,11 @@ extension AppState {
     }
 
     /// Whether a parallax or ptychography run resolved the scan step, Q scale, voltage and rotation (ptychography the origin
-    /// too) that are in force now, by the tolerances its replay checks them with. One that was cleared is another one. Two things
-    /// cannot be compared, and are said: a run on another detector view, whose pixels are not these, and a voltage that is not
-    /// set, because a session file does not keep a typed one and a reopen loses it. The other values are still compared then.
+    /// too) that are in force now, by the tolerances its replay checks them with. One that was cleared is another one. A
+    /// voltage that is not set cannot be compared, because a session file does not keep a typed one and a reopen loses it: that
+    /// is said, and the other values are still compared.
     private func imagingConditions(of node: SessionLineage.Node) -> FinishedResultList.Comparison {
         guard node.kind == "parallax" || node.kind == "ptychography" else { return .same }
-        guard node.frame == SessionLineage.Frame(loadedView.specification) else {
-            return .untold(FinishedResultList.otherView)
-        }
         guard case .success(let plan) = ReplayPlanner.parse(SessionReplayRecord.Step(
             kind: node.kind, parameters: node.parameters, recorded: node.recorded)) else {
             return .untold("The session does not say which calibration this used, so a later change of it cannot be told.")

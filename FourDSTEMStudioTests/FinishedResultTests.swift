@@ -281,6 +281,11 @@ final class FinishedResultTests: XCTestCase {
             XCTAssertEqual(unknown.changes, [], kind)
             XCTAssertEqual(unknown.untold, List.noVoltage, kind)
         }
+        var lineage = SessionLineage()
+        _ = record("calibration_q", ["q_pixel_size": "0.02"], at: 1, in: &lineage)
+        let step = record("acom", ["scale_inv_angstrom_per_pixel": "0.02"], at: 2, in: &lineage)
+        XCTAssertEqual(results(held: [.init(mode: .acom, caption: "", extent: .wholeScan, step: step)], lineage)[0].changes,
+                       [.cleared(.qScale)], "the run it stood on is known, the scale is gone")
     }
 
     /// Orientation templates are drawn at the voltage's wavelength, and no file names it. Mutation: no word about it - red.
@@ -303,6 +308,29 @@ final class FinishedResultTests: XCTestCase {
         inForce.isSavedOnPartOfScan = true
         XCTAssertTrue(results(saved: saved(s), s.lineage, inForce).allSatisfy { $0.extent == .region })
         XCTAssertTrue(results(held: held(s), s.lineage, inForce).allSatisfy { $0.isRecorded && $0.extent == .wholeScan })
+    }
+
+    /// A detector pixel of a binned view is another size, and the file's calibration may not be taken over: nothing about the run
+    /// changed. Mutation: its numbers compared all the same - red.
+    func testNumbersOfAnotherViewAreNotCompared() {
+        var lineage = SessionLineage()
+        _ = record("calibration_q", ["q_pixel_size": "0.02"], at: 1, in: &lineage)
+        let binned = lineage.recordRun(kind: "acom", parameters: ["scale_inv_angstrom_per_pixel": "0.02"],
+                                       frame: SessionLineage.Frame(bin: 2), at: date(2))
+        let pictures = [picture("acom_full_ipf_z", step: binned, ["q_scale_provenance": "manual"])]
+        let frame = ["strain_frame": "scan", "qr_rotation_deg": "10.0", "qr_transposed": "false"]
+        let strain = [picture("strain_exx", step: nil, pixelSize: 1, units: "nm", frame.merging(["display_domain": "scan"]) { $1 })]
+        for qStep in [0.01, nil] {
+            var inForce = List.InForce(); inForce.qStep = qStep; inForce.frame = SessionLineage.Frame()
+            inForce.strainFrame = ["strain_frame": "detector"]; inForce.scanStep = 2; inForce.scanStepUnits = "nm"
+            inForce.isSavedOnAnotherView = true
+            let result = results(saved: pictures, lineage, inForce)[0]
+            XCTAssertEqual(result.changes, [])
+            XCTAssertEqual(result.stateSentence, List.otherView)
+            XCTAssertEqual(results(saved: strain, lineage, inForce)[0].changes, [])
+            inForce.isSavedOnAnotherView = false
+            XCTAssertEqual(results(saved: pictures, lineage, inForce)[0].untold, List.otherView, "the run's own view")
+        }
     }
 
     /// Only what turns with the frame is compared, and only in one convention. Mutation: every strain picture compared, or a

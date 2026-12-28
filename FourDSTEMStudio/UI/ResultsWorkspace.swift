@@ -398,14 +398,6 @@ nonisolated enum ComparisonSampleCursor {
     }
 }
 
-/// A and B side by side, with A − B beside them when the two products are
-/// numerically comparable at all.
-///
-/// The zoom and the pan are shared: one `PaneZoomModel` drives every panel, so the same pixel sits under the same place in A, B
-/// and A − B. It is the model the image panes use (pinch about the pointer, drag to pan, double-click to fit, the same clamp
-/// and badge), and the hover readout inverts the whole chain, offset included (`ComparisonHoverMapping.sourcePixel`), so a
-/// panned panel still names the pixel the pointer is over. The pinch and the drag act on the fitted image's own rectangle, not
-/// on the letterbox around it.
 /// The comparison, when both slots hold a product. A view of its own because making `ProductComparisonView` normalises both products
 /// and builds their difference: here that runs when a product or "Same scale" changes, not whenever the room's body does (#304).
 private struct ProductComparisonSection: View {
@@ -420,6 +412,14 @@ private struct ProductComparisonSection: View {
     }
 }
 
+/// A and B side by side, with A − B beside them when the two products are
+/// numerically comparable at all.
+///
+/// The zoom and the pan are shared: one `PaneZoomModel` drives every panel, so the same pixel sits under the same place in A, B
+/// and A − B. It is the model the image panes use (pinch about the pointer, drag to pan, double-click to fit, the same clamp
+/// and badge), and the hover readout inverts the whole chain, offset included (`ComparisonHoverMapping.sourcePixel`), so a
+/// panned panel still names the pixel the pointer is over. The pinch and the drag act on the fitted image's own rectangle, not
+/// on the letterbox around it.
 struct ProductComparisonView: View {
     let a: DisplayedProduct
     let b: DisplayedProduct

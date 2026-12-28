@@ -126,11 +126,12 @@ extension AppState {
         case .rgba(let rgba):
             source = (rgba.rgba, rgba.width, rgba.height)
         case .scalar(let image):
-            let norm = image.normalized(symmetric: resultPresentation.resultColormap.isDiverging)
+            // The displayed colours, not the retained result's: the two differ while the ACOM region reference is shown.
+            let norm = image.normalized(symmetric: displayedResultColormap.isDiverging)
             masksNoData = norm.contains { $0 < 0 }
-            let bytes = Self.applyColormap(norm, colormap: resultPresentation.resultColormap,
-                                           lo: resultPresentation.displayRangeLo, hi: resultPresentation.displayRangeHi,
-                                           gamma: resultPresentation.resultGamma)
+            let bytes = Self.applyColormap(norm, colormap: displayedResultColormap,
+                                           lo: displayedResultRangeLo, hi: displayedResultRangeHi,
+                                           gamma: displayedResultGamma)
             source = (bytes, image.width, image.height)
         }
         let orientation = effectiveRealSpaceDisplayOrientation
@@ -141,7 +142,7 @@ extension AppState {
         guard let cg = Self.cgImage(rgba: oriented.bytes, width: oriented.width, height: oriented.height) else {
             throw SimpleError("Could not render the result image for export.")
         }
-        let pixel = currentResultPersistenceMetadata
+        let pixel = displayedResultPixelMetadata
         // A quarter turn puts the other axis along the burnt-in bar, and for a
         // non-square scan that is a different pixel size.
         let sampling = orientation.swapsAxes
@@ -192,7 +193,7 @@ extension AppState {
     var figureChoices: [FigureChoice] {
         var out: [FigureChoice] = []
         if resultPresentation.resultImage != nil || resultPresentation.resultRGBA != nil {
-            out.append(FigureChoice(id: FigureChoice.resultID, label: currentResultDisplayName, isDefault: true))
+            out.append(FigureChoice(id: FigureChoice.resultID, label: displayedResultName, isDefault: true))
         }
         if displayedPattern != nil {
             out.append(FigureChoice(id: FigureChoice.patternID, label: patternFigureLabel, isDefault: true))
@@ -219,7 +220,7 @@ extension AppState {
     func figurePanels(chosen ids: Set<String>, detector: Bool? = nil) -> [FigurePanel] {
         var panels: [FigurePanel] = []
         if ids.contains(FigureChoice.resultID), let raster = try? resultExportRaster() {
-            panels.append(FigurePanel(label: currentResultDisplayName, image: raster.image,
+            panels.append(FigurePanel(label: displayedResultName, image: raster.image,
                                       bar: .ladder(unitsPerDataPixel: raster.sampling, unit: raster.unit), key: resultFigureKey(for: raster)))
         }
         if ids.contains(FigureChoice.patternID), let raster = try? patternExportRaster() {
@@ -243,8 +244,8 @@ extension AppState {
     private func resultFigureKey(for raster: ResultExportRaster) -> FigurePanelKey? {
         if let legend = resultFigureLegend(for: raster.product) { return .legend(legend) }
         return resultDisplayedValueRange.map {
-            .colorbar(FigureColorbar(low: $0.low, high: $0.high, units: currentResultValueUnits,
-                                     colormap: resultPresentation.resultColormap, gamma: resultPresentation.resultGamma,
+            .colorbar(FigureColorbar(low: $0.low, high: $0.high, units: displayedResultValueUnits,
+                                     colormap: displayedResultColormap, gamma: displayedResultGamma,
                                      masksNoData: raster.masksNoData))
         }
     }

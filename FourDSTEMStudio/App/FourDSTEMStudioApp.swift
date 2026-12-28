@@ -112,7 +112,7 @@ private struct DatasetWindow: View {
             }
             // "Ignore Session Sidecar…" / "Reopen Without This Session" ask before they act (owner card Q2 a).
             .reopenWithoutSessionDialog(appState)
-            // Closing the window, opening another file or quitting while an analysis runs asks first (#313).
+            // Closing the window, opening another file or quitting asks first when that stops an analysis (#313) or loses results (#583).
             .runInterruptionDialog(appState)
         .focusedSceneValue(\.appState, appState)
         // Info.plist declares CFBundleDocumentTypes, which puts mac4DSTEM in

@@ -336,17 +336,13 @@ package enum SessionSidecarReadFailure: Equatable {
 
     /// Classify an error thrown while opening a sidecar.
     ///
-    /// Matched on the HDF5 error detail added to the six sidecar read throw
-    /// sites, which carries the innermost frame verbatim — including
-    /// `errno = 1, error message = 'Operation not permitted'`. Matching on
-    /// **errno rather than the message text** is deliberate: the message is
-    /// localised by `strerror`, the number is not. The distinction that makes
-    /// this worth classifying at all is measured: a sandbox denial is EPERM
-    /// (1) while an ordinary POSIX permission problem is EACCES (13) —
-    /// established by `tools/harnesses/sidecar-error-detail-test`.
+    /// The error's own case says it (`BraggVectorEMDWriter.openFailure`), never its text: the text it used to look for ("errno = 1,",
+    /// from the raw HDF5 stack) stopped coming when the reads moved to FormatoKit on 2026-10-20, and from 5.3.0 to 5.5.0 every refused
+    /// session read as damaged, with no Allow Access… button. A sandbox denial is EPERM (1), an ordinary POSIX permission problem EACCES (13),
+    /// which is `unreadable`: granting access again does not help it.
     package static func classify(_ error: Error) -> SessionSidecarReadFailure {
-        let text = "\(error)" + " " + error.localizedDescription
-        return text.contains("errno = 1,") ? .notPermitted : .unreadable
+        if case BraggVectorEMDWriter.WriterError.notPermitted = error { return .notPermitted }
+        return .unreadable
     }
 
     /// The ONE sentence for "a sidecar is there and could not be read", asked by both places that learn it

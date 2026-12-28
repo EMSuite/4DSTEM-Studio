@@ -376,6 +376,7 @@ extension AppState {
                              scope: scope, quality: quality, refinesInPlaneAngle: refinesInPlane),
                          replaying: replaying)
         acomSession.lastRunScope = scope
+        if scope == .fullScan { unsavedWork.landed(.orientation) }   // a preview is a trial
         acomSession.lastRunQuality = quality
         acomSession.lastRunSemantics = runSemantics
         acomSession.lastMatchedPositionCount = workCount

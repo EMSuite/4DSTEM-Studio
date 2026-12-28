@@ -1,5 +1,38 @@
 import XCTest
 import DSTEMCore
+@testable import FourDSTEMStudio
+
+/// A 40 × 40 scan of a 32 × 32 detector whose centre of mass is the given field about (15.5, 15.5) plus a descan: the four corner
+/// pixels carry the bilinear weights, so each pattern's centre of mass is the planted one to Float32's rounding. `blank`: a
+/// position without a single count.
+private actor PlantedCentreSource: FourDDataSource {
+    static let descriptor = DatasetDescriptor(filePath: "/synthetic/planted-centre.h5", datasetPath: "/data",
+                                              shape: [40, 40, 32, 32], dtypeDescription: "float32", chunkShape: nil)
+    private let cube: [Float]
+
+    init(com: [Float], blank: Int?) {
+        var values = [Float](repeating: 0, count: 40 * 40 * 32 * 32)
+        for i in 0..<1600 where i != blank {
+            let u = Double(i % 40) / 39, v = Double(i / 40) / 39
+            let x = (15.5 + Double(com[2 * i]) + 1.5 + 1.8 * u - 1.3 * v) / 31
+            let y = (15.5 + Double(com[2 * i + 1]) - 0.8 + 0.9 * u + 2.2 * v) / 31
+            let first = i * 1024
+            values[first] = Float(1000 * (1 - x) * (1 - y))
+            values[first + 31] = Float(1000 * x * (1 - y))
+            values[first + 31 * 32] = Float(1000 * (1 - x) * y)
+            values[first + 31 * 32 + 31] = Float(1000 * x * y)
+        }
+        cube = values
+    }
+
+    func discoverPrimaryDataset() throws -> DatasetDescriptor { Self.descriptor }
+    nonisolated func loadPushdown(for view: LoadView) -> LoadPushdown { .none }
+    func readPattern(_ view: LoadView, ry: Int, rx: Int) throws -> [Float] { view.pattern(fromFullCube: cube, ry: ry, rx: rx) }
+    func readScanRow(_ view: LoadView, ry: Int) throws -> [Float] { view.scanRow(fromFullCube: cube, ry: ry) }
+    func readScanTile(_ view: LoadView, yRange: Range<Int>) throws -> FourDScanTile { view.scanTile(fromFullCube: cube, yRange: yRange) }
+    func readDoubleAttribute(_ name: String, onObjectPath path: String) -> Double? { nil }
+    func pixelCalibration() -> PixelCalibration? { nil }
+}
 
 /// Calibration numbers against py4DSTEM f050d207 (0.14.19). The fields and patterns in `Fixtures/Calibration/` were
 /// written by the scripts beside them; the public Al-Mg-Si demo is `AlMgSi_demo.h5` (100 x 100 x 128 x 128, uint16).
@@ -27,6 +60,29 @@ final class RotationPy4DSTEMParityTests: XCTestCase {
         XCTAssertFalse(result.transpose)
         let shown = RQRotationConvention.displayDegrees(fromApp: result.rotationRad)
         XCTAssertEqual(shown, 41.1, accuracy: 0.01, "py4DSTEM float64 picks 41.1; the old Float refinement 41.2")
+    }
+
+    /// The same field planted in the patterns of a scan with a centre set by hand, with a descan of 1.8 and 2.2 px across it
+    /// (#584, `rotation_one_centre.py`): Measure R–Q Rotation takes the plane off first, as py4DSTEM's phase methods do. Its
+    /// `fit_origin(fitfunction="plane")` and the curl objective in float64 give 41.5 degrees, also with the blank pattern of the
+    /// second scan masked out of the fit. On the field about the one centre the objective's minimum is at 30.2 degrees, and with
+    /// the blank pattern fitted as a shift of zero at 36.2. Mutation: `lessFittedPlane` ignored - red.
+    @MainActor
+    func testADescanUnderAHandSetCentreDoesNotTurnTheAngle() async throws {
+        let com = try floats("float-tie-40x40.f32", count: 40 * 40 * 2)
+        for blank in [nil, 20 * 40 + 11] {
+            let source = PlantedCentreSource(com: com, blank: blank)
+            let state = AppState()
+            await state.activate(descriptor: try await source.discoverPrimaryDataset(), reader: source, runInitialAnalysis: false)
+            state.setManualOrigin(x: 15.5, y: 15.5)
+            await state.calibrateRotation()
+            XCTAssertEqual(state.calibrationSession.calibration.originProvenance, .manual)
+            XCTAssertNil(state.calibrationSession.calibration.origin, "no fit took the place of the centre")
+            let result = try XCTUnwrap(state.lastRotationResult, state.statusText)
+            XCTAssertFalse(result.transpose)
+            XCTAssertEqual(RQRotationConvention.displayDegrees(fromApp: result.rotationRad), 41.5, accuracy: 0.11,
+                           "blank pattern: \(blank.map(String.init) ?? "none")")
+        }
     }
 
     /// The demo's full-pattern centre of mass less the origin plane py4DSTEM fits to `get_origin`

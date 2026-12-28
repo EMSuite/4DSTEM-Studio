@@ -1,3 +1,4 @@
+import ShellControls
 import SwiftUI
 #if canImport(DSTEMCore)   // absent when a tools/ harness compiles this file into one module
 import DSTEMCore
@@ -53,40 +54,27 @@ nonisolated enum EllipseFitAnnulus {
     }
 }
 
-/// Two dashed circles and a centre mark, in the zoomed layer so they follow the pattern. Strokes are divided by the zoom: they stay
-/// as thin as they are at 1×. Red, the fit family's colour (`PatternFitOverlay`'s ellipse), dashed so the input annulus is not
-/// mistaken for the fitted ellipse drawn solid; the outer circle's dashes are long and the inner's short so they tell apart.
+/// Two dashed circles and a centre mark, laid out in screen points so they stay as thin at any zoom. White and dashed: this is where the fit
+/// looks, not what it found, which is the solid yellow ellipse (`PatternFitOverlay`). At full strength, not as faint as a guide, while the
+/// reader sets the two radii. The outer circle's dashes are long and the inner's short so they tell apart.
 struct EllipseFitAnnulusOverlay: View {
     let metrics: EllipseFitAnnulus.Metrics
-    let zoom: CGFloat
+    let placement: PatternPlacement
     let spoken: String
 
+    static let outerDash: [CGFloat] = [8, 4]
+    static let innerDash: [CGFloat] = [3, 3]
+
     var body: some View {
-        let z = max(zoom, 0.01)
+        let middle = placement.placed(metrics.center)
         Canvas { context, _ in
-            let c = metrics.center
-            func circle(_ radius: CGFloat) -> Path {
-                Path(ellipseIn: CGRect(x: c.x - radius, y: c.y - radius, width: 2 * radius, height: 2 * radius))
+            for (radius, dash) in [(metrics.outer, Self.outerDash), (metrics.inner, Self.innerDash)] {
+                context.strokeOnPicture(PatternMarks.outline(at: [middle], radius: radius * placement.zoom),
+                                        with: .white.opacity(PatternMarks.editedOpacity), dash: dash)
             }
-            var cross = Path()
-            let arm = ApertureOutline.crossArm / z
-            cross.move(to: CGPoint(x: c.x - arm, y: c.y)); cross.addLine(to: CGPoint(x: c.x + arm, y: c.y))
-            cross.move(to: CGPoint(x: c.x, y: c.y - arm)); cross.addLine(to: CGPoint(x: c.x, y: c.y + arm))
-            let marks: [(Path, [CGFloat])] = [
-                (circle(metrics.outer), [8 / z, 4 / z]),
-                (circle(metrics.inner), [3 / z, 3 / z]),
-                (cross, []),
-            ]
-            // The dark under-stroke, widths and opacities the aperture outline has (`ApertureOutline`): a bare red line vanishes over a bright disk.
-            for (path, dash) in marks {
-                context.stroke(path, with: .color(.black.opacity(ApertureOutline.haloOpacity)),
-                               style: StrokeStyle(lineWidth: ApertureOutline.haloWidth / z, dash: dash))
-            }
-            for (path, dash) in marks {
-                context.stroke(path, with: .color(.red.opacity(ApertureOutline.lineOpacity)),
-                               style: StrokeStyle(lineWidth: ApertureOutline.lineWidth / z, dash: dash))
-            }
+            context.drawPoint(at: middle, color: .white, reach: PatternMarks.originReach)
         }
+        .pictureMarks()
         .allowsHitTesting(false)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Ellipse fit annulus")

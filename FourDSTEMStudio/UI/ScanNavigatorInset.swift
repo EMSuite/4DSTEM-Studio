@@ -36,15 +36,14 @@ struct ScanNavigatorInset: View {
                 pixels: appState.normalizedScanNavigationPixels(of: image),
                 width: image.width, height: image.height,
                 contentVersion: appState.scanNavigationVersion,
-                colormap: .viridis
+                colormap: .gray   // a small picture to point in: its colours would compete with the pattern beside it
             )
             .frame(width: width, height: height)
             let x = (CGFloat(appState.selectedScan.x) + 0.5) / CGFloat(image.width) * width
             let y = (CGFloat(appState.selectedScan.y) + 0.5) / CGFloat(image.height) * height
-            Circle().stroke(.white, lineWidth: 1.5)
-                .background(Circle().stroke(.black, lineWidth: 3))
-                .frame(width: 9, height: 9)
-                .position(x: x, y: y)
+            // The scan position is what the reader points at: the cross with a free middle, as on the result maps.
+            Canvas { context, _ in context.drawPoint(at: CGPoint(x: x, y: y), reach: 7) }
+                .pictureMarks()
         }
         .frame(width: width, height: height)
         .background(.black)
@@ -55,6 +54,9 @@ struct ScanNavigatorInset: View {
                 .font(.system(size: 9, weight: .bold, design: .monospaced))
                 .foregroundStyle(.white)
                 .padding(3)
+                .background {
+                    RoundedRectangle(cornerRadius: PictureLook.labelRadius).fill(.black.opacity(PictureLook.plateOpacity))
+                }
         }
         .border(.white.opacity(0.55))
         .contentShape(Rectangle())

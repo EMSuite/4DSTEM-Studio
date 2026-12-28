@@ -8,6 +8,7 @@
 //        every number are unchanged.
 //
 
+import ShellControls
 import ShellLayout
 import SwiftUI
 import ShellMetal
@@ -100,7 +101,7 @@ struct ReductionPreviewPanes: View {
                         title: "Diffraction — max",
                         subtitle: "Sets which detector pixels load",
                         image: maxDP,
-                        colormap: .viridis,
+                        colormap: .gray,
                         identifier: "configurator.detectorCrop",
                         crop: pending.configuration.detectorCrop,
                         cropSpaceWidth: pending.source.qx,
@@ -116,7 +117,7 @@ struct ReductionPreviewPanes: View {
                             title: "Diffraction — single position",
                             subtitle: singlePatternCaption,
                             image: singleDP,
-                            colormap: .viridis,
+                            colormap: .gray,
                             identifier: "configurator.singleDP",
                             crop: pending.configuration.detectorCrop,
                             cropSpaceWidth: pending.source.qx,
@@ -245,8 +246,8 @@ struct ReductionPreviewPanes: View {
                         let scaleX = box.width / CGFloat(max(cropSpaceWidth, 1))
                         let scaleY = box.height / CGFloat(max(cropSpaceHeight, 1))
                         Rectangle()
-                            .fill(Color.accentColor.opacity(0.12))
-                            .overlay(Rectangle().stroke(Color.accentColor, lineWidth: 2))
+                            .fill(MarkInk.region.color.opacity(0.12))
+                            .overlay(Rectangle().strokedOnPicture(MarkInk.region.color, width: 2))
                             .frame(
                                 width: CGFloat(crop.width) * scaleX,
                                 height: CGFloat(crop.height) * scaleY

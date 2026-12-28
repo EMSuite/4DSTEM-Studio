@@ -6,7 +6,7 @@
 //        callers (`ResultExport.swift`, `MapsExport.swift`, `FigureExport.swift`) hand it finished panels.
 //
 //  One implementation per thing the screen also shows. The detector's position and its line styles are
-//  `ApertureOutline` (the pane's `ApertureOverlay` takes them too); a region's path is `RegionOutline` (the room's
+//  `ApertureOutline` (the pane's `ApertureOverlay` takes them too); the detected disks' outline is `PatternMarks` (the pane's too); a region's path is `RegionOutline` (the room's
 //  `MapTileView` strokes it too); the result and pattern bar is `drawLadderBar`, which is what `burnScaleBar` always
 //  drew; a map's bar is `MapBitmap.drawScaleBar`, which the Maps PNGs draw too. Only the stroking differs, SwiftUI
 //  there and Core Graphics here.
@@ -20,6 +20,7 @@
 //
 
 import CoreText
+import ShellControls
 import SwiftUI
 #if canImport(DSTEMCore)   // absent when a tools/ harness compiles this file into one module
 import DSTEMCore
@@ -31,10 +32,10 @@ import SpectroEDX
 /// What is stroked over a panel's data pixels, in the panel's own data-pixel coordinates (the image's width and height are the
 /// detector's, or the scan grid's).
 enum FigureOverlay {
-    /// The active virtual detector, outlined as the pane draws it (no drag handles: they are controls, not part of a figure), in the
-    /// colours of the given appearance (`FigureColors.scheme`).
+    /// The active virtual detector, outlined as the pane draws it (no drag handles: they are controls, not part of a figure). The marks'
+    /// inks have one value in both appearances (`MarkInk`); the scheme resolves any system colour among them.
     case detector(Aperture, VirtualShapeMode, ColorScheme)
-    /// The detected Bragg disks of the pattern, as the Disks task draws them (`PeakOverlay`): a circle at the probe radius, or a
+    /// The detected Bragg disks of the pattern, as the Disks task draws them (`DetectedDisksOverlay`): a ring at the probe radius, or a
     /// cross at the centre when no probe kernel gives a radius. Drawn for an agent's look at the pattern (`agentPatternImage`).
     case peaks([BraggPeak], probeRadius: Float?, ColorScheme)
 }
@@ -200,70 +201,44 @@ enum FigureRendering {
 
     // MARK: Detector
 
-    /// The virtual detector the pane draws, stroked in `box` (view points, y down): the dark halo under every edge, the yellow
-    /// outer edge (a square's, a point's crosshair), the dashed cyan inner edge of an annulus. `ApertureOutline` has the
-    /// position and every width, opacity and dash.
+    /// The virtual detector the pane draws, stroked in `box` (view points, y down): the dark edge under every line, the outer edge (a
+    /// square's, a point's crosshair), the dashed inner edge of an annulus. `ApertureOutline` has the position, the ink and the dash.
     static func drawDetector(_ aperture: Aperture, _ shape: VirtualShapeMode, scheme: ColorScheme, patternWidth: Int, patternHeight: Int,
                              box: CGSize, in ctx: CGContext) {
         let m = ApertureOutline.metrics(aperture: aperture, patternWidth: patternWidth, patternHeight: patternHeight, box: box)
-        let halo = CGColor(gray: 0, alpha: ApertureOutline.haloOpacity)
-        let yellow = ApertureOutline.outerColor.cgColor(opacity: ApertureOutline.lineOpacity, scheme: scheme)
-        let cyan = ApertureOutline.innerColor.cgColor(opacity: ApertureOutline.lineOpacity, scheme: scheme)
-        func stroke(_ path: CGPath, _ color: CGColor, width: CGFloat, dash: [CGFloat] = []) {
-            ctx.saveGState()
-            ctx.setStrokeColor(color); ctx.setLineWidth(width); ctx.setLineDash(phase: 0, lengths: dash)
-            ctx.addPath(path); ctx.strokePath()
-            ctx.restoreGState()
-        }
+        let color = ApertureOutline.color.cgColor(scheme: scheme)
         func disc(_ radius: CGFloat) -> CGPath {
             CGPath(ellipseIn: CGRect(x: m.center.x - radius, y: m.center.y - radius, width: 2 * radius, height: 2 * radius), transform: nil)
         }
         switch shape {
         case .circle, .annulus:
-            stroke(disc(m.outer), halo, width: ApertureOutline.haloWidth)
-            stroke(disc(m.outer), yellow, width: ApertureOutline.lineWidth)
+            ctx.strokeOnPicture(disc(m.outer), with: color)
             // At inner radius 0 the pane draws a faint dot under the centre handle; a figure has no handle, so nothing.
             if shape == .annulus, aperture.inner > 0 {
-                stroke(disc(m.inner), halo, width: ApertureOutline.haloWidth)
-                stroke(disc(m.inner), cyan, width: ApertureOutline.lineWidth, dash: ApertureOutline.innerDash)
+                ctx.strokeOnPicture(disc(m.inner), with: color, dash: ApertureOutline.innerDash)
             }
         case .rectangle:
             // `outer` is the half-extent of the square the mask kernel integrates.
-            let square = CGPath(rect: CGRect(x: m.center.x - m.outer, y: m.center.y - m.outer, width: 2 * m.outer, height: 2 * m.outer), transform: nil)
-            stroke(square, halo, width: ApertureOutline.haloWidth)
-            stroke(square, yellow, width: ApertureOutline.lineWidth)
+            ctx.strokeOnPicture(CGPath(rect: CGRect(x: m.center.x - m.outer, y: m.center.y - m.outer, width: 2 * m.outer, height: 2 * m.outer), transform: nil),
+                                with: color)
         case .point:
             let arm = ApertureOutline.crossArm
             let cross = CGMutablePath()
             cross.move(to: CGPoint(x: m.center.x - arm, y: m.center.y)); cross.addLine(to: CGPoint(x: m.center.x + arm, y: m.center.y))
             cross.move(to: CGPoint(x: m.center.x, y: m.center.y - arm)); cross.addLine(to: CGPoint(x: m.center.x, y: m.center.y + arm))
-            stroke(cross, halo, width: ApertureOutline.haloWidth)
-            stroke(cross, yellow, width: ApertureOutline.lineWidth)
+            ctx.strokeOnPicture(cross, with: color)
         }
     }
 
     // MARK: Detected disks
 
-    /// The detected disks the Disks task draws, stroked in `box` (view points, y down) with `PeakOverlay`'s colour, width and
-    /// geometry: one circle per disk at the probe radius, or a cross of `PeakOverlay.markerHalfSize` when there is no radius to draw.
+    /// The detected disks the Disks task draws, stroked in `box` (view points, y down) with the pane's own outline and policy
+    /// (`PatternMarks`): one ring per disk at the probe radius, or a cross with a free middle when there is no radius to draw.
     static func drawPeaks(_ peaks: [BraggPeak], probeRadius: Float?, scheme: ColorScheme, patternWidth: Int, patternHeight: Int,
                           box: CGSize, in ctx: CGContext) {
-        let radius = PeakOverlayGeometry.radius(probeRadius: probeRadius, patternWidth: patternWidth, patternHeight: patternHeight, box: box)
-        let path = CGMutablePath()
-        for peak in peaks {
-            let center = PeakOverlayGeometry.center(x: peak.x, y: peak.y, patternWidth: patternWidth, patternHeight: patternHeight, box: box)
-            if let radius {
-                path.addEllipse(in: CGRect(x: center.x - radius, y: center.y - radius, width: 2 * radius, height: 2 * radius))
-            } else {
-                let h = PeakOverlay.markerHalfSize
-                path.move(to: CGPoint(x: center.x - h, y: center.y)); path.addLine(to: CGPoint(x: center.x + h, y: center.y))
-                path.move(to: CGPoint(x: center.x, y: center.y - h)); path.addLine(to: CGPoint(x: center.x, y: center.y + h))
-            }
-        }
-        ctx.saveGState()
-        ctx.setStrokeColor(PeakOverlay.color.cgColor(scheme: scheme)); ctx.setLineWidth(PeakOverlay.lineWidth)
-        ctx.addPath(path); ctx.strokePath()
-        ctx.restoreGState()
+        let placement = PatternPlacement(patternWidth: patternWidth, patternHeight: patternHeight, box: box)
+        let marks = PatternMarks.outline(at: peaks.map { placement.point($0.x, $0.y) }, radius: PatternMarks.ring(placement.radius(probeRadius)))
+        ctx.strokeOnPicture(marks.cgPath, with: SpotMark.found.ink.color.cgColor(scheme: scheme), cap: .round)
     }
 
     // MARK: Figure
@@ -347,6 +322,25 @@ enum FigureRendering {
         ctx.textPosition = CGPoint(x: rect.minX, y: rect.minY + 5 * scale)
         CTLineDraw(line, ctx)
         ctx.restoreGState()
+    }
+}
+
+extension CGContext {
+    /// EMSuiteUI's `GraphicsContext.strokeOnPicture` for a drawing context: `color` over the dark edge every mark on a picture has, so an
+    /// exported picture and the agent door's carry the marks as the pane draws them.
+    func strokeOnPicture(_ path: CGPath, with color: CGColor, dash: [CGFloat] = [], cap: CGLineCap = .butt) {
+        saveGState()
+        setLineCap(cap)
+        setLineJoin(.round)
+        for (ink, width, pattern) in [(CGColor(gray: 0, alpha: PictureLook.edgeOpacity), PictureLook.markWidth + 2 * PictureLook.edge, []),
+                                      (color, PictureLook.markWidth, dash)] {
+            setStrokeColor(ink)
+            setLineWidth(width)
+            setLineDash(phase: 0, lengths: pattern)
+            addPath(path)
+            strokePath()
+        }
+        restoreGState()
     }
 }
 

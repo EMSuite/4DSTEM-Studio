@@ -33,10 +33,12 @@ enum PatternSourceLabel {
 ///
 /// **Structure**, unchanged from the view this replaces: a compact single-line
 /// header, a `GeometryReader` letterboxing the pattern with
-/// `LayoutPolicy.fitted(in:aspect:)`, the image and every overlay in ONE
-/// transformed container so SwiftUI maps hit-testing through the transform
-/// (overlay handles stay pixel-accurate at any zoom), and a `PaneFooter`
-/// carrying the scale bar and the colorbar chip.
+/// `LayoutPolicy.fitted(in:aspect:)`, the image and every control that is dragged
+/// in ONE transformed container so SwiftUI maps hit-testing through the transform
+/// (the detector's handles stay pixel-accurate at any zoom), the marks that are only
+/// drawn in screen points over it (`PatternPlacement`), and a `PaneFooter`
+/// carrying the scale bar. The key of the marks and the colorbar chip stand under the
+/// picture where the pane has the room (`PatternGround`), else on it.
 ///
 /// **Two migration fixes** (owner findings):
 /// - The fitted image is pinned to the TOP of the available space rather than
@@ -144,22 +146,6 @@ struct DiffractionPane: View {
         }
     }
 
-    /// The pane's zoom, once it is not 1×: a zoom nobody can see is just confusing, and View > Zoom changes it without a gesture
-    /// to show it (as `RealSpacePane.zoomModeBadge`).
-    @ViewBuilder
-    private var zoomBadge: some View {
-        if let text = ZoomPan.badgeText(zoom: zp.effectiveZoom),
-           let spoken = ZoomPan.badgeSpoken(zoom: zp.effectiveZoom) {
-            Text(text)
-                .font(.caption.weight(.semibold).monospacedDigit())
-                .foregroundStyle(Color.accentColor)
-                .fixedSize()
-                .help("\(spoken). Drag to pan; double-click, or View \u{203A} Zoom to Fit, to see the whole pattern.")
-                .accessibilityLabel(spoken)
-                .accessibilityIdentifier("pattern.zoomBadge")
-        }
-    }
-
     /// The header's flexible gap, which also holds the pointer readout. The readout is an OVERLAY of the gap, so it adds nothing
     /// to the header's ideal width: which of the two header layouts fits never depends on the pointer, and moving into the pane
     /// cannot collapse the controls into the overflow menu. It takes whatever the controls leave, shortening (and finally
@@ -176,7 +162,6 @@ struct DiffractionPane: View {
         return HStack {
             title
             roiSumBadge
-            zoomBadge
             readoutSlot
             if appState.meanPattern != nil || appState.fitOverlays.isAvailable
                 || claimedDisksAvailable {
@@ -214,7 +199,6 @@ struct DiffractionPane: View {
         return HStack {
             title
             roiSumBadge
-            zoomBadge
 
             readoutSlot
 
@@ -267,19 +251,17 @@ struct DiffractionPane: View {
             let labelActive = appState.navigation.analysisMode == .disks && appState.diskCentreLabels.labelling
             let box = LayoutPolicy.fitted(in: size, aspect: CGFloat(qx) / CGFloat(qy))
             let norm = appState.normalizedPatternPixels()   // cached per patternVersion
-            // Fit verification: read once for the overlay (in the zoomed layer) and its key chip (outside it).
+            // Fit verification: read once for the overlay and its key.
             let fit = appState.fitOverlays
             // Each of these is computed on read (geometry is rebuilt), so they
             // are read ONCE per body and shared by the overlay and its key.
-            let fitStrain = fit.strain
-            let fitTemplate = fit.template
-            let fitOrigin = fit.originPoint
-            let fitEllipse = fit.ellipse
-            let originFlagged = CalibrationReadinessReport.originIsFlagged(
-                calibration: appState.calibrationSession.calibration, provenance: appState.calibrationSession.provenance)
-            let fitLegend = PatternFitOverlay.legendText(
-                strain: fitStrain, template: fitTemplate,
-                originPoint: fitOrigin, ellipse: fitEllipse, originFlagged: originFlagged)
+            let fitMarks = FitMarks(
+                strain: fit.strain, template: fit.template, originPoint: fit.originPoint, ellipse: fit.ellipse,
+                originFlagged: CalibrationReadinessReport.originIsFlagged(
+                    calibration: appState.calibrationSession.calibration, provenance: appState.calibrationSession.provenance))
+            let placement = PatternPlacement(
+                patternWidth: qx, patternHeight: qy, box: box, zoom: zp.drawZoom, offset: zp.effectiveOffset)
+            let ground = PatternGround.under(box, in: size)
 
             ZStack {
                 ZStack {
@@ -300,93 +282,24 @@ struct DiffractionPane: View {
                         .equatable()
                     }
 
-                    // Detected Bragg disks for the current pattern (Disks mode).
-                    if appState.navigation.analysisMode == .disks,
-                       !appState.currentPeaks.isEmpty {
-                        PeakOverlay(
-                            peaks: appState.currentPeaks,
-                            probeRadius: appState.probeKernel?.probeRadius,
-                            patternWidth: qx, patternHeight: qy,
-                            box: box
-                        )
-                        .allowsHitTesting(false)
-                    }
-
-                    // Hand-clicked disk-centre labels (Disks mode only —
-                    // labelling is one scan position at a time). Shown once
-                    // there is something to show, or while the click-mode
-                    // toggle is on so the user can see where a click would
-                    // land.
-                    if appState.navigation.analysisMode == .disks {
-                        let labels = appState.diskCentreLabels
-                        let centres = labels.centres(
-                            ry: appState.selectedScan.y, rx: appState.selectedScan.x
-                        )
-                        if labels.labelling || !centres.isEmpty {
-                            CentreLabelOverlay(
-                                centres: centres, patternWidth: qx, patternHeight: qy, box: box
-                            )
-                            .allowsHitTesting(false)
-                        }
-                        if labels.labelling {
-                            // `.simultaneousGesture`, not `.gesture`: this
-                            // view sits inside the same ZStack `.zoomPan`
-                            // attaches to (pinch/pan/double-tap-to-reset),
-                            // so labelling must coexist with those gestures.
-                            Color.clear
-                                .frame(width: box.width, height: box.height)
-                                .contentShape(Rectangle())
-                                .simultaneousGesture(
-                                    SpatialTapGesture().onEnded { value in
-                                        let px = PeakOverlayGeometry.pixel(
-                                            at: value.location,
-                                            patternWidth: qx, patternHeight: qy, box: box
-                                        )
-                                        _ = appState.toggleDiskCentre(atPatternRow: px.y, col: px.x)
-                                    }
-                                )
-                        }
-                    }
-
-                    // Phase mapping: which phase claimed each detected disk here.
-                    if claimedDisksAvailable, showClaimedDisks {
-                        PhaseClaimLayer(patternWidth: qx, patternHeight: qy, box: box, part: .rings)
-                    }
-
-                    // The annulus Fit Ellipse samples, around the centre the fit takes (the aperture's), while its section is open.
-                    if EllipseFitAnnulus.isShown(
-                        workspace: appState.navigation.workspaceArea, sectionIsOpen: ellipseSectionIsOpen,
-                        inspectorIsVisible: appState.navigation.panels.inspectorIsVisible),
-                       let annulus = EllipseFitAnnulus.metrics(
-                        centerX: appState.aperture.centerX, centerY: appState.aperture.centerY,
-                        inner: appState.calibrationSession.ellipseFitInnerRadius,
-                        outer: appState.calibrationSession.ellipseFitOuterRadius,
-                        patternWidth: qx, patternHeight: qy, box: box) {
-                        EllipseFitAnnulusOverlay(
-                            metrics: annulus, zoom: zp.drawZoom,
-                            spoken: EllipseFitAnnulus.spoken(
-                                centerX: appState.aperture.centerX, centerY: appState.aperture.centerY,
-                                inner: appState.calibrationSession.ellipseFitInnerRadius,
-                                outer: appState.calibrationSession.ellipseFitOuterRadius))
+                    // Hand-clicked disk centres (Disks mode, "label" toggle on): the click, in the zoomed layer; the crosses are marks.
+                    if labelActive {
+                        // `.simultaneousGesture`, not `.gesture`: this
+                        // view sits inside the same ZStack `.zoomPan`
+                        // attaches to (pinch/pan/double-tap-to-reset),
+                        // so labelling must coexist with those gestures.
+                        Color.clear
                             .frame(width: box.width, height: box.height)
-                    }
-
-                    // Fit verification: measured peaks against the fitted model
-                    // (strain lattice / ACOM template / origin + ellipse).
-                    if fitStrain != nil || fitTemplate != nil
-                        || fitOrigin != nil || !fitEllipse.isEmpty {
-                        PatternFitOverlay(
-                            strain: fitStrain,
-                            template: fitTemplate,
-                            originPoint: fitOrigin,
-                            ellipse: fitEllipse,
-                            measuredPeaks: (fitStrain != nil || fitTemplate != nil)
-                                ? fit.storedPeaksAtSelection : [],
-                            probeRadius: appState.probeKernel?.probeRadius,
-                            patternWidth: qx, patternHeight: qy,
-                            box: box,
-                            originFlagged: originFlagged
-                        )
+                            .contentShape(Rectangle())
+                            .simultaneousGesture(
+                                SpatialTapGesture().onEnded { value in
+                                    let px = PeakOverlayGeometry.pixel(
+                                        at: value.location,
+                                        patternWidth: qx, patternHeight: qy, box: box
+                                    )
+                                    _ = appState.toggleDiskCentre(atPatternRow: px.y, col: px.x)
+                                }
+                            )
                     }
                 }
                 .frame(width: box.width, height: box.height)
@@ -421,6 +334,7 @@ struct DiffractionPane: View {
                     .frame(width: box.width, height: box.height)
                     .allowsHitTesting(false)
                 }
+                .overlay { marks(fitMarks, placement: placement).allowsHitTesting(false) }
                 .clipped()
                 .contentShape(Rectangle())
                 .border(Color.primary.opacity(0.08))
@@ -440,9 +354,9 @@ struct DiffractionPane: View {
                                alignment: .topTrailing)
                 }
 
-                // Calibrated q-space scale bar (px fallback), zoom-aware, and
-                // the intensity legend — one bottom row so they cannot collide
-                // on a narrow pane.
+                // Calibrated q-space scale bar (px fallback), zoom-aware, and,
+                // where the pane has no room under the picture, the intensity
+                // legend — one bottom row so they cannot collide on a narrow pane.
                 //
                 // mrad shows the direct scattering angle, but falls back to the
                 // reciprocal/px behaviour automatically if the Q calibration or
@@ -464,36 +378,22 @@ struct DiffractionPane: View {
                         }
                     }
                 } trailing: {
-                    if let range = appState.patternDisplayedValueRange {
-                        // The chip IS the colormap control — click it.
-                        PaneColormapChip(pane: .diffraction) {
-                            Colorbar(
-                                colormap: appState.patternColormap,
-                                low: range.low,
-                                high: range.high,
-                                unitLabel: logScaleLabel,
-                                gamma: appState.patternGamma
-                            )
-                        }
-                    }
+                    if ground != .keyAndColorbar { intensityBar }
                 }
 
-                // The fit overlay's key, at the pane's top-leading corner and OUTSIDE the zoomed, clipped
-                // layer: drawn in image space it was scaled and clipped away when zoomed (P7b). The
-                // diffraction pane has nothing else in this corner (the scale bar and colorbar are at the
-                // bottom; the SCAN navigator, when shown, is at the opposite, top-trailing corner).
-                if !fitLegend.isEmpty {
-                    PatternFitLegend(text: fitLegend)
-                        .padding(6)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                        .allowsHitTesting(false)
+                // The pane's zoom and, where there is no room under the picture, the key of the marks: at the top-leading corner and
+                // OUTSIDE the zoomed, clipped layer: drawn in image space the key was scaled and clipped away when zoomed (P7b). The
+                // diffraction pane has nothing else in this corner (the scale bar and colorbar are at the bottom; the SCAN navigator,
+                // when shown, is at the opposite, top-trailing corner).
+                VStack(alignment: .leading, spacing: 6) {
+                    PictureZoomBadge(
+                        zoom: zp.effectiveZoom,
+                        hint: "Drag to pan; double-click, or View \u{203A} Zoom to Fit, to see the whole pattern.")
+                        .accessibilityIdentifier("pattern.zoomBadge")
+                    if ground == .none { key(fitMarks, placement: placement, onPicture: true) }
                 }
-
-                // The claimed-disk legend and note: the same unzoomed slot, so they keep their size
-                // and corner at any zoom (P2c). Drawn inside the zoom transform they scaled with it.
-                if claimedDisksAvailable, showClaimedDisks {
-                    PhaseClaimLayer(patternWidth: qx, patternHeight: qy, box: box, part: .legend)
-                }
+                .padding(8)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
             .frame(width: box.width, height: box.height)
             // Centred, as Preview centres a photo. Top-pinning was tried
@@ -502,6 +402,19 @@ struct DiffractionPane: View {
             // narrow pane left ~400 pt of dead space below it (measured in a
             // 1470 pt window).
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            // The free ground under it takes what would cover the data: the colour bar at the left, the key at the right.
+            .overlay(alignment: .top) {
+                if ground != .none {
+                    HStack(spacing: 12) {
+                        if ground == .keyAndColorbar { intensityBar }
+                        // A frame and no spacer: a spacer would take half of the width the key could have.
+                        key(fitMarks, placement: placement, onPicture: false)
+                            .frame(maxWidth: .infinity, alignment: .trailing)
+                    }
+                    .frame(width: box.width, alignment: .leading)
+                    .padding(.top, (size.height + box.height) / 2 + PatternGround.gap)
+                }
+            }
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Diffraction pattern")
             .modifier(DiffractionCursorAccessibilityValue(
@@ -529,6 +442,106 @@ struct DiffractionPane: View {
                 systemImage: "circle.dashed",
                 description: Text("Open a 4DSTEM .h5 file to view diffraction patterns")
             )
+        }
+    }
+
+    // MARK: Marks and their key
+
+    /// What the fit overlay draws, read once per body.
+    private struct FitMarks {
+        let strain: FitOverlays.StrainOverlay?
+        let template: FitOverlays.TemplateOverlay?
+        let originPoint: (x: Float, y: Float)?
+        let ellipse: [FitOverlays.Marker]
+        let originFlagged: Bool
+
+        /// The measured disks are drawn with the model that has disks to compare them with.
+        var comparesDisks: Bool { strain != nil || template != nil }
+        var isEmpty: Bool { !comparesDisks && originPoint == nil && ellipse.isEmpty }
+    }
+
+    /// Every mark that is only drawn, in screen points over the zoomed pattern.
+    @ViewBuilder
+    private func marks(_ fit: FitMarks, placement: PatternPlacement) -> some View {
+        // Phase mapping: which phase claimed each detected disk here.
+        if claimedDisksAvailable, showClaimedDisks {
+            PhaseClaimLayer(placement: placement, part: .rings)
+        }
+
+        // The annulus Fit Ellipse samples, around the centre the fit takes (the aperture's), while its section is open.
+        if EllipseFitAnnulus.isShown(
+            workspace: appState.navigation.workspaceArea, sectionIsOpen: ellipseSectionIsOpen,
+            inspectorIsVisible: appState.navigation.panels.inspectorIsVisible),
+           let annulus = EllipseFitAnnulus.metrics(
+            centerX: appState.aperture.centerX, centerY: appState.aperture.centerY,
+            inner: appState.calibrationSession.ellipseFitInnerRadius,
+            outer: appState.calibrationSession.ellipseFitOuterRadius,
+            patternWidth: placement.patternWidth, patternHeight: placement.patternHeight, box: placement.box) {
+            EllipseFitAnnulusOverlay(
+                metrics: annulus, placement: placement,
+                spoken: EllipseFitAnnulus.spoken(
+                    centerX: appState.aperture.centerX, centerY: appState.aperture.centerY,
+                    inner: appState.calibrationSession.ellipseFitInnerRadius,
+                    outer: appState.calibrationSession.ellipseFitOuterRadius))
+        }
+
+        // Fit verification: measured disks against the fitted model
+        // (strain lattice / ACOM template / origin + ellipse).
+        if !fit.isEmpty {
+            PatternFitOverlay(
+                strain: fit.strain, template: fit.template, originPoint: fit.originPoint, ellipse: fit.ellipse,
+                measuredPeaks: fit.comparesDisks ? appState.fitOverlays.storedPeaksAtSelection : [],
+                probeRadius: appState.probeKernel?.probeRadius,
+                placement: placement, originFlagged: fit.originFlagged)
+        }
+
+        // Detected Bragg disks for the current pattern, and the hand-clicked
+        // disk centres (Disks mode only — labelling is one scan position at a
+        // time).
+        if appState.navigation.analysisMode == .disks {
+            if !appState.currentPeaks.isEmpty {
+                DetectedDisksOverlay(
+                    peaks: appState.currentPeaks, probeRadius: appState.probeKernel?.probeRadius, placement: placement)
+            }
+            if appState.diskCentreLabels.labelling || !labelledCentres.isEmpty {
+                DiskLabelOverlay(centres: labelledCentres, placement: placement)
+            }
+        }
+    }
+
+    private var labelledCentres: [DiskCentreLabelStore.Centre] {
+        appState.diskCentreLabels.centres(ry: appState.selectedScan.y, rx: appState.selectedScan.x)
+    }
+
+    /// What the marks on the pattern stand for; nothing while there are none.
+    @ViewBuilder
+    private func key(_ fit: FitMarks, placement: PatternPlacement, onPicture: Bool) -> some View {
+        let ringed = PatternMarks.ring(placement.radius(appState.probeKernel?.probeRadius)) != nil
+        let entries = PatternFitOverlay.key(
+            strain: fit.strain, template: fit.template, originPoint: fit.originPoint, ellipse: fit.ellipse,
+            originFlagged: fit.originFlagged, ringed: ringed)
+            + (appState.navigation.analysisMode == .disks
+                ? PatternKeyEntry.disks(detected: !appState.currentPeaks.isEmpty, ringed: ringed, labels: !labelledCentres.isEmpty) : [])
+        if !entries.isEmpty { PatternKey(entries: entries, onPicture: onPicture) }
+        if claimedDisksAvailable, showClaimedDisks {
+            PhaseClaimLayer(placement: placement, part: .key(onPicture: onPicture))
+        }
+    }
+
+    /// The colours of the pattern with their numbers.
+    @ViewBuilder
+    private var intensityBar: some View {
+        if let range = appState.patternDisplayedValueRange {
+            // The chip IS the colormap control — click it.
+            PaneColormapChip(pane: .diffraction) {
+                Colorbar(
+                    colormap: appState.patternColormap,
+                    low: range.low,
+                    high: range.high,
+                    unitLabel: logScaleLabel,
+                    gamma: appState.patternGamma
+                )
+            }
         }
     }
 

@@ -15,16 +15,17 @@
 //  `PhaseMappingProduct` beside the run it was built for) and the position's
 //  calibrated peaks.
 //
-//  Visual vocabulary, in keeping with `PatternFitOverlay`, colour on the
-//  marks only:
+//  Visual vocabulary, colour on the marks only:
 //    coloured solid ring = claimed by that phase (the map's own class colour)
 //    light grey ring     = removed as the matrix's
-//    dashed white ring   = unexplained: detected, offered, claimed by nothing
+//    dashed orange ring  = unexplained: detected, offered, claimed by nothing
+//                          (EMSuiteUI's mark for it, the same in both apps)
 //    faint thin ring     = never offered (direct beam / out of range)
-//  With no probe kernel there is no disk radius to draw (`PeakOverlayGeometry`),
+//  With no probe kernel there is no disk radius to draw (`PatternMarks.outline`),
 //  so the same classes are drawn as crosses.
 //
 
+import ShellControls
 import SwiftUI
 #if canImport(DSTEMCore)   // absent when a tools/ harness compiles this file into one module
 import DSTEMCore
@@ -34,27 +35,28 @@ import DiffractoOrientation
 
 // MARK: - Style
 
-/// The look of one claim class. One definition for the rings and the legend.
-private struct ClaimStyle {
+/// The look of one claim class. One definition for the rings and the key.
+nonisolated struct ClaimMark: Equatable, Sendable {
     let color: Color
-    let lineWidth: CGFloat
-    let dash: [CGFloat]
+    var width: CGFloat = PictureLook.markWidth
+    var dash: [CGFloat] = []
+    /// Without the dark edge a mark stays behind the others: for the disks the map never judged.
+    var edged = true
 
-    static let matrix = ClaimStyle(color: Color(white: 0.85), lineWidth: 1.4, dash: [])
-    static let unexplained = ClaimStyle(color: .white, lineWidth: 1.4, dash: [3, 2.5])
-    static let notMatched = ClaimStyle(color: Color(white: 1, opacity: 0.4), lineWidth: 0.8, dash: [])
+    static let matrix = ClaimMark(color: Color(.sRGB, white: 0.85))
+    static let unexplained = ClaimMark(color: SpotMark.unexplained.ink.color, dash: SpotMark.unexplained.dash)
+    static let notMatched = ClaimMark(color: .white.opacity(0.4), width: 1, edged: false)
 
-    static func phase(_ phaseIndex: Int, matrixPhaseIndex: Int) -> ClaimStyle {
+    /// A phase's rings are the broadest, in the colour the phase has in the map.
+    @MainActor static func phase(_ phaseIndex: Int, matrixPhaseIndex: Int) -> ClaimMark {
         let rgb = PhaseMapPresentation.color(phaseIndex: phaseIndex,
                                              matrixPhaseIndex: matrixPhaseIndex)
-        return ClaimStyle(color: Color(red: Double(rgb.r) / 255, green: Double(rgb.g) / 255,
-                                       blue: Double(rgb.b) / 255),
-                          lineWidth: 2.4, dash: [])
+        return ClaimMark(color: Color(.sRGB, red: Double(rgb.r) / 255, green: Double(rgb.g) / 255,
+                                      blue: Double(rgb.b) / 255),
+                         width: PictureLook.selectedMarkWidth)
     }
 
-    var stroke: StrokeStyle { StrokeStyle(lineWidth: lineWidth, dash: dash) }
-
-    static func style(for claim: PhaseDiskClaim, matrixPhaseIndex: Int) -> ClaimStyle {
+    @MainActor static func mark(for claim: PhaseDiskClaim, matrixPhaseIndex: Int) -> ClaimMark {
         switch claim {
         case .notMatched: .notMatched
         case .matrix: .matrix
@@ -64,64 +66,45 @@ private struct ClaimStyle {
     }
 }
 
+extension GraphicsContext {
+    /// The disks of one claim class: rings at `radius`, or crosses where there is none to draw.
+    func drawClaim(_ mark: ClaimMark, at points: [CGPoint], radius: CGFloat?) {
+        let path = PatternMarks.outline(at: points, radius: radius)
+        if mark.edged {
+            strokeOnPicture(path, with: mark.color, width: mark.width, dash: mark.dash)
+        } else {
+            stroke(path, with: .color(mark.color), lineWidth: mark.width)
+        }
+    }
+}
+
 // MARK: - Drawing
 
-/// The rings and their legend. Pure drawing over values.
-///
-/// Two parts, drawn by two layers: the rings sit in the zoomed layer (they belong to
-/// the image), the legend and note in the unzoomed one beside the fit key (P2c, polish
-/// drive 2026-10-04). Inside the zoom transform the legend scaled and moved with the pattern.
-struct PhaseClaimOverlay: View {
-    enum Part: Equatable { case rings, legend }
-
-    let part: Part
+/// The rings. Pure drawing over values.
+struct PhaseClaimRings: View {
     let peaks: [BraggPeak]
     /// One per peak, same order (`PhaseVectorMatcher.claims`).
     let claims: [PhaseDiskClaim]
-    let phaseNames: [String]
     let matrixPhaseIndex: Int
     /// nil when no probe kernel exists: the claims are then drawn as crosses.
     let probeRadius: Float?
-    let patternWidth: Int
-    let patternHeight: Int
-    let box: CGSize
+    let placement: PatternPlacement
 
-    @ViewBuilder
     var body: some View {
-        switch part {
-        case .rings:
-            rings
-        case .legend:
-            legend
-                .padding(6)
-                .frame(width: box.width, height: box.height, alignment: .topTrailing)
-                .allowsHitTesting(false)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Claimed disks")
-                .accessibilityValue(legendText)
-        }
-    }
-
-    private var rings: some View {
+        let ring = PatternMarks.ring(placement.radius(probeRadius))
         Canvas { context, _ in
-            let radius = PeakOverlayGeometry.radius(
-                probeRadius: probeRadius,
-                patternWidth: patternWidth, patternHeight: patternHeight, box: box)
             // Least informative first, so a claimed ring is never hidden
             // under a neighbour's.
             for rank in 0..<4 {
                 for (peak, claim) in zip(peaks, claims) where Self.drawRank(claim) == rank {
-                    let style = ClaimStyle.style(for: claim, matrixPhaseIndex: matrixPhaseIndex)
-                    let c = PeakOverlayGeometry.center(
-                        x: peak.x, y: peak.y,
-                        patternWidth: patternWidth, patternHeight: patternHeight, box: box)
-                    draw(at: c, radius: radius, style: style, in: &context)
+                    context.drawClaim(ClaimMark.mark(for: claim, matrixPhaseIndex: matrixPhaseIndex),
+                                      at: [placement.point(peak.x, peak.y)], radius: ring)
                 }
             }
         }
-        .frame(width: box.width, height: box.height)
+        .pictureMarks()
         .allowsHitTesting(false)
-        // The legend half carries the label and value for the whole overlay.
+        // The key carries the label and value for the whole overlay.
         .accessibilityHidden(true)
     }
 
@@ -133,34 +116,13 @@ struct PhaseClaimOverlay: View {
         case .phase: 3
         }
     }
+}
 
-    private func draw(at c: CGPoint, radius: CGFloat?, style: ClaimStyle,
-                      in context: inout GraphicsContext) {
-        var path = Path()
-        if let r = radius {
-            path.addEllipse(in: CGRect(x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r))
-        } else {
-            let h = PeakOverlay.markerHalfSize
-            path.move(to: CGPoint(x: c.x - h, y: c.y)); path.addLine(to: CGPoint(x: c.x + h, y: c.y))
-            path.move(to: CGPoint(x: c.x, y: c.y - h)); path.addLine(to: CGPoint(x: c.x, y: c.y + h))
-        }
-        // A dark halo first, so a light ring reads on a bright disk.
-        context.stroke(path, with: .color(.black.opacity(0.55)),
-                       style: StrokeStyle(lineWidth: style.lineWidth + 1.6))
-        context.stroke(path, with: .color(style.color), style: style.stroke)
-    }
-
-    // MARK: Legend
-
-    private struct Row: Identifiable {
-        let id: String
-        let label: String
-        let style: ClaimStyle
-        let count: Int
-    }
-
-    /// Only the classes present, phases first, then matrix, unexplained.
-    private var rows: [Row] {
+/// The words of the claims: which class each ring stands for, and how many there are.
+enum PhaseClaimKey {
+    /// Only the classes present, phases first, then matrix, unexplained. In a narrow key the disks the map never judged go first, the
+    /// phases stay longest.
+    static func entries(claims: [PhaseDiskClaim], phaseNames: [String], matrixPhaseIndex: Int) -> [PatternKeyEntry] {
         var phaseCounts: [Int: Int] = [:]
         var matrix = 0, unexplained = 0, notMatched = 0
         for claim in claims {
@@ -171,65 +133,36 @@ struct PhaseClaimOverlay: View {
             case .notMatched: notMatched += 1
             }
         }
-        var out: [Row] = phaseCounts.keys.sorted().map { p in
-            Row(id: "phase\(p)",
-                label: p >= 0 && p < phaseNames.count ? phaseNames[p] : "Phase \(p)",
-                style: .phase(p, matrixPhaseIndex: matrixPhaseIndex),
-                count: phaseCounts[p] ?? 0)
+        func entry(_ mark: ClaimMark, _ name: String, _ count: Int, weight: Int) -> PatternKeyEntry {
+            PatternKeyEntry(sample: .claim(mark), text: "\(name) · \(count)", weight: weight)
+        }
+        var out = phaseCounts.keys.sorted().map { p in
+            entry(.phase(p, matrixPhaseIndex: matrixPhaseIndex), phaseNames.indices.contains(p) ? phaseNames[p] : "Phase \(p)",
+                  phaseCounts[p] ?? 0, weight: 3)
         }
         if matrix > 0 {
-            let name = matrixPhaseIndex >= 0 && matrixPhaseIndex < phaseNames.count
-                ? "\(phaseNames[matrixPhaseIndex]) (matrix)" : "Matrix"
-            out.append(Row(id: "matrix", label: name, style: .matrix, count: matrix))
+            let name = phaseNames.indices.contains(matrixPhaseIndex) ? "\(phaseNames[matrixPhaseIndex]) (matrix)" : "Matrix"
+            out.append(entry(.matrix, name, matrix, weight: 1))
         }
-        if unexplained > 0 {
-            out.append(Row(id: "unexplained", label: "Unexplained", style: .unexplained,
-                           count: unexplained))
-        }
-        if notMatched > 0 {
-            out.append(Row(id: "notMatched", label: "Not matched (direct beam / range)",
-                           style: .notMatched, count: notMatched))
-        }
+        if unexplained > 0 { out.append(entry(.unexplained, "Unexplained", unexplained, weight: 2)) }
+        if notMatched > 0 { out.append(entry(.notMatched, "Not matched (direct beam / range)", notMatched, weight: 0)) }
         return out
-    }
-
-    private var legendText: String {
-        rows.map { "\($0.label) \($0.count)" }.joined(separator: ", ")
-    }
-
-    private var legend: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            ForEach(rows) { row in
-                HStack(spacing: 5) {
-                    Circle()
-                        .strokeBorder(row.style.color, style: row.style.stroke)
-                        .frame(width: 9, height: 9)
-                    Text("\(row.label) · \(row.count)")
-                        .lineLimit(1)
-                }
-            }
-        }
-        .font(.caption2)
-        .foregroundStyle(.white)
-        .padding(.horizontal, 7)
-        .padding(.vertical, 4)
-        .background(Color.black.opacity(0.48), in: RoundedRectangle(cornerRadius: 6))
     }
 }
 
 // MARK: - The layer that feeds it
 
 /// Reads the selected position from the app, rebuilds what Core needs, and
-/// hands `PhaseClaimOverlay` the claims. Shown only while the map is current
+/// hands the rings and the key the claims. Shown only while the map is current
 /// (`!isStale`, same Q scale) — otherwise the rings would be of a different
 /// question than the map's.
 struct PhaseClaimLayer: View {
+    /// The rings stand on the pattern; the key (and the note when there is nothing to ring) where the pane keeps its key.
+    enum Part: Equatable { case rings, key(onPicture: Bool) }
+
     @Environment(AppState.self) private var appState
-    let patternWidth: Int
-    let patternHeight: Int
-    let box: CGSize
-    /// Which half this layer draws (see `PhaseClaimOverlay.Part`); the note belongs to the legend half.
-    let part: PhaseClaimOverlay.Part
+    let placement: PatternPlacement
+    let part: Part
 
     @State private var claims: [PhaseDiskClaim] = []
     /// What `claims` were found for. They are drawn only while it is still what is on screen, so they never colour another position's disks.
@@ -267,31 +200,39 @@ struct PhaseClaimLayer: View {
     var body: some View {
         let fit = appState.fitOverlays
         let peaks = fit.storedPeaksAtSelection
-        Color.clear
-            .frame(width: box.width, height: box.height)
-            .overlay {
-                if let map = appState.phaseMapping.map,
-                   !peaks.isEmpty, claims.count == peaks.count, claimedKey == key {
-                    PhaseClaimOverlay(
-                        part: part,
-                        peaks: peaks, claims: claims,
-                        phaseNames: map.phaseNames, matrixPhaseIndex: map.matrixPhaseIndex,
-                        probeRadius: appState.probeKernel?.probeRadius,
-                        patternWidth: patternWidth, patternHeight: patternHeight, box: box)
-                } else if part == .legend,
-                          let message = displayedNote(patternShowsPosition: fit.patternShowsSelectedPosition,
-                                                      hasPeaks: !peaks.isEmpty) {
-                    Text(message)
-                        .font(.caption2)
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 7).padding(.vertical, 3)
-                        .background(Color.black.opacity(0.48), in: Capsule())
-                        .padding(6)
-                        .frame(width: box.width, height: box.height, alignment: .topTrailing)
+        ZStack {
+            // Always there, so the task below runs while there is nothing to draw yet.
+            Color.clear.frame(width: 0, height: 0)
+            if let map = appState.phaseMapping.map,
+               !peaks.isEmpty, claims.count == peaks.count, claimedKey == key {
+                switch part {
+                case .rings:
+                    PhaseClaimRings(peaks: peaks, claims: claims, matrixPhaseIndex: map.matrixPhaseIndex,
+                                    probeRadius: appState.probeKernel?.probeRadius, placement: placement)
+                case .key(let onPicture):
+                    let entries = PhaseClaimKey.entries(
+                        claims: claims, phaseNames: map.phaseNames, matrixPhaseIndex: map.matrixPhaseIndex)
+                    PatternKey(entries: entries, onPicture: onPicture)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("Claimed disks")
+                        .accessibilityValue(PatternKeyEntry.spoken(entries))
                 }
+            } else if case .key(let onPicture) = part,
+                      let message = displayedNote(patternShowsPosition: fit.patternShowsSelectedPosition,
+                                                  hasPeaks: !peaks.isEmpty) {
+                note(message, onPicture: onPicture)
             }
-            .allowsHitTesting(false)
-            .task(id: key) { await refresh() }
+        }
+        .task(id: key) { await refresh() }
+    }
+
+    @ViewBuilder
+    private func note(_ message: String, onPicture: Bool) -> some View {
+        if onPicture {
+            Text(message).picturePlate().allowsHitTesting(false)
+        } else {
+            Text(message).font(.callout).foregroundStyle(.secondary).lineLimit(1).help(message)
+        }
     }
 
     private func displayedNote(patternShowsPosition: Bool, hasPeaks: Bool) -> String? {

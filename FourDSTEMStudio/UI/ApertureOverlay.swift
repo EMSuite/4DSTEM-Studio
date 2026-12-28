@@ -32,7 +32,7 @@ enum ApertureHandleRules {
     }
 
     /// How far out the parked handle sits, in handle diameters. One diameter put
-    /// the cyan handle exactly touching the centre ⊕, so the two read as one
+    /// the handle exactly touching the centre ⊕, so the two read as one
     /// control; 1.5 leaves a half-diameter (6 pt) gap (owner, 2026-10-04).
     static let parkingDiameters: CGFloat = 1.5
 
@@ -68,16 +68,15 @@ enum ApertureOutline {
                        outer: CGFloat(aperture.outer) * radiusScale, inner: CGFloat(aperture.inner) * radiusScale)
     }
 
-    /// The dark under-stroke beneath every outline (its width) and the line on top (width, opacity); the inner edge's dash.
-    static let haloWidth: CGFloat = 3.5
-    static let haloOpacity = 0.6
-    static let lineWidth: CGFloat = 1.5
-    static let lineOpacity = 0.9
+    /// The dark edge beneath every outline (its width) and the line on top: the pictures' look (`PictureLook`), as every mark has it.
+    static let haloWidth = PictureLook.markWidth + 2 * PictureLook.edge
+    static let haloOpacity = PictureLook.edgeOpacity
+    static let lineWidth = PictureLook.markWidth
+    /// The inner edge of an annulus is dashed, which tells it from the outer one.
     static let innerDash: [CGFloat] = [4, 3]
-    /// The outer edge (and a square or crosshair) and the inner edge of an annulus: the SwiftUI colours the overlay strokes and the
-    /// export resolves in the app's appearance (`FigureColors.scheme`), so a figure carries the variant the pane showed when it was made.
-    static let outerColor = Color.yellow
-    static let innerColor = Color.cyan
+    /// Both edges, a square and a crosshair: the ink of what the reader measures with. The inner edge was cyan, which is the colour of a
+    /// detected disk now; its dash and its place say which edge it is, without a second colour.
+    static let color = MarkInk.measure.color
     /// A point detector's crosshair arm, in view points.
     static let crossArm: CGFloat = 8
     /// A handle's diameter, in view points.
@@ -88,12 +87,11 @@ enum ApertureOutline {
     /// screen at any zoom (drive 15, 2026-10-14: at ×4 the 1.5 pt line drew 6 pt), as `EllipseFitAnnulusOverlay` already does.
     /// Exports draw at zoom 1 and use the constants above.
     struct Strokes: Equatable {
-        let halo: CGFloat, line: CGFloat, dash: [CGFloat], handle: CGFloat, crossArm: CGFloat
+        /// `line` is one point: the handles' own thin edge. The outline's widths are divided by `strokedOnPicture(zoom:)`.
+        let line: CGFloat, handle: CGFloat, crossArm: CGFloat
         init(zoom: CGFloat) {
             let z = zoom.isFinite && zoom > 0 ? zoom : 1
-            halo = ApertureOutline.haloWidth / z
-            line = ApertureOutline.lineWidth / z
-            dash = ApertureOutline.innerDash.map { $0 / z }
+            line = 1 / z
             handle = ApertureOutline.handleDiameter / z
             crossArm = ApertureOutline.crossArm / z
         }
@@ -185,25 +183,20 @@ struct ApertureOverlay: View, Equatable {
 
     // MARK: Shapes
 
-    /// A dark under-stroke beneath every detector outline: a bare yellow line
-    /// vanishes over a bright disk (polish drive 2026-10-01); the halo keeps
-    /// it readable on bright and dark alike. Same hue on top, so nothing about
-    /// the outline's meaning changes.
-    private static let haloColor = Color.black.opacity(ApertureOutline.haloOpacity)
+    /// One edge of the detector over the dark edge every mark has: a bare yellow
+    /// line vanishes over a bright disk (polish drive 2026-10-01).
+    private func edge(_ shape: some Shape, halfWidth: CGFloat, center: CGPoint, dash: [CGFloat] = []) -> some View {
+        shape.strokedOnPicture(ApertureOutline.color, dash: dash, zoom: zoom)
+            .frame(width: halfWidth * 2, height: halfWidth * 2)
+            .position(center)
+    }
 
     @ViewBuilder
     private func circle(center: CGPoint, scaleX: CGFloat, scaleY: CGFloat, radiusScale: CGFloat) -> some View {
         let outer = CGFloat(aperture.outer) * radiusScale
-        Circle()
-            .stroke(Self.haloColor, lineWidth: strokes.halo)
-            .frame(width: outer * 2, height: outer * 2)
-            .position(center)
-        Circle()
-            .stroke(ApertureOutline.outerColor.opacity(ApertureOutline.lineOpacity), lineWidth: strokes.line)
-            .frame(width: outer * 2, height: outer * 2)
-            .position(center)
+        edge(Circle(), halfWidth: outer, center: center)
         centerHandle(center: center, scaleX: scaleX, scaleY: scaleY)
-        handle(color: .yellow)
+        handle(color: ApertureOutline.color)
             .position(x: center.x + outer, y: center.y)
             .gesture(circleRadiusDrag(center: center, scale: radiusScale))
     }
@@ -212,25 +205,10 @@ struct ApertureOverlay: View, Equatable {
     private func annulus(center: CGPoint, scaleX: CGFloat, scaleY: CGFloat, radiusScale: CGFloat) -> some View {
         let inner = CGFloat(aperture.inner) * radiusScale
         let outer = CGFloat(aperture.outer) * radiusScale
-        Circle()
-            .stroke(Self.haloColor, lineWidth: strokes.halo)
-            .frame(width: outer * 2, height: outer * 2)
-            .position(center)
-        Circle()
-            .stroke(ApertureOutline.outerColor.opacity(ApertureOutline.lineOpacity), lineWidth: strokes.line)
-            .frame(width: outer * 2, height: outer * 2)
-            .position(center)
-        Circle()
-            .stroke(Self.haloColor, lineWidth: strokes.halo)
-            .frame(width: inner * 2, height: inner * 2)
-            .position(center)
+        edge(Circle(), halfWidth: outer, center: center)
+        edge(Circle(), halfWidth: inner, center: center, dash: ApertureOutline.innerDash)
             .opacity(aperture.inner > 0 ? 1 : 0.35)
-        Circle()
-            .stroke(ApertureOutline.innerColor.opacity(ApertureOutline.lineOpacity), style: StrokeStyle(lineWidth: strokes.line, dash: strokes.dash))
-            .frame(width: inner * 2, height: inner * 2)
-            .position(center)
-            .opacity(aperture.inner > 0 ? 1 : 0.35)
-        handle(color: .yellow)
+        handle(color: ApertureOutline.color)
             .position(x: center.x + outer, y: center.y)
             .gesture(radiusDrag(center: center, scale: radiusScale, isInner: false))
         // The inner handle at radius 0 sat exactly on the centre handle and
@@ -242,7 +220,7 @@ struct ApertureOverlay: View, Equatable {
             inner: aperture.inner,
             minimum: ApertureHandleRules.parkedMinimum(
                 handleDiameter: strokes.handle, radiusScale: radiusScale))) * radiusScale
-        handle(color: .cyan)
+        handle(color: ApertureOutline.color)
             .position(x: center.x + parked, y: center.y)
             .gesture(radiusDrag(center: center, scale: radiusScale, isInner: true))
         centerHandle(center: center, scaleX: scaleX, scaleY: scaleY)
@@ -252,16 +230,9 @@ struct ApertureOverlay: View, Equatable {
     private func rectangle(center: CGPoint, scaleX: CGFloat, scaleY: CGFloat, radiusScale: CGFloat) -> some View {
         // The mask kernel uses `outer` as the half-extent of a square detector.
         let half = CGFloat(aperture.outer) * radiusScale
-        Rectangle()
-            .stroke(Self.haloColor, lineWidth: strokes.halo)
-            .frame(width: half * 2, height: half * 2)
-            .position(center)
-        Rectangle()
-            .stroke(ApertureOutline.outerColor.opacity(ApertureOutline.lineOpacity), lineWidth: strokes.line)
-            .frame(width: half * 2, height: half * 2)
-            .position(center)
+        edge(Rectangle(), halfWidth: half, center: center)
         centerHandle(center: center, scaleX: scaleX, scaleY: scaleY)
-        handle(color: .yellow)
+        handle(color: ApertureOutline.color)
             .position(x: center.x + half, y: center.y + half)
             .gesture(
                 DragGesture(coordinateSpace: .local)
@@ -284,8 +255,7 @@ struct ApertureOverlay: View, Equatable {
             p.move(to: CGPoint(x: center.x - arm, y: center.y)); p.addLine(to: CGPoint(x: center.x + arm, y: center.y))
             p.move(to: CGPoint(x: center.x, y: center.y - arm)); p.addLine(to: CGPoint(x: center.x, y: center.y + arm))
         }
-        cross.stroke(Self.haloColor, lineWidth: strokes.halo)
-        cross.stroke(ApertureOutline.outerColor.opacity(ApertureOutline.lineOpacity), lineWidth: strokes.line)
+        cross.strokedOnPicture(ApertureOutline.color, zoom: zoom)
         centerHandle(center: center, scaleX: scaleX, scaleY: scaleY)
     }
 
@@ -333,8 +303,8 @@ struct ApertureOverlay: View, Equatable {
         Circle()
             .fill(color)
             .frame(width: strokes.handle, height: strokes.handle)
-            .overlay(Circle().stroke(Color.black.opacity(0.6), lineWidth: strokes.line / ApertureOutline.lineWidth))
-            .shadow(radius: strokes.line / ApertureOutline.lineWidth)
+            .overlay(Circle().stroke(Color.black.opacity(PictureLook.edgeOpacity), lineWidth: strokes.line))
+            .shadow(radius: strokes.line)
     }
 
     private func accessibleSlider(

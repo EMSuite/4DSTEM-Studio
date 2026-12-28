@@ -233,6 +233,17 @@ package nonisolated final class DetectorTrainer: @unchecked Sendable {
         }
     }
 
+    /// The GPU that trains. The iPad Simulator has a Metal device on which `MPSGraphDevice(mtlDevice:)` ends the process, and
+    /// `MPSSupportsMTLDevice` says nothing about it, so the Simulator counts as having none.
+    private static func metal() throws -> (MTLDevice, MTLCommandQueue) {
+        #if targetEnvironment(simulator)
+        throw TrainingError.noMetalDevice
+        #else
+        guard let dev = MTLCreateSystemDefaultDevice(), let queue = dev.makeCommandQueue() else { throw TrainingError.noMetalDevice }
+        return (dev, queue)
+        #endif
+    }
+
     private static func tensorData(_ dev: MPSGraphDevice, _ floats: [Float], _ shape: [NSNumber]) -> MPSGraphTensorData {
         floats.withUnsafeBytes { MPSGraphTensorData(device: dev, data: Data($0), shape: shape, dataType: .float32) }
     }
@@ -251,7 +262,7 @@ package nonisolated final class DetectorTrainer: @unchecked Sendable {
             throw TrainingError.badSample(index: 0, reason: "\(inputs.count) input values is not a whole number of (3, \(S), \(S)) patterns")
         }
         let n = inputs.count / xs
-        guard let dev = MTLCreateSystemDefaultDevice(), let queue = dev.makeCommandQueue() else { throw TrainingError.noMetalDevice }
+        let (dev, queue) = try Self.metal()
         let gdev = MPSGraphDevice(mtlDevice: dev)
         let g = MPSGraph(); let net = DetectorGraph.make(g, activations: .float32)
         let x = g.placeholder(shape: [NSNumber(value: n), 3, NSNumber(value: S), NSNumber(value: S)], dataType: .float32, name: "x")
@@ -280,7 +291,7 @@ package nonisolated final class DetectorTrainer: @unchecked Sendable {
             throw TrainingError.badSample(index: i, reason: "\(s.inputs.count) input values, expected \(xs)")
         }
         try DetectorTraining.admit(availableBytes: availableMemory())
-        guard let dev = MTLCreateSystemDefaultDevice(), let queue = dev.makeCommandQueue() else { throw TrainingError.noMetalDevice }
+        let (dev, queue) = try Self.metal()
         let gdev = MPSGraphDevice(mtlDevice: dev)
         let wts = try DetectorWeights.load(fromPackage: parentPackage)
         let shapes = DetectorWeights.shapes.map { $0.map { NSNumber(value: $0) } }, counts = DetectorWeights.elementCounts

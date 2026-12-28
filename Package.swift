@@ -257,7 +257,6 @@ let package = Package(
                 "ReplayPlanTests.swift",
                 "ReplayRunTests.swift",
                 "RingShellsDoubleDiffractionTests.swift",
-                "RotationPy4DSTEMParityTests.swift",
                 "SessionCalibrationFramePolicyTests.swift",
                 "SessionControlRehydrationTests.swift",
                 "SessionReplayTests.swift",

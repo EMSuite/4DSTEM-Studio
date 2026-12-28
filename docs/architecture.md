@@ -142,7 +142,9 @@ CSV, py4DSTEM `BraggVectors`, calibrated reduced `DataCube` with the recipe.
    `ProductDomain`, a `ProductQuantitativeStatus`, sampling, a flat
    `provenance: [String:String]` and overlays, so UI never infers semantics
    from a display title. `Session/ResultPresentation.swift` (AppState seam 5)
-   owns the live one;
+   owns the live one; how it opens on screen (colour map, the values the bar's
+   ends stand for, contrast window) follows from its `kind` in
+   `Session/ResultLook.swift`, display only, so a run site names no colour;
    `AppState.publishProduct(...)` (`App/AppState+DisplayedResult.swift`) is the one choke
    point that writes it, and `appState.displayedProduct` is the one read
    site every viewer, comparison and export path uses.
@@ -232,7 +234,7 @@ it. Current owners (`FourDSTEMStudio/Session/`): `ACOMSession`, `ACOMWorkflow`,
 `OperationCenter`,
 `PhaseContrastProduct`, `PhaseMapObjectsBridge`, `PhaseMappingProduct`,
 `PrecipitateClassificationProduct`, `PromotionRun`, `QCalibrationRun`,
-`RecentDatasets`, `ReplayPlan`, `ReplayRun`, `ResultPresentation`,
+`RecentDatasets`, `ReplayPlan`, `ReplayRun`, `ResultLook`, `ResultPresentation`,
 `SessionCalibrationFramePolicy`, `SessionGates`, `SessionReplay`,
 `SessionSidecarLocator`, `StrainProduct`, `SystemMonitor`,
 `WorkspaceRecovery`; each with its own `App/AppState+<Feature>.swift`

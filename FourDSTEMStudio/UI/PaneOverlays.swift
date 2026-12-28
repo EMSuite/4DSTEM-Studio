@@ -138,16 +138,17 @@ struct PaneColormapChip<Chip: View>: View {
     private var popoverContent: some View {
         @Bindable var appState = appState
         @Bindable var resultPresentation = appState.resultPresentation
+        let result = appState.resultPresentation
         let selection = pane == .diffraction
             ? $appState.patternColormap
-            : Binding(get: { resultPresentation.resultColormap }, set: { resultPresentation.chooseColormap($0) })
+            : Binding(get: { result.resultColormap }, set: { result.chooseColormap($0) })
         Form {
             // One menu row, not a four-row list: the popover also holds the
             // histogram and gamma, and a full list would push them out of view.
             Section {
                 Picker("Colormap", selection: selection) {
                     // Twilight closes on itself: it is offered only where the values do.
-                    ForEach(pane == .diffraction ? ColormapKind.nonCyclic : resultPresentation.fittingColormaps) { kind in
+                    ForEach(pane == .diffraction ? ColormapKind.nonCyclic : result.fittingColormaps) { kind in
                         Label {
                             Text(kind.displayName)
                         } icon: {
@@ -181,13 +182,13 @@ struct PaneColormapChip<Chip: View>: View {
                 }
             }
             // A map that closes on itself spans its whole turn: there is no window to set.
-            if pane == .result, let image = appState.resultPresentation.resultImage, !resultPresentation.resultColormap.isCyclic {
+            if pane == .result, let image = result.resultImage, !result.resultColormap.isCyclic {
                 Section("Histogram") {
-                    contrastRow(resultPresentation)
+                    contrastRow(result)
                     HistogramView(
                         pixels: image.pixels, version: appState.resultPresentation.resultVersion,
-                        rangeLo: Binding(get: { resultPresentation.handle(\.low) }, set: { resultPresentation.moveHandle(\.low, to: $0) }),
-                        rangeHi: Binding(get: { resultPresentation.handle(\.high) }, set: { resultPresentation.moveHandle(\.high, to: $0) })
+                        rangeLo: Binding(get: { result.handle(\.low) }, set: { result.moveHandle(\.low, to: $0) }),
+                        rangeHi: Binding(get: { result.handle(\.high) }, set: { result.moveHandle(\.high, to: $0) })
                     )
                     .help("Drag the handles to choose which values take the colors. Display only.")
                     AdjustmentSlider(

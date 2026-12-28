@@ -627,7 +627,7 @@ struct ProductComparisonView: View {
     private func panel(_ rendered: ComparisonPanel) -> some View {
         let product = rendered.product
         return VStack(alignment: .leading, spacing: 4) {
-            Text("\(rendered.label) · \(product.displayName)")
+            Text("\(rendered.label) · \(ResultWords.name(product.displayName))")
                 .font(.caption.weight(.semibold)).lineLimit(1)
             GeometryReader { geometry in
                 let size = geometry.size
@@ -699,7 +699,7 @@ struct ProductComparisonView: View {
             // value and actions below land on the colorbar or on nothing. `.contain`, not `.ignore`:
             // the colorbar's range and units are spoken content, so it stays reachable beneath.
             .accessibilityElement(children: .contain)
-            .accessibilityLabel("\(rendered.label) · \(product.displayName)")
+            .accessibilityLabel("\(rendered.label) · \(ResultWords.name(product.displayName))")
             // The pinch has no keyboard or VoiceOver twin otherwise: the same zoom, pan and reset actions as the image
             // panes, acting on the one shared model. (`zoomPanAccessibilityActions` lists "Zoom in", "Zoom out", the four
             // "Pan" actions and "Reset zoom".) The system zoom action maps onto the same step.
@@ -727,6 +727,6 @@ struct ProductComparisonView: View {
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Comparison \(rendered.label), \(product.displayName)")
+        .accessibilityLabel("Comparison \(rendered.label), \(ResultWords.name(product.displayName))")
     }
 }

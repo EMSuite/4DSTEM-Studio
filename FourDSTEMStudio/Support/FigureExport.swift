@@ -193,7 +193,7 @@ extension AppState {
     var figureChoices: [FigureChoice] {
         var out: [FigureChoice] = []
         if resultPresentation.resultImage != nil || resultPresentation.resultRGBA != nil {
-            out.append(FigureChoice(id: FigureChoice.resultID, label: displayedResultName, isDefault: true))
+            out.append(FigureChoice(id: FigureChoice.resultID, label: ResultWords.name(displayedResultName), isDefault: true))
         }
         if displayedPattern != nil {
             out.append(FigureChoice(id: FigureChoice.patternID, label: patternFigureLabel, isDefault: true))
@@ -220,7 +220,7 @@ extension AppState {
     func figurePanels(chosen ids: Set<String>, detector: Bool? = nil) -> [FigurePanel] {
         var panels: [FigurePanel] = []
         if ids.contains(FigureChoice.resultID), let raster = try? resultExportRaster() {
-            panels.append(FigurePanel(label: displayedResultName, image: raster.image,
+            panels.append(FigurePanel(label: ResultWords.name(displayedResultName), image: raster.image,
                                       bar: .ladder(unitsPerDataPixel: raster.sampling, unit: raster.unit), key: resultFigureKey(for: raster)))
         }
         if ids.contains(FigureChoice.patternID), let raster = try? patternExportRaster() {

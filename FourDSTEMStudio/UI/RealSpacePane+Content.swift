@@ -170,7 +170,7 @@ extension RealSpacePane {
             // 1470 pt window).
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .accessibilityElement(children: .contain)
-            .accessibilityLabel(appState.displayedResultName)
+            .accessibilityLabel(ResultWords.name(appState.displayedResultName))
             .accessibilityIdentifier("result.viewer")
             .modifier(CursorAccessibilityValue(
                 model: cursor,

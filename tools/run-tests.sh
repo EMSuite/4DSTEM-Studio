@@ -452,8 +452,9 @@ core_build() (
   return "$rc"
 )
 
-# UI journeys (FourDSTEMStudioUITests): signed build, never part of `unit`. `tools/run-tests.sh ui [Journey ...]`; screenshots are exported
-# from the result bundle into the gate dir (tools/lib/ui-screenshots.sh). The first run asks for Accessibility permission for Xcode Helper.
+# UI journeys (FourDSTEMStudioUITests): signed build, never part of `unit`. CI runs the ones that save and export, nightly and by hand
+# (ci.yml, `saving`). `tools/run-tests.sh ui [Journey ...]`; screenshots are exported from the result bundle into the gate dir
+# (tools/lib/ui-screenshots.sh). The first run asks for Accessibility permission for Xcode Helper.
 ui_tests() (
   local gate="${MAC4DSTEM_GATE_DIR:-${TMPDIR:-/tmp}/mac4dstem-gate}" sha only=()
   sha="$(git -C "$ROOT" rev-parse --short HEAD)"
@@ -466,6 +467,18 @@ ui_tests() (
     for j in "$@"; do [[ "$j" == Performance ]] && j=PerformanceJourney; only+=(-only-testing:FourDSTEMStudioUITests/$j); done
   fi
   cd "$ROOT"
+  # SavingJourney saves beside the scan it opens and exports into that folder (#602): a copy of the scan, in a folder of its own under
+  # /private/tmp, which the app reads and its save panels reach. MAC4DSTEM_UI_SCAN names another scan than the committed one. What
+  # was saved is kept under $gate/ui-saved.
+  local scan="${MAC4DSTEM_UI_SCAN:-$ROOT/FourDSTEMStudioUITests/Fixtures/disk-scan.h5}" saved
+  saved="$(mktemp -d /private/tmp/4dstem-ui-saved.XXXXXX)"
+  trap 'rm -rf "${saved:?}"' EXIT
+  cp "$scan" "$saved/"
+  scan="$saved/${scan:t}"
+  export TEST_RUNNER_MAC4DSTEM_UI_SCAN="$scan"
+  # GitHub's Macs hold no certificate: there the app, its helpers and the journeys are signed to run locally, with the same sandbox.
+  local -a signing=()
+  [[ "${GITHUB_ACTIONS:-}" == true ]] && signing=(CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM=)
   # The UI runner lives in a predictable DerivedData (`$gate/dd-ui`, or MAC4DSTEM_UI_DERIVED_DATA), not Xcode's per-project folder: macOS
   # grants Screen Recording to the runner by where it is, and a runner under ~/Library/Developer/Xcode/DerivedData got "Failed to create
   # screenshot" on 2026-10-22 while the same journeys under another location captured (macTEM's gate does the same).
@@ -474,7 +487,13 @@ ui_tests() (
   lockf -k -t 1200 "${TMPDIR:-/tmp}/macem-ui-tests.lock" \
     xcodebuild test -project "$ROOT/FourDSTEMStudio.xcodeproj" -scheme FourDSTEMStudioUI -configuration Debug \
     -destination 'platform=macOS' -derivedDataPath "${MAC4DSTEM_UI_DERIVED_DATA:-$gate/dd-ui}" -resultBundlePath "$gate/ui.xcresult" "${only[@]}" \
-    SWIFT_OPTIMIZATION_LEVEL=-O -quiet && rc=0 || rc=$?
+    SWIFT_OPTIMIZATION_LEVEL=-O "${signing[@]}" -quiet && rc=0 || rc=$?
+  if [[ -f "$saved/after.h5" ]]; then
+    . "$ROOT/tools/lib/python.sh"
+    resolve_mac4dstem_python "$ROOT" && "$PYTHON_BIN" "$ROOT/tools/lib/check-saved-files.py" "$scan" "$saved" || rc=1
+  fi
+  rm -f "$scan"   # the copy
+  rm -rf "$gate/ui-saved"; cp -R "$saved" "$gate/ui-saved"
   "$ROOT/tools/lib/ui-screenshots.sh" "$gate/ui.xcresult" "$gate/ui-screenshots/$sha" || true
   echo "ui: screenshots in $gate/ui-screenshots/$sha"
   return "$rc"

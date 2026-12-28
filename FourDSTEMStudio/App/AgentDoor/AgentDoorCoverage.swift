@@ -71,6 +71,7 @@ enum AgentDoorCoverage {
         "calibration.notCarried.\\(item.kind.id)": .seen,
         "calibration.notCarried.session": .seen,
         "calibration.originFromBraggPeaks": .tool("run_calibration"),
+        "calibration.originFitScope": .tool("run_calibration"),   // fit_over
         "calibration.probeRadius": .tool("set_probe_radius"),
         "calibration.rScale.filenameConflict": .seen,
         "calibration.spotDistortion": .tool("run_calibration"),

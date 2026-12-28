@@ -180,12 +180,15 @@ package struct CalibrationReadinessReport: Equatable, Sendable {
             // which is the reader who would otherwise over-trust it — the
             // owner's §6a decision, 2026-08-28. Shown whether the fit passed or
             // failed. The RMS is over ALL positions (`judgedOriginResidual`), the excluded ones too, and the row says so (#575).
+            // A fit over a chosen region says how many positions it stands on, always (#452).
+            let region = calibration.origin?.fitRegionCount
+            let positions = region.map { "the \($0) positions of the chosen region" } ?? "all positions"
             if let excluded = calibration.origin?.excludedFraction,
                excluded > Calibration.excludedFractionDisclosureFloor {
-                originDetail += String(
-                    format: " over all positions (%.0f%% of them left out of the fit as outliers)",
-                    Double(excluded) * 100
-                )
+                originDetail += " over " + positions
+                    + String(format: " (%.0f%% of them left out of the fit as outliers)", Double(excluded) * 100)
+            } else if region != nil {
+                originDetail += " over " + positions
             }
             if !calibration.originResidualIsAcceptable {
                 originDetail += " (exceeds probe radius; recalibrate before quantitative use)"

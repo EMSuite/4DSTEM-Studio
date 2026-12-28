@@ -228,6 +228,9 @@ nonisolated extension BraggVectorEMDWriter {
             exported.beamStopCoversBeam = maps.beamStopCoversBeam
             exported.friedelFallbackResidualPixels = maps.friedelFallbackResidualPixels.map { $0 / bin }
             exported.measuredByFriedel = maps.measuredByFriedel
+            if let region = maps.fitRegion, region.count == descriptor.ry * descriptor.rx {
+                exported.fitRegion = options.scanYPositions.flatMap { y in options.scanXPositions.map { x in region[y * descriptor.rx + x] } }
+            }
             output.originMaps = exported
             output.qx0Mean = fittedQX.isEmpty
                 ? output.qx0Mean : fittedQX.reduce(0, +) / Double(fittedQX.count)

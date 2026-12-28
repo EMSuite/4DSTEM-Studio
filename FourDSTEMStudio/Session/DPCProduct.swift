@@ -14,7 +14,7 @@
 //  reference to a sibling owner's state, so a function or computed property
 //  that reads another owner's state cannot become a pure member here:
 //  - `dpcMilliradiansPerDetectorPixel` reads only `calibrationSession` (a
-//    sibling owner) and stays in `AppState.swift`, unchanged.
+//    sibling owner) and stays on `AppState` (`App/AppState+DPCCalibration.swift`).
 //  - `runDPC`, `flipRotation180`, `applyDPCDisplay` read `comField`,
 //    `descriptor`, `calibrationSession`, `aperture`, `navigation`,
 //    `phaseContrast`, `strain`, and call

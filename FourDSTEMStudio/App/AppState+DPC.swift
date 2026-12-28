@@ -4,7 +4,7 @@
 //  the one display-derivation site every DPC mode publishes through.
 //  `dpcDisplay` lives on `Session/DPCProduct.swift`, read here as
 //  `dpc.dpcDisplay`; `dpcMilliradiansPerDetectorPixel` stays on AppState
-//  (see that file's header). `comField` is a plain `var` (not `private`) so
+//  (`AppState+DPCCalibration.swift`). `comField` is a plain `var` (not `private`) so
 //  this extension can read/write it — an extension in a different file
 //  cannot see a `private` stored property declared in AppState.swift.
 //

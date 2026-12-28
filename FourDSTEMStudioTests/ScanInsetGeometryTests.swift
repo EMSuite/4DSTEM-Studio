@@ -153,15 +153,13 @@ final class ScanInsetGeometryTests: XCTestCase {
     /// merge, or a later edit that "simplifies" the size back), which no pure test above can see.
     func testTheInsetViewUsesThePureRule() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-        let url = root.appendingPathComponent("FourDSTEMStudio/UI/ImagePanes.swift")
+        let url = root.appendingPathComponent("FourDSTEMStudio/UI/ScanNavigatorInset.swift")
         guard FileManager.default.fileExists(atPath: url.path) else {
             throw XCTSkip("source tree not beside the tests: \(url.path)")
         }
         let panes = try String(contentsOf: url, encoding: .utf8)
         let begin = try XCTUnwrap(panes.range(of: "struct ScanNavigatorInset: View {"), "the inset view")
-        let tail = panes[begin.lowerBound...]
-        let end = try XCTUnwrap(tail.range(of: "struct RealSpacePane: View {"), "the next view")
-        let view = String(tail[..<end.lowerBound])
+        let view = String(panes[begin.lowerBound...])
 
         XCTAssertTrue(view.contains("ScanNavigatorPlacement.size(rx: image.width, ry: image.height)"),
                       "the frame comes from the rule")

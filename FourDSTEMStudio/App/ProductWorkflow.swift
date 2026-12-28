@@ -144,7 +144,7 @@ nonisolated enum WorkspaceArea: String, CaseIterable, Identifiable, Sendable, Wo
 ///
 /// Lives here, not in `AppState.swift`: it holds no `AppState` dependency,
 /// every presentation table over it is below in `extension AnalysisMode`,
-/// and `AppState.swift` is one of the two files the C5 line budget caps
+/// and `AppState.swift` is one of the two files whose size is watched
 /// (`tools/run-tests.sh`).
 enum AnalysisMode: String, CaseIterable, Identifiable {
     case virtualDetector = "Virtual Det"

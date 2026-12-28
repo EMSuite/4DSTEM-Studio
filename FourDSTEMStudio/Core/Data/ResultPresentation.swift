@@ -321,7 +321,7 @@ package nonisolated struct SessionControlRehydration: Equatable, Sendable {
 
 /// The probe a single-slice run started from, as provenance keys (export, sidecar) and back (saved-control rehydration).
 /// Plain numbers on purpose: this file is compiled alone into `tools/harnesses/result-presentation-test`, so it cannot name the Analysis
-/// type; `PtychographyProbeAberrations` converts at the app seam (`PtychographySettings`, `ResultExport`).
+/// type; `PtychographyProbeAberrations` converts at the app seam (`PtychographySettings`, `ResultProvenance`).
 package nonisolated struct RecordedPtychographyProbe: Equatable, Sendable {
     package struct Term: Equatable, Sendable {
         package var radialOrder: Int

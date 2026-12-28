@@ -642,12 +642,17 @@ enum ProductWorkflow {
             }
             return items
         case .ptychography, .singleslicePtychography:   // shared calibration list, separate state
+            // Parallax reads the origin and never a probe radius (`ParallaxPhysicalCalibration`); single-slice ptychography builds its
+            // probe with one, so with an origin set the row names the radius (#588).
+            let lacksRadiusOnly = mode == .singleslicePtychography && readiness.hasOrigin
+                && !readiness.hasOriginProbe && !readiness.hasTypedPtychographyProbeRadius
             return [
                 TaskPrerequisite(
-                    id: "originProbe", title: "Calibrate the diffraction origin",
-                    isSatisfied: readiness.hasOriginProbe
-                        || mode == .singleslicePtychography && readiness.hasOrigin && readiness.hasTypedPtychographyProbeRadius,
-                    resolution: .prepare
+                    id: "originProbe",
+                    title: lacksRadiusOnly ? "Set the probe radius" : "Calibrate the diffraction origin",
+                    isSatisfied: readiness.hasOriginProbe || readiness.hasOrigin && !lacksRadiusOnly,
+                    resolution: lacksRadiusOnly
+                        ? .taskPanel("Type it under Probe radius in the settings, or run Calibrate Origin in Prepare.") : .prepare
                 ),
                 TaskPrerequisite(
                     id: "rotation", title: "Calibrate the R–Q rotation",

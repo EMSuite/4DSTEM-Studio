@@ -157,4 +157,24 @@ extension AppState {
         return "Computed without an ellipse correction: elliptic distortion of the patterns reads as strain. "
             + "Fit Ellipse in Prepare and run Strain again to remove it."
     }
+
+    /// The note the badge adds while a strain component is shown along the detector's axes because no R–Q rotation is calibrated
+    /// (#589, as the ellipse's in #266). Read from the calibration in force, so measuring the rotation takes it away without a new
+    /// run. The fit residual and the indexed map have no axes.
+    var strainAlongDetectorAxesNote: String? {
+        guard displayedResultKind.hasPrefix("strain"), strain.map != nil, strain.component != .residual, strain.component != .indexed,
+              strainPresentationFrame == .detector else { return nil }
+        return "The components lie along the detector's x and y, not the map's: the R–Q rotation is not calibrated. "
+            + "Measure R–Q Rotation in Prepare turns them without a new run."
+    }
+
+    /// What the strain map's badge names beside its status: a missing ellipse, a missing rotation, and the share of positions
+    /// indexed when it is not all of them. No limit judges that share (#539).
+    var strainBadgeNotes: [String] {
+        guard displayedResultKind.hasPrefix("strain"), let map = strain.map else { return [] }
+        let indexed = Num.fixed(Double(map.indexedFraction) * 100, 0)
+        return [strainWithoutEllipseNote == nil ? nil : "no ellipse",
+                strainAlongDetectorAxesNote == nil ? nil : "detector axes",
+                indexed == Num.fixed(100, 0) ? nil : "\(indexed)% indexed"].compactMap { $0 }
+    }
 }

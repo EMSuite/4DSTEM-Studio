@@ -170,8 +170,9 @@ final class UnsavedResultsQuestionTests: XCTestCase {
         XCTAssertTrue(state.openInFlight, "the reopen went ahead: \(state.statusText)")
     }
 
-    /// A session save that began while the question stood is not cancelled by the answer: Close and Quit are refused as they would
-    /// have been at the start. Mutation: either check removed - red (the window closes, or the app quits, over the write).
+    /// A session save that began while the question stood is not cancelled by the answer: Close, Quit and an open, with or without
+    /// load options, are refused as they would have been at the start. Mutation: any of the checks removed - red (the window closes,
+    /// the app quits or a load begins over the write).
     func testASaveBegunDuringTheQuestionIsNotCutOff() throws {
         let saveName = try XCTUnwrap(SessionSidecarLocator.saveOperationNames.first)
         let state = try withStrain()
@@ -184,6 +185,18 @@ final class UnsavedResultsQuestionTests: XCTestCase {
         XCTAssertNil(state.pendingRunInterruption)
         XCTAssertEqual(state.statusText, "Still saving the session file — close the window when the save finishes")
         state.finishCancellableOperation(save)
+
+        for configure in [false, true] {
+            if configure { state.openFileForConfiguration(url: next) } else { state.openFile(url: next) }
+            XCTAssertEqual(state.pendingRunInterruption, .open(next, configure: configure))
+            let saving = state.beginCancellableOperation(saveName, status: "Saving…")
+            state.confirmRunInterruption()
+            XCTAssertFalse(state.openInFlight, "load options: \(configure)")
+            XCTAssertFalse(saving.isCancelled)
+            XCTAssertTrue(state.sessionSaveIsInFlight)
+            XCTAssertEqual(state.statusText, "Still saving the session file — open \(next.lastPathComponent) when the save finishes")
+            state.finishCancellableOperation(saving)
+        }
 
         RunGuard.enroll(state)
         defer { RunGuard.withdraw(state) }
@@ -244,6 +257,13 @@ final class UnsavedResultsQuestionTests: XCTestCase {
         XCTAssertFalse(state.askBeforeInterruptingRun(.open(file, configure: false)))
         XCTAssertFalse(state.askBeforeInterruptingRun(.open(URL(fileURLWithPath: "/nonexistent/one.msa"), configure: false)))
         XCTAssertNil(state.pendingRunInterruption)
+        // With a run going the spectrum asks about the run, and does not say the map would go too.
+        let spectrum = RunInterruption.open(URL(fileURLWithPath: "/nonexistent/one.msa"), configure: false)
+        let run = state.beginCancellableOperation("Strain mapping", status: "Mapping…")
+        XCTAssertTrue(state.askBeforeInterruptingRun(spectrum))
+        XCTAssertFalse(state.interruptionQuestion(spectrum).message.contains("strain map"), state.interruptionQuestion(spectrum).message)
+        state.dismissRunInterruption()
+        state.finishCancellableOperation(run)
         XCTAssertTrue(state.askBeforeInterruptingRun(.open(next, configure: false)))
     }
 
@@ -328,7 +348,7 @@ final class UnsavedResultsQuestionTests: XCTestCase {
         XCTAssertEqual(RunInterruptionWording.question(open, running: true, operation: "Phase mapping", unsaved: []).message,
                        RunInterruptionWording.message(open, operation: "Phase mapping"), "a run alone keeps its own words (#313)")
         XCTAssertEqual(RunInterruptionWording.question(open, running: false, operation: nil, unsaved: []),
-                       .init(title: "Open next.h5?", message: "The analysis is no longer running.", goAhead: "Open"),
+                       .init(title: "Open next.h5?", message: "Nothing would be lost now.", goAhead: "Open"),
                        "the run ended while the question stood")
     }
 }

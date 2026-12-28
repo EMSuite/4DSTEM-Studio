@@ -20,6 +20,10 @@ extension AppState {
     func openFileForConfiguration(url: URL, preprocess: Bool = false) {
         // A Preprocess source is only read into a sheet, never opened as this window's document.
         if !preprocess, routesOpenToNewWindow(url, configure: true) { return }
+        // As `openFile`: the load's own busy state would hide a save in flight, and Load would cancel it unwritten.
+        if !preprocess, sessionSaveIsInFlight {
+            statusText = "Still saving the session file — open \(url.lastPathComponent) when the save finishes"; return
+        }
         if !preprocess, askBeforeInterruptingRun(.open(url, configure: true)) { return }   // a run or its results would go (#313, #583)
         // Review a6 / owner card D2 (a): a dataset another window holds is refused before this window changes, and
         // the open claims its file while in flight. A Preprocess source is only read — never a session, never its

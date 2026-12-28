@@ -42,16 +42,11 @@ extension AppState {
     }
 
     /// True when the action waits for the question (an analysis runs, or results would be lost); false when it may go ahead now.
-    /// A file that another window holds loses nothing here: that open goes on and is refused with its own sentence. A single
-    /// spectrum (.msa) opens beside the dataset, so it asks about a run only.
+    /// A file that another window holds loses nothing here: that open goes on and is refused with its own sentence.
     @discardableResult
     func askBeforeInterruptingRun(_ action: RunInterruption) -> Bool {
-        var losesResults = !unsavedResults.isEmpty
-        if case .open(let url, _) = action {
-            if OpenDatasetRegistry.refusal(opening: url, by: self) != nil { return false }
-            if url.pathExtension.lowercased() == "msa" { losesResults = false }
-        }
-        guard analysisIsRunning || losesResults else { return false }
+        if case .open(let url, _) = action, OpenDatasetRegistry.refusal(opening: url, by: self) != nil { return false }
+        guard analysisIsRunning || !resultsLost(by: action).isEmpty else { return false }
         if let standing = pendingRunInterruption {   // one question at a time: a quit that waits for its answer keeps it
             if case .open(let url, _) = action, action != standing {
                 statusText = "Answer this window's question first, then open \(url.lastPathComponent) again"
@@ -62,11 +57,21 @@ extension AppState {
         return true
     }
 
-    /// The question's words for what this window would lose now; for Quit, what every window would.
+    /// The results the action would lose now; for Quit, every window's. A single spectrum (.msa) opens beside the dataset and
+    /// loses none, so it asks about a run only.
+    private func resultsLost(by action: RunInterruption) -> [UnsavedWork.Item] {
+        switch action {
+        case .quit: RunGuard.unsavedResults
+        case .open(let url, _) where url.pathExtension.lowercased() == "msa": []
+        case .open, .close: unsavedResults
+        }
+    }
+
+    /// The question's words for what the action would stop and lose now.
     func interruptionQuestion(_ action: RunInterruption) -> RunInterruptionWording.Question {
         let runs = action == .quit && !analysisIsRunning ? RunGuard.runningWindow : analysisIsRunning ? self : nil
         return RunInterruptionWording.question(action, running: runs != nil, operation: runs?.activeOperation,
-                                               unsaved: action == .quit ? RunGuard.unsavedResults : unsavedResults)
+                                               unsaved: resultsLost(by: action))
     }
 
     /// A session-file save is in flight: closing or quitting would cancel it unwritten, so both wait for it, as an open does.
@@ -140,9 +145,9 @@ enum RunInterruptionWording {
         return Question(title: stop.title, message: "\(stop.message) \(also) \(stay)", goAhead: stop.goAhead)
     }
 
-    /// The run ended while the question stood and left nothing that would be lost.
+    /// The run ended, or the results were saved, while the question stood.
     private static func ended(_ action: RunInterruption) -> Question {
-        let message = "The analysis is no longer running."
+        let message = "Nothing would be lost now."
         return switch action {
         case .close: Question(title: "Close the Window?", message: message, goAhead: "Close")
         case .open(let url, _): Question(title: "Open \(url.lastPathComponent)?", message: message, goAhead: "Open")

@@ -476,6 +476,28 @@ extension AppState {
         }
     }
 
+    /// The probe radius the convergence angle, the voltage and the Q scale give (`expectedProbeRadiusPixels`, #511), offered when the
+    /// task has none or one more than 20 % off it (#587). The measured radius is py4DSTEM's `get_probe_size`, which averages the
+    /// disk's radius over thresholds up to its brightest pixels: 20.2 px on a speckled SrTiO3 disk that ends at 27.7 px. py4DSTEM's
+    /// own ptychography takes the convergence angle from the user. nil when there is nothing to offer.
+    func ptychographyExpectedRadiusOffer(locale: Locale = .autoupdatingCurrent) -> (radius: Float, note: String)? {
+        let session = calibrationSession
+        guard let expected = CalibrationReadinessReport.expectedProbeRadiusPixels(
+            convergenceSemiAngleMrad: session.convergenceSemiAngleMrad, voltageKV: session.acceleratingVoltage,
+            calibration: session.calibration) else { return nil }
+        let source = "\(CalibrationUnitConversion.displayNumber(expected, digits: 3, locale: locale))\u{00A0}px"
+        guard let used = ptychographyProbeRadius else {
+            return (Float(expected), "The convergence angle, voltage and Q scale give \(source).")
+        }
+        let departure = Double(used) / expected - 1
+        guard abs(departure) > CalibrationReadinessReport.typedProbeRadiusTolerance else { return nil }
+        let percent = String(format: "%.0f", abs(departure) * 100)
+        let speckle = departure < 0 && ptychography.typedProbeRadiusPixels == nil
+            ? " A disk of uneven brightness can measure too small." : ""
+        return (Float(expected), "This radius is \(percent)\u{00A0}% \(departure < 0 ? "below" : "above") the \(source) that the "
+            + "convergence angle, voltage and Q scale give.\(speckle)")
+    }
+
     /// A recorded run's probe radius back in the task (replay, rewind). The calibration is not touched: a run made before 5.6.0
     /// can carry the virtual detector's radius.
     func restorePtychographyProbeRadius(_ recorded: Float) {

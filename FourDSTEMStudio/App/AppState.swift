@@ -908,10 +908,11 @@ final class AppState {
             + ((completedDiskSummary ?? restoredDiskSummary)?.warnings ?? []).map { "Disk detection: " + $0 }
     }
 
-    /// Why the displayed result's badge reads as it does: its recorded reasons, and the missing ellipse of a strain map. The
+    /// Why the displayed result's badge reads as it does: its recorded reasons, and the missing ellipse or rotation of a strain map. The
     /// badge's tooltip, the inspector and the agent door show this one text; nil when there is nothing to say.
     var displayedStatusNote: String? {
-        let parts = [displayedProduct?.provenance[ProductQuantitativeVerdict.reasonKey], strainWithoutEllipseNote]
+        let parts = [displayedProduct?.provenance[ProductQuantitativeVerdict.reasonKey], strainWithoutEllipseNote,
+                     strainAlongDetectorAxesNote]
             .compactMap { $0 }
         return parts.isEmpty ? nil : parts.joined(separator: " ")
     }

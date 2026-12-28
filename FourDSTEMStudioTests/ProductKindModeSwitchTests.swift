@@ -19,7 +19,7 @@ final class ProductKindModeSwitchTests: XCTestCase {
             valueUnits: "x", quantitativeStatus: .relative, provenance: [:], overlays: [])
     }
 
-    private func strainMap() -> StrainMap {
+    private func strainMap(indexedFraction: Float = 1) -> StrainMap {
         let z = [Float](repeating: 0, count: 4)
         let diag = StrainFitDiagnostics(
             automaticBasis: false, referenceMaskApplied: false, basisObservationCount: 0, basisSupportCount: 0,
@@ -28,7 +28,7 @@ final class ProductKindModeSwitchTests: XCTestCase {
         return StrainMap(width: 2, height: 2, exx: z, eyy: z, exy: z, theta: z,
                          mask: [true, true, true, true], localG1x: z, localG1y: z, localG2x: z, localG2y: z,
                          localResidualPixels: z, refG1: (x: 1, y: 0), refG2: (x: 0, y: 1),
-                         referencePositionCount: 1, indexedFraction: 1, diagnostics: diag)
+                         referencePositionCount: 1, indexedFraction: indexedFraction, diagnostics: diag)
     }
 
     /// Mutation: return .strain for "dpc_" kinds (or drop a prefix) -> red.
@@ -78,6 +78,38 @@ final class ProductKindModeSwitchTests: XCTestCase {
         XCTAssertNotNil(state.strainWithoutEllipseNote)
         state.strain.publish(strainMap(), withoutEllipse: false)
         XCTAssertNil(state.strainWithoutEllipseNote, "a map computed with the ellipse correction carries no note")
+    }
+
+    /// #589: without the R–Q rotation the badge names the detector axes, and the rotation takes the words away without a new run.
+    /// Mutation: the note read from the run instead of the calibration in force, or shown on the fit residual - red.
+    func testAStrainMapAlongTheDetectorAxesSaysSoUntilTheRotationIsKnown() {
+        let state = AppState()
+        state.strain.publish(strainMap(), withoutEllipse: false)
+        state.changeMode(.strain)
+        XCTAssertNil(state.calibrationSession.calibration.rotationRad, "precondition")
+        XCTAssertTrue(state.strainBadgeNotes.contains("detector axes"), "\(state.strainBadgeNotes)")
+        XCTAssertTrue(state.displayedStatusNote?.contains("rotation is not calibrated") == true, state.displayedStatusNote ?? "nil")
+        state.strain.component = .residual
+        XCTAssertFalse(state.strainBadgeNotes.contains("detector axes"), "a residual has no axes")
+        state.strain.component = .exx
+        state.calibrationSession.calibration.rotationRad = 0.2
+        XCTAssertFalse(state.strainBadgeNotes.contains("detector axes"), "\(state.strainBadgeNotes)")
+        XCTAssertNil(state.strainAlongDetectorAxesNote)
+        state.resultPresentation.publish(product("dpc_color"))
+        XCTAssertEqual(state.strainBadgeNotes, [], "another task's result carries none of it")
+    }
+
+    /// The share of positions indexed stands in the badge when it is not all of them. Mutation: the share left out - red.
+    func testTheStrainBadgeNamesTheShareOfPositionsIndexed() throws {
+        let state = AppState()
+        state.calibrationSession.calibration.rotationRad = 0
+        let whole = strainMap()
+        state.strain.publish(whole, withoutEllipse: false)
+        state.changeMode(.strain)
+        XCTAssertEqual(whole.indexedFraction, 1, "fixture")
+        XCTAssertEqual(state.strainBadgeNotes, [])
+        state.strain.publish(strainMap(indexedFraction: 0.54), withoutEllipse: false)
+        XCTAssertEqual(state.strainBadgeNotes, ["54% indexed"])
     }
 
     /// Strain computed, Orientation visited (no orientation map: the strain product is cleared), Strain again: the strain

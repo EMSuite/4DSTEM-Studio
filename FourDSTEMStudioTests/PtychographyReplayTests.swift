@@ -170,6 +170,40 @@ final class PtychographyReplayTests: XCTestCase {
         XCTAssertNil(state.calibrationSession.calibration.probeRadius)
     }
 
+    /// #587: a measured radius far from the one the convergence angle, voltage and Q scale give is named, and that one is offered
+    /// for this task only. 200 kV, 1 mrad and 0.01 Å⁻¹/px give 3.99 px. Red before: the run took 2.6 px without a word.
+    /// Mutation: the comparison turned round (used and expected), or the offer written to the calibration - red.
+    func testARadiusFarFromTheOpticsIsNamedAndTheirsOffered() throws {
+        let state = AppState()
+        let session = state.calibrationSession
+        session.calibration.qPixelSize = 0.01
+        session.calibration.qPixelUnits = "A^-1"
+        session.calibration.probeRadius = 2.6
+        XCTAssertNil(state.ptychographyExpectedRadiusOffer(), "without a convergence angle nothing is expected")
+        session.acceleratingVoltage = 200
+        session.convergenceSemiAngleMrad = 1
+
+        let offer = try XCTUnwrap(state.ptychographyExpectedRadiusOffer(locale: Locale(identifier: "en_US_POSIX")))
+        XCTAssertEqual(offer.radius, 3.987, accuracy: 0.002)
+        XCTAssertEqual(offer.note, "This radius is 35\u{00A0}% below the 3.99\u{00A0}px that the convergence angle, voltage and Q scale "
+            + "give. A disk of uneven brightness can measure too small.")
+        XCTAssertEqual(state.ptychographyProbeRadius, 2.6, "the measured radius stays until the person takes the other")
+        state.ptychography.typedProbeRadiusPixels = offer.radius
+        XCTAssertEqual(state.ptychographyProbeRadius, offer.radius)
+        XCTAssertEqual(session.calibration.probeRadius, 2.6, "the calibration is not touched")
+        XCTAssertNil(state.ptychographyExpectedRadiusOffer())
+
+        state.ptychography.typedProbeRadiusPixels = 6
+        let above = try XCTUnwrap(state.ptychographyExpectedRadiusOffer()).note
+        XCTAssertTrue(above.contains("50\u{00A0}% above"), above)
+        XCTAssertFalse(above.contains("uneven"), above)
+        state.ptychography.typedProbeRadiusPixels = nil
+        session.calibration.probeRadius = 4.4
+        XCTAssertNil(state.ptychographyExpectedRadiusOffer(), "10 % off is within the tolerance")
+        session.calibration.probeRadius = nil
+        XCTAssertEqual(try XCTUnwrap(state.ptychographyExpectedRadiusOffer()).radius, offer.radius, "none measured")
+    }
+
     /// A rewind to an earlier ptychography run puts its controls and its probe
     /// radius back, as a rewind does for detection, strain and ACOM; the later
     /// run's product then reads stale. Red before: `preparedRestore` returned no write for

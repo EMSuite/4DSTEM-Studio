@@ -436,7 +436,8 @@ package struct CalibrationReadinessReport: Equatable, Sendable {
         return radius.isFinite && radius > 0 ? radius : nil
     }
 
-    /// A typed probe radius departs from the optics' by more than this fraction (#511): a typo or a wrong Q scale, flagged.
+    /// A typed probe radius departs from the optics' by more than this fraction (#511): a typo or a wrong Q scale, flagged. Single-slice
+    /// ptychography names a measured one by the same measure (`AppState.ptychographyExpectedRadiusOffer`, #587).
     package static let typedProbeRadiusTolerance = 0.2
 
     package static func make(

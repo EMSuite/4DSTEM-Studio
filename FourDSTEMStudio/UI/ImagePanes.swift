@@ -1001,10 +1001,15 @@ struct RealSpacePane: View {
                 .accessibilityIdentifier("result.statusBadge")
         } else if let status = appState.displayedProduct?.quantitativeStatus {
             let note = appState.displayedStatusNote
-            badge(text: status.rawValue.capitalized + (appState.strainWithoutEllipseNote == nil ? "" : " · no ellipse"),
-                  color: statusColor(status))
-                .help(note ?? "Interpretation status of the displayed result")
-                .accessibilityLabel("Interpretation status: \(status.rawValue.capitalized)" + (note.map { ". " + $0 } ?? ""))
+            // The strain notes make it long: it cuts off before it pushes the header wider than a narrow pane, and its tooltip has all.
+            let text = ([status.rawValue.capitalized] + appState.strainBadgeNotes).joined(separator: " · ")
+            Text(text)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(statusColor(status))
+                .lineLimit(1)
+                .layoutPriority(1)
+                .help([text, note ?? "Interpretation status of the displayed result"].joined(separator: "\n"))
+                .accessibilityLabel("Interpretation status: \(text)" + (note.map { ". " + $0 } ?? ""))
                 .accessibilityIdentifier("result.statusBadge")
         }
     }

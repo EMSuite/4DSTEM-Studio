@@ -63,7 +63,7 @@ final class RotationPy4DSTEMParityTests: XCTestCase {
     }
 
     /// The same field planted in the patterns of a scan with a centre set by hand, with a descan of 1.8 and 2.2 px across it
-    /// (#584): Measure R–Q Rotation takes the plane off first, as py4DSTEM's phase methods do. py4DSTEM 0.14.18's
+    /// (#584, `rotation_one_centre.py`): Measure R–Q Rotation takes the plane off first, as py4DSTEM's phase methods do. Its
     /// `fit_origin(fitfunction="plane")` and the curl objective in float64 give 41.5 degrees, also with the blank pattern of the
     /// second scan masked out of the fit. On the field about the one centre the objective's minimum is at 30.2 degrees, and with
     /// the blank pattern fitted as a shift of zero at 36.2. Mutation: `lessFittedPlane` ignored - red.

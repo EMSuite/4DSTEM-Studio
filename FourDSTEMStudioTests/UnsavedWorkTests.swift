@@ -6,6 +6,7 @@
 
 import XCTest
 import AppKit
+import DiffractoOrientation
 import DSTEMCore
 import DSTEMSession
 @testable import FourDSTEMStudio
@@ -192,6 +193,40 @@ final class UnsavedWorkTests: XCTestCase {
         XCTAssertEqual(quitting.statusText, "\(AppName.display) did not quit: the orientation map is still not in the session file")
     }
 
+    /// The file can keep a picture of a grain map, not the map. The question said so, and Save does not ask about it a second time.
+    /// Mutation: every result asked about again, so that a window with a reconstruction never closes on Save.
+    func testWhatTheFileCannotKeepIsAskedAboutOnce() async throws {
+        func hold(_ state: AppState) throws {
+            state.phaseMapping.publish(try WorkingMapCodecTests.structureRun().map, ranWith: PhaseMappingProduct.RunRecord(
+                phaseSignature: "", reference: PhaseReferenceSettings(), matching: PhaseVectorSettings(), libraryEntryCount: 0,
+                matrixEntryIndex: -1, matrixInPlaneDegrees: .nan, worstChanceMatchPercent: 0, invAngstromPerPixel: 0.02,
+                qScaleIsPhysical: true, peakCount: 5, calibration: .init(calibration: Calibration(), referenceOrigin: (8, 8)),
+                orientationSource: .grains))
+            state.unsavedWork.landed(.grains)
+            XCTAssertEqual(state.unsavedResults, [.strain, .grains], "precondition")
+        }
+        let state = try window("scan.h5")
+        try hold(state)
+        var closed = 0
+        state.closeWindowWithoutAsking = { closed += 1 }
+        _ = state.windowShouldClose()
+        XCTAssertNotNil(state.askedInterruption?.question.save)
+        state.confirmRunInterruption(saving: true)
+        try await waitUntil("the window closes") { closed == 1 }
+        XCTAssertNil(state.pendingRunInterruption)
+        XCTAssertEqual(state.unsavedResults, [.grains])
+
+        let quitting = try window("other.h5")
+        try hold(quitting)
+        RunGuard.enroll(quitting)
+        defer { RunGuard.withdraw(quitting) }
+        var replies: [Bool] = []
+        XCTAssertEqual(RunGuard.shouldTerminate { replies.append($0) }, .terminateLater)
+        quitting.confirmRunInterruption(saving: true)
+        try await waitUntil("an answer") { !replies.isEmpty }
+        XCTAssertEqual(replies, [true], quitting.statusText)
+    }
+
     /// Whatever would replace the dataset waits for a save that is being written: going ahead would cancel it.
     /// Mutation: the save counted as an idle window.
     func testNothingReplacesTheDatasetDuringASave() async throws {
@@ -200,7 +235,7 @@ final class UnsavedWorkTests: XCTestCase {
         for action in [RunInterruption.open(folder.appendingPathComponent("next.h5"), configure: true), .reopenWhole] {
             XCTAssertTrue(state.askBeforeInterruptingRun(action), "\(action)")
             XCTAssertNil(state.pendingRunInterruption, "\(action)")
-            XCTAssertEqual(state.statusText, "Still saving the session file. Try again when the save finishes")
+            XCTAssertTrue(state.statusText.hasPrefix("Still saving the session file — "), state.statusText)
         }
         state.finishCancellableOperation(token)
         XCTAssertFalse(state.askBeforeInterruptingRun(.reopenWhole))
@@ -221,7 +256,7 @@ final class UnsavedWorkTests: XCTestCase {
 
     /// The window that has the file already says so before anything is asked: Save, or losing the map, would be for nothing.
     /// Mutation: the question first.
-    func testAFileAnotherWindowHoldsIsRefusedBeforeTheQuestion() throws {
+    func testAFileAnotherWindowHoldsIsRefusedBeforeTheQuestion() async throws {
         let state = try window("scan.h5"), other = try window("next.h5", unsaved: false)
         defer { for state in [state, other] { OpenDatasetRegistry.withdraw(state) } }
         let next = folder.appendingPathComponent("next.h5")
@@ -229,7 +264,8 @@ final class UnsavedWorkTests: XCTestCase {
             state.errorMessage = nil
             if configure { state.openFileForConfiguration(url: next) } else { state.openFile(url: next) }
             XCTAssertNil(state.pendingRunInterruption, "configure \(configure)")
-            XCTAssertNotNil(state.errorMessage, "configure \(configure)")
+            try await waitUntil("refused, configure \(configure)") { state.errorMessage != nil && !state.openInFlight }
+            XCTAssertNotNil(state.strain.map)
         }
     }
 
@@ -355,6 +391,18 @@ final class UnsavedWorkTests: XCTestCase {
         XCTAssertEqual(refused.message, "The phase map is not in the session file, and closing the window loses it. "
             + "The session file cannot be written now: Cancel, and the Session section of the sidebar says why.")
 
+        let picture = RunInterruptionWording.question(.close, running: false, operation: nil, unsaved: [.ptychography], mayBeSaved: true)
+        XCTAssertEqual(picture, .init(
+            title: "Discard the Results?",
+            message: "The ptychography reconstruction is not in the session file, and closing the window loses it. "
+                + "The session file can only keep a picture of it (Save Current Result to Session).",
+            save: nil, goAhead: "Discard and Close"), "Save would not keep it")
+        let mixed = RunInterruptionWording.question(.quit, running: false, operation: nil, unsaved: [.strain, .parallax], mayBeSaved: true)
+        XCTAssertEqual(mixed.message, "The strain map and the parallax reconstruction are not in the session file, and quitting "
+            + "\(AppName.display) loses them. Saving keeps the strain map. Of the parallax reconstruction the session file can only keep a "
+            + "picture (Save Current Result to Session).")
+        XCTAssertEqual(mixed.save, "Save Session")
+
         let run = RunInterruptionWording.question(.close, running: true, operation: "Phase mapping", unsaved: [], mayBeSaved: true)
         XCTAssertEqual(run, .init(title: "Stop Phase mapping?", message: RunInterruptionWording.message(.close, operation: "Phase mapping"),
                                   save: nil, goAhead: "Stop and Close"), "a run alone is asked about as before")
@@ -434,6 +482,9 @@ final class UnsavedWorkTests: XCTestCase {
         XCTAssertNil(Mac4DSTEMAgentDoor.openRefusal(try window("clean.h5", unsaved: false), discardUnsaved: false))
         let sentence = RunInterruptionWording.doorRefusal(unsaved: [.strain, .phase])
         for part in ["the strain map and the phase map", "save_session", "discard_unsaved"] { XCTAssertTrue(sentence.contains(part), sentence) }
+        let pictures = RunInterruptionWording.doorRefusal(unsaved: [.ptychography])
+        XCTAssertFalse(pictures.contains("save_session"), "it would not keep it: \(pictures)")
+        XCTAssertTrue(pictures.contains("export_result") && pictures.contains("discard_unsaved"), pictures)
     }
 
     /// An open in two steps: what the first was told to discard is not refused again at the second, what landed between them is.

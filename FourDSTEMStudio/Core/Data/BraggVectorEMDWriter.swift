@@ -68,6 +68,8 @@ package nonisolated enum BraggVectorEMDWriter {
         case hotPixelFilterNeedsFinitePixels
         case libraryUnavailable(String)
         case hdf5(String)
+        /// The sandbox does not let this app open the file, although it is there (EPERM): `openFailure`.
+        case notPermitted(String)
         case publishFailed(String)
         /// The file's minimum-reader marker demands a schema newer than this
         /// build understands. A REFUSAL, never a partial restore: the marker
@@ -102,7 +104,7 @@ package nonisolated enum BraggVectorEMDWriter {
                 return "Cannot write or load the session file: \(detail)"
             case .libraryUnavailable(let detail):
                 return "Could not load the bundled HDF5 library: \(detail)"
-            case .hdf5(let operation):
+            case .hdf5(let operation), .notPermitted(let operation):
                 // Not "export failed": the same case is raised on the sidecar
                 // *read* path, where the 2026-08-18 restore failure reported an
                 // export that was never attempted (S1).

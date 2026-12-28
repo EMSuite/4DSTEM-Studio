@@ -107,7 +107,11 @@ final class DatasetLoadCancellationTests: XCTestCase {
         XCTAssertNotNil(state.descriptor)
 
         let recentsBefore = state.recents.entries.map(\.id)
+        state.resultPresentation.setBraggVectors(BraggVectors(scanWidth: 1, scanHeight: 1, peaks: [[]]))
+        state.unsavedWork.landed(.disks)
+        XCTAssertEqual(state.unsavedResults, [.disks], "precondition")
         await state.discardPartialLoad()
+        XCTAssertEqual(state.unsavedResults, [], "the welcome screen has nothing to lose, so no open or quit asks (#583)")
 
         // The welcome screen is driven by `hasDataset`, which is
         // `descriptor?.is4D` — so this is the single condition that decides

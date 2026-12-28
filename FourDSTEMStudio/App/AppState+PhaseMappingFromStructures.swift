@@ -156,7 +156,7 @@ extension AppState {
                 + (Self.distortionResidualWarning(pixels: $0.residualInvAngstrom / scale.invAngstromPerPixel) ?? "")
         }
 
-        if region != nil { sayWhatATrialReplaces(.phase) }
+        if region != nil { sayWhatATrialReplaces(.phase, .grains) }
         phaseMapping.publish(map, ranWith: PhaseMappingProduct.RunRecord(
             phaseSignature: phaseSignature,
             reference: referenceSettings,

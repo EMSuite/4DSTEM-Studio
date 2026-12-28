@@ -33,6 +33,9 @@ extension AppState {
         case .strain: strain.map != nil
         case .orientation: acomSession.orientationMap != nil && acomSession.lastRunScope == .fullScan
         case .phase: phaseMapping.map != nil && phaseMapping.lastSetup != nil && phaseMapping.lastRun?.region == nil
+        case .grains: phaseMapping.map != nil && phaseMapping.lastRun?.orientationSource == .grains
+        case .parallax: phaseContrast.parallaxAlignment != nil
+        case .ptychography: phaseContrast.singleslicePtychography != nil
         }
     }
 
@@ -183,13 +186,14 @@ extension AppState {
         }
     }
 
-    /// A map the window shows and the file does not keep: a trial of a region or a preview, or a map of grains.
+    /// What the window holds and the file does not keep: a trial of a region or a preview, a map of grains, a reconstruction.
     private func sayWhatWasNotSaved(with maps: WorkingMapCodec.Held) {
         var left: [String] = []
         if acomSession.orientationMap != nil, acomSession.lastRunScope != .fullScan { left.append("the orientation preview") }
         if phaseMapping.map != nil, !maps.kinds.contains(.phase) {
-            left.append(phaseMapping.lastRun?.orientationSource == .grains ? "the grain map" : "the phase map of a region")
+            left.append(holds(.grains) ? UnsavedWork.Item.grains.name : "the phase map of a region")
         }
+        left += [UnsavedWork.Item.parallax, .ptychography].filter(holds).map(\.name)
         guard !left.isEmpty else { return }
         activityLog.record("Not in the session file: " + SentenceList.and(left)
             + ". Save Current Result to Session keeps a picture.")

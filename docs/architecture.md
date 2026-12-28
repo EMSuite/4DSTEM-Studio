@@ -114,6 +114,8 @@ share a session, the second keeps its own in `scan.dm4.mac4dstem.h5`.
 File > Save Session (`App/AppState+SaveSession.swift`) writes all of it at once,
 and closing, quitting or opening another file asks first while finished results
 are not in the file (`Session/UnsavedWork.swift`, `App/AppState+RunGuard.swift`).
+Of a grain map and of a parallax or ptychography reconstruction the file can hold
+only a picture, and the question says so.
 A map is stored as columns, each with its SHA-256, plus a header that names the
 view, the run and what it was computed from (`Core/Data/WorkingMapStore.swift`
 holds the file side and no analysis type, `Session/WorkingMapCodec.swift` turns a
@@ -164,8 +166,9 @@ CSV, py4DSTEM `BraggVectors`, calibrated reduced `DataCube` with the recipe.
    the app itself flags about the run. `AppState.quantitativeVerdict` is the
    one rule; it reads the run's snapshot and gives its reasons, which travel
    in provenance as `quantitative_status_reason`. Strain needs a measured,
-   unflagged origin and a detection without warnings; a missing ellipse is
-   named beside the badge. DPC and iDPC need the fitted origin (the DPC angle
+   unflagged origin and a detection without warnings; a missing ellipse, a
+   missing R–Q rotation ("detector axes") and the share of positions indexed
+   are named beside the badge. DPC and iDPC need the fitted origin (the DPC angle
    also the rotation). ACOM angle maps stay "Exploratory" while
    `ACOMAccuracy` says their error is degrees or unmeasured. The rule has no
    threshold of its own: strain's basis RMS, support and condition number are

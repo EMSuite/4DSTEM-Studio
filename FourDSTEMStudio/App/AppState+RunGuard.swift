@@ -36,25 +36,35 @@ extension AppState {
         isBusy && activeOperation != nil && !datasetSession.isLoading && !SessionSidecarLocator.isSaveInFlight(activeOperation)
     }
 
-    /// The unsaved results the action would lose. The recipe that runs after Reopen at Full Extent detects the disks again.
+    /// The unsaved results the action would lose. A single spectrum (.msa) opens beside the dataset and takes nothing; the recipe that
+    /// runs after Reopen at Full Extent detects the disks again.
     func resultsLost(by action: RunInterruption) -> [UnsavedWork.Item] {
-        let detectsAgain = action == .reopenWhole && replay.record.steps.contains { $0.kind == SessionPeakRestore.diskStepKind }
-        return detectsAgain ? unsavedResults.filter { $0 != .disks } : unsavedResults
+        switch action {
+        case .open(let url, _) where url.pathExtension.lowercased() == "msa": []
+        case .reopenWhole where replay.record.steps.contains { $0.kind == SessionPeakRestore.diskStepKind }:
+            unsavedResults.filter { $0 != .disks }
+        case .open, .reopenWhole, .close, .quit: unsavedResults
+        }
+    }
+
+    /// What the action would still lose once Save was the answer: a result the save could not write, or one that landed meanwhile. What
+    /// the file cannot keep at all was named as lost in the question (`asked`), and is not asked about again.
+    func resultsNotAnsweredFor(by action: RunInterruption, asked: UnsavedWork.Stamp) -> [UnsavedWork.Item] {
+        let lost = resultsLost(by: action), landed = unsavedWork.landed(since: asked, among: lost)
+        return lost.filter { $0.isKept || landed.contains($0) }
     }
 
     /// True when the action waits for the question; false when it may go ahead now. While one question is on screen another action
-    /// waits too, and is forgotten: two answers to one dialog could not be told apart.
+    /// waits too, and is forgotten: two answers to one dialog could not be told apart. A file that another window holds takes nothing
+    /// from this one: that open goes on and is refused with its own sentence.
     @discardableResult
     func askBeforeInterruptingRun(_ action: RunInterruption) -> Bool {
+        if case .open(let url, _) = action, OpenDatasetRegistry.refusal(opening: url, by: self) != nil { return false }
         guard pendingRunInterruption == nil else {
             statusText = "Answer the question in this window first"
             return true
         }
-        // Going ahead would cancel the save unwritten. An open from the menu, a close and a quit say so in their own words before this.
-        if sessionSaveIsInFlight {
-            statusText = "Still saving the session file. Try again when the save finishes"
-            return true
-        }
+        if refusesDuringSave(action) { return true }
         guard analysisIsRunning || !resultsLost(by: action).isEmpty else { return false }
         ask(action)
         return true
@@ -78,20 +88,31 @@ extension AppState {
         isBusy && SessionSidecarLocator.isSaveInFlight(activeOperation)
     }
 
-    /// The window's close button or ⌘W (`WindowCloseGuard`): true closes now. Refused during a session-file save.
-    func windowShouldClose() -> Bool {
-        if sessionSaveIsInFlight {
-            statusText = "Still saving the session file — close the window when the save finishes"
-            return false
+    /// Said, and nothing happens. Asked before the question and again at its answer: a save can begin while the question stands.
+    func refusesDuringSave(_ action: RunInterruption) -> Bool {
+        guard sessionSaveIsInFlight else { return false }
+        let what = switch action {
+        case .close: "close the window"
+        case .open(let url, _): "open \(url.lastPathComponent)"
+        case .reopenWhole: "reopen the whole file"
+        case .quit: "quit"
         }
-        return !askBeforeInterruptingRun(.close)
+        statusText = "Still saving the session file — \(what) when the save finishes"
+        return true
     }
+
+    /// The window's close button or ⌘W (`WindowCloseGuard`): true closes now. Refused during a session-file save.
+    func windowShouldClose() -> Bool { !askBeforeInterruptingRun(.close) }
 
     /// The question was answered with going ahead: the run stops, as the window's own close always stopped it (`windowClosed`), the
     /// session is saved when that was the answer, then the action follows. A save that is cancelled or fails keeps everything open.
     func confirmRunInterruption(saving: Bool = false) {
         guard let action = pendingRunInterruption, let asked = askedInterruption else { return }
         pendingRunInterruption = nil
+        if refusesDuringSave(action) {
+            if action == .quit { RunGuard.answerQuit(self, .cancel) }
+            return
+        }
         let landed = saving ? [] : unsavedWork.landed(since: asked.results, among: resultsLost(by: action))
         if !landed.isEmpty || analysisIsRunning && !asked.wasRunning {
             // Not answered for. Asked in the next turn: the dialog that is closing takes its flag back after its button's action.
@@ -99,15 +120,14 @@ extension AppState {
             return
         }
         if action == .quit {
-            RunGuard.answerQuit(self, saving ? .save : .goAhead(asked.results))
+            RunGuard.answerQuit(self, saving ? .save(asked.results) : .goAhead(asked.results))
             return
         }
-        operationCenter.reset()
+        if analysisIsRunning { operationCenter.reset() }
         guard saving else { return goAhead(action) }
         Task {
             guard await saveSession() else { return }
-            // Save was the answer: what the file still does not hold is asked about, not lost.
-            if resultsLost(by: action).isEmpty { goAhead(action) } else { ask(action) }
+            if resultsNotAnsweredFor(by: action, asked: asked.results).isEmpty { goAhead(action) } else { ask(action) }
         }
     }
 
@@ -141,7 +161,7 @@ enum RunInterruptionWording {
     struct Question: Equatable {
         let title: String
         let message: String
-        /// The button that saves first; nil when nothing is unsaved or the session file cannot be written now.
+        /// The button that saves first; nil when a save would keep nothing, or the session file cannot be written now.
         let save: String?
         /// The button that loses what the message names.
         let goAhead: String
@@ -159,9 +179,21 @@ enum RunInterruptionWording {
         var sentences = running ? [message(action, operation: operation)] : []
         sentences.append("\(results.prefix(1).uppercased() + results.dropFirst()) \(several ? "are" : "is") not in the session file, and "
             + "\(consequence(action)) loses \(several ? "them" : "it").")
+        let kept = unsaved.filter(\.isKept), pictures = unsaved.filter { !$0.isKept }
+        guard !kept.isEmpty else {
+            sentences.append("The session file can only keep \(pictures.count > 1 ? "pictures of them" : "a picture of it") "
+                + "(Save Current Result to Session).")
+            return Question(title: running ? title(operation: operation) : "Discard the Results?", message: sentences.joined(separator: " "),
+                            save: nil, goAhead: running ? "Stop and \(verb)" : "Discard and \(verb)")
+        }
         guard !mayBeSaved else {
+            if !pictures.isEmpty {
+                sentences.append("Saving keeps \(UnsavedWork.list(kept)). Of \(UnsavedWork.list(pictures)) the session file can only keep "
+                    + "\(pictures.count > 1 ? "pictures" : "a picture") (Save Current Result to Session).")
+            }
             if action == .reopenWhole {
-                sentences.append("If you save, remove \(several ? "them" : "it") in Results again before you save the whole file’s maps.")
+                sentences.append("If you save, remove \(!pictures.isEmpty ? UnsavedWork.list(kept) : several ? "them" : "it") in Results "
+                    + "again before you save the whole file’s maps.")
             }
             return Question(title: running ? "Stop \(operation ?? "the Running Analysis") and Save the Session?" : "Save the Session?",
                             message: sentences.joined(separator: " "),
@@ -212,8 +244,16 @@ enum RunInterruptionWording {
 
     /// The same for results the session file does not hold.
     static func doorRefusal(unsaved: [UnsavedWork.Item], action: String = "opening another dataset") -> String {
-        "This window holds results that are not in the session file (\(UnsavedWork.list(unsaved))), and \(action) would "
-            + "lose them. Call save_session first, or pass discard_unsaved true when they are not needed."
+        let kept = unsaved.filter(\.isKept), pictures = unsaved.filter { !$0.isKept }
+        let first = switch (kept.isEmpty, pictures.isEmpty) {
+        case (_, true): "Call save_session first"
+        case (true, false): "The session file cannot keep them: write their numbers with export_result first"
+        case (false, false):
+            "Call save_session first, which keeps \(UnsavedWork.list(kept)), and write the numbers of \(UnsavedWork.list(pictures)) with "
+                + "export_result"
+        }
+        return "This window holds results that are not in the session file (\(UnsavedWork.list(unsaved))), and \(action) would "
+            + "lose them. \(first), or pass discard_unsaved true when they are not needed."
     }
 }
 
@@ -223,62 +263,47 @@ enum RunInterruptionWording {
 /// because SwiftUI has no quit confirmation.
 @MainActor
 enum RunGuard {
+    /// With the results the question named.
     enum QuitAnswer: Equatable {
-        case save
-        /// Without saving the results the question named.
+        case save(UnsavedWork.Stamp)
         case goAhead(UnsavedWork.Stamp)
         case cancel
     }
 
-    private final class Entry {
-        weak var state: AppState?
-        weak var window: NSWindow?
-        init(_ state: AppState, window: NSWindow?) { self.state = state; self.window = window }
-    }
+    private final class Entry { weak var state: AppState?; init(_ state: AppState) { self.state = state } }
     private struct Quit {
         let reply: (Bool) -> Void
         var asked: AppState
         var waiting: [AppState]
-        var saving: [AppState] = []
+        var saving: [(state: AppState, results: UnsavedWork.Stamp)] = []
         var answered: [(state: AppState, results: UnsavedWork.Stamp)] = []
     }
     private static var windows: [Entry] = []
     private static var quit: Quit?
 
     static func enroll(_ state: AppState) {
-        let window = entry(state)?.window
         windows.removeAll { $0.state == nil || $0.state === state }
-        windows.append(Entry(state, window: window))
-    }
-
-    /// The window that shows `state`, to bring forward when Quit asks it (`WindowCloseGuard`).
-    static func setWindow(_ window: NSWindow, of state: AppState) {
-        if let entry = entry(state) { entry.window = window } else { windows.append(Entry(state, window: window)) }
+        windows.append(Entry(state))
     }
 
     static func withdraw(_ state: AppState) {
         windows.removeAll { $0.state == nil || $0.state === state }
         guard var current = quit else { return }
         current.waiting.removeAll { $0 === state }
-        current.saving.removeAll { $0 === state }
+        current.saving.removeAll { $0.state === state }
         current.answered.removeAll { $0.state === state }
         quit = current
         if current.asked === state { answerQuit(state, .cancel) }   // its question went with it
     }
 
-    private static func entry(_ state: AppState) -> Entry? { windows.first { $0.state === state } }
-
     /// `applicationShouldTerminate`: quit now, or ask and quit on the answers (`reply`).
     static func shouldTerminate(reply: @escaping (Bool) -> Void) -> NSApplication.TerminateReply {
         let states = windows.compactMap(\.state)
         // A session-file save in flight: quitting would cancel it unwritten. Refused, as an open or a close is.
-        if let saving = states.first(where: \.sessionSaveIsInFlight) {
-            saving.statusText = "Still saving the session file — quit when the save finishes"
-            return .terminateCancel
-        }
+        if states.contains(where: { $0.refusesDuringSave(.quit) }) { return .terminateCancel }
         // A question already on screen is answered first: Quit would take its place, and its action would be lost.
         if let asked = states.first(where: { $0.pendingRunInterruption != nil }) {
-            bringForward(asked)
+            asked.bringWindowForward?()
             return .terminateCancel
         }
         var toAsk = states.filter { !$0.unsavedResults.isEmpty }
@@ -290,14 +315,9 @@ enum RunGuard {
         return .terminateLater
     }
 
-    private static func bringForward(_ state: AppState) {
-        guard let window = entry(state)?.window else { return }
-        if window.isMiniaturized { window.deminiaturize(nil) }
-        window.makeKeyAndOrderFront(nil)
-    }
-
+    /// The window comes forward: a question on a minimized one would leave the quit waiting unseen.
     private static func ask(_ state: AppState) {
-        bringForward(state)
+        state.bringWindowForward?()
         state.ask(.quit)
     }
 
@@ -310,14 +330,14 @@ enum RunGuard {
             return
         }
         switch answer {
-        case .save: current.saving.append(state)
+        case .save(let results): current.saving.append((state, results))
         case .goAhead(let results): current.answered.append((state, results))
         case .cancel: break   // answered above
         }
         // A result that landed in another window since its answer, or in one that had nothing to ask about, was not answered for.
         if current.waiting.isEmpty {
             current.waiting = windows.compactMap(\.state).filter { state in
-                guard !current.saving.contains(where: { $0 === state }) else { return false }
+                guard !current.saving.contains(where: { $0.state === state }) else { return false }
                 let known = current.answered.last { $0.state === state }?.results ?? UnsavedWork.Stamp.none
                 return !state.unsavedWork.landed(since: known, among: state.unsavedResults).isEmpty
             }
@@ -330,13 +350,15 @@ enum RunGuard {
             return
         }
         quit = nil
+        // A save that began in another window since: the app stays until it is written.
+        guard !windows.compactMap(\.state).contains(where: { $0.refusesDuringSave(.quit) }) else { return current.reply(false) }
         for state in windows.compactMap(\.state) where state.analysisIsRunning { state.operationCenter.reset() }
         let (saving, reply) = (current.saving, current.reply)
         guard !saving.isEmpty else { return reply(true) }
         Task {
-            for state in saving {
+            for (state, results) in saving {
                 guard await state.saveSession() else { return reply(false) }
-                let left = state.unsavedResults
+                let left = state.resultsNotAnsweredFor(by: .quit, asked: results)
                 guard left.isEmpty else {
                     let has = left.count > 1 || left == [.disks] ? "are" : "is"
                     state.statusText = "\(AppName.display) did not quit: \(UnsavedWork.list(left)) \(has) still not in the session file"

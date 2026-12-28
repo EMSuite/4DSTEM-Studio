@@ -333,14 +333,17 @@ struct SessionSection: View {
                     .font(.caption)
                     .imageScale(.small)
                     .lineLimit(nil)
-                    .help("Save Session keeps the calibration, the disks and the maps with this dataset, ready to work with when it is opened again.")
+                    .help("Save Session keeps the calibration, the disks and the strain, orientation and phase maps with this dataset, ready to work "
+                          + "with when it is opened again. Of a grain map or a reconstruction it can only keep a picture: Save Current Result to Session.")
                     .accessibilityIdentifier("sidebar.session.unsaved")
-                Button(DatasetMenuWording.saveSession) { PendingEdits.run { await appState.saveSession() } }
-                    .controlSize(.small)
-                    .disabled(!appState.maySaveSession)
-                    .help(appState.isBusy ? "Wait for the running analysis, or stop it first."
-                          : appState.gates.sidecarRewriteRefusal() ?? "File › Save Session (⌘S)")
-                    .accessibilityIdentifier("sidebar.session.save")
+                if items.contains(where: \.isKept) {
+                    Button(DatasetMenuWording.saveSession) { PendingEdits.run { await appState.saveSession() } }
+                        .controlSize(.small)
+                        .disabled(!appState.maySaveSession)
+                        .help(appState.isBusy ? "Wait for the running analysis, or stop it first."
+                              : appState.gates.sidecarRewriteRefusal() ?? "File › Save Session (⌘S)")
+                        .accessibilityIdentifier("sidebar.session.save")
+                }
             }
         }
     }

@@ -56,10 +56,11 @@ extension AppState {
     }
 
     /// Before a trial (a preview, a region) takes the place of a map of the whole scan that no file holds: the Output says it is gone.
-    func sayWhatATrialReplaces(_ item: UnsavedWork.Item) {
-        guard unsavedResults.contains(item) else { return }
-        activityLog.record("This trial takes the place of \(item.name) of the whole scan, which was not in the session file. "
-            + "File > Save Session before a trial keeps it.")
+    func sayWhatATrialReplaces(_ maps: UnsavedWork.Item...) {
+        for item in unsavedResults where maps.contains(item) {
+            activityLog.record("This trial takes the place of \(item.name) of the whole scan, which was not in the session file."
+                + (item.isKept ? " File > Save Session before a trial keeps it." : ""))
+        }
     }
 
     /// What a step's record says of a map that the file keeps.

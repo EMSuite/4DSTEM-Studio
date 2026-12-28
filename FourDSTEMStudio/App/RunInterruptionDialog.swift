@@ -66,12 +66,16 @@ struct WindowCloseGuard: NSViewRepresentable {
             super.viewDidMoveToWindow()
             guard let window else { return }
             window.isDocumentEdited = isEdited
-            RunGuard.setWindow(window, of: appState)
             guard !(window.delegate is CloseProxy) else { return }
             let proxy = CloseProxy(original: window.delegate, appState: appState)
             self.proxy = proxy
             window.delegate = proxy
             appState.closeWindowWithoutAsking = { [weak window] in window?.close() }
+            appState.bringWindowForward = { [weak window] in
+                NSApp.activate()   // Quit from the Dock of a hidden app
+                if window?.isMiniaturized == true { window?.deminiaturize(nil) }
+                window?.makeKeyAndOrderFront(nil)
+            }
         }
     }
 

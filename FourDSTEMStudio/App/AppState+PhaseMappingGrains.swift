@@ -97,6 +97,7 @@ extension AppState {
             calibration: calibrationStamp,
             libraryKMaxInvAngstrom: reach,
             orientationSource: .grains))
+        unsavedWork.landed(.grains)
         guard let map = phaseMapping.map else { return .failed("The run published no map.") }
         recordPhaseMappingRun(map: map, run: phaseMapping.lastRun)
         publishPhaseMapProduct()

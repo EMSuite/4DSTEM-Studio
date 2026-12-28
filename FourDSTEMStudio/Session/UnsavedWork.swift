@@ -1,8 +1,9 @@
 //
 //  UnsavedWork.swift
 //  Role: which finished results of this window are not in the session file yet (#576), so that closing the window, opening another
-//        file in it or quitting can ask first. Only results that take a run to get back count: the detected disks and the strain,
-//        orientation and phase maps. A preview or a map of a region is a trial and does not.
+//        file in it or quitting can ask first (#583). Only results that take a run to get back count, each up to hours of work on a
+//        large scan: the detected disks, the strain, orientation and phase maps, the grain map and the parallax and ptychography
+//        reconstructions. A preview or a map of a region is a trial and does not, nor does what one pass over the patterns gives again.
 //
 //  A result is unsaved from the moment its run lands until a save that carried it has been written. A result restored from the
 //  session is saved by definition. Whether the result is still held is the window's to say (`AppState.unsavedResults`).
@@ -20,7 +21,16 @@ package final class UnsavedWork {
     package nonisolated init() {}
 
     package enum Item: String, CaseIterable, Sendable {
-        case disks, strain, orientation, phase
+        case disks, strain, orientation, phase, grains, parallax, ptychography
+
+        /// Whether the session file keeps the result itself, to work with after a reopen. Of the others it holds a picture with its
+        /// values, when one was saved to Results (#306), and no save settles them.
+        package var isKept: Bool {
+            switch self {
+            case .disks, .strain, .orientation, .phase: true
+            case .grains, .parallax, .ptychography: false
+            }
+        }
 
         package init(_ kind: StoredWorkingMap.Kind) {
             switch kind {
@@ -37,6 +47,9 @@ package final class UnsavedWork {
             case .strain: "the strain map"
             case .orientation: "the orientation map"
             case .phase: "the phase map"
+            case .grains: "the grain map"
+            case .parallax: "the parallax reconstruction"
+            case .ptychography: "the ptychography reconstruction"
             }
         }
     }

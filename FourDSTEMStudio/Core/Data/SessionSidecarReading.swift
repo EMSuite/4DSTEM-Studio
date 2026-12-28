@@ -436,10 +436,13 @@ nonisolated extension BraggVectorEMDWriter {
                 return peak
             }
         }
+        // A failed position has no peaks, so a count above the empty ones is not one: it says nothing then (#569).
+        let failed = ((try? file.stringAttribute(failedPositionsAttribute, at: braggPath)) ?? nil).flatMap { Int($0) } ?? 0
         return StoredPeakGrid(
             vectors: BraggVectors(
                 scanWidth: stored.scan.columns, scanHeight: stored.scan.rows, peaks: peaks,
-                detectionProvenance: provenance
+                detectionProvenance: provenance,
+                failedPatternCount: (0...peaks.count { $0.isEmpty }).contains(failed) ? failed : 0
             ),
             detectorHeight: qShape[0], detectorWidth: qShape[1],
             view: view

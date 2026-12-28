@@ -34,6 +34,10 @@ package nonisolated enum BraggVectorEMDWriter {
     /// another view keeps its own here, so a reopen never draws one crop's disks at another same-size crop's positions.
     /// Additive and safe to ignore: absent, the root's view stands for the grid (every file written before it).
     static let peaksViewAttribute = "mac4dstem_peaks_view"
+    /// On the `braggvectors` group: how many scan positions the detection failed at (#569), a whole number, written when there are
+    /// any. Their peak lists are empty like those of a position without disks, so the file has to say it. Additive and safe to
+    /// ignore: absent, the file does not say (every file written before it, and every run without a failure).
+    static let failedPositionsAttribute = "mac4dstem_failed_positions"
     /// The hand-clicked disk-centre labels (C7 session 4, 2026-09-08), as the
     /// same JSON archived `tools/disk-detector/label_centres.py` writes — one
     /// attribute on the session root, beside calibration. Additive content,
@@ -372,7 +376,6 @@ package nonisolated enum BraggVectorEMDWriter {
         // labels. A non-nil value replaces it.
         diskCentreLabelsJSON: String? = nil,
         supportedSchema: Int = SessionSidecarFormat.currentSchema,
-        workingMaps: [StoredWorkingMap] = [],
         cancellation: AnalysisCancellationToken? = nil,
         progress: (@Sendable (Double) -> Void)? = nil
     ) throws -> String? {
@@ -391,7 +394,6 @@ package nonisolated enum BraggVectorEMDWriter {
                     loadSpecification: loadSpecification, replayRecord: replayRecord, source: source,
                     diskCentreLabelsJSON: diskCentreLabelsJSON,
                     supportedSchema: supportedSchema,
-                    workingMaps: workingMaps,
                     cancellation: cancellation, progress: progress)
     }
 

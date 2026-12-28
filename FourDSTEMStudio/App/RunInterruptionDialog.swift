@@ -1,7 +1,7 @@
 //
 //  RunInterruptionDialog.swift
-//  Role: The question "Stop <analysis>?" before closing the window, opening another file in it or quitting stops a running
-//        analysis (#313). Hosted on the dataset window, like `ReopenWithoutSessionDialog`; the flag it shows is
+//  Role: The question before closing the window, opening another file in it or quitting stops a running analysis (#313) or loses
+//        results the session file does not hold (#576). Its words are `RunInterruptionWording`'s. Hosted on the dataset window, like `ReopenWithoutSessionDialog`; the flag it shows is
 //        `AppState.pendingRunInterruption`. `WindowCloseGuard` asks it for the window's close button and ⌘W.
 //
 
@@ -13,8 +13,9 @@ private struct RunInterruptionDialog: ViewModifier {
 
     func body(content: Content) -> some View {
         let action = appState.pendingRunInterruption
+        let question = action.map(appState.interruptionQuestion)
         content.confirmationDialog(
-            RunInterruptionWording.title(operation: appState.activeOperation),
+            question?.title ?? "",
             isPresented: Binding(
                 get: { appState.pendingRunInterruption != nil },
                 set: { if !$0 { appState.dismissRunInterruption() } }
@@ -22,27 +23,38 @@ private struct RunInterruptionDialog: ViewModifier {
             titleVisibility: .visible,
             presenting: action
         ) { action in
-            Button(RunInterruptionWording.confirmButton(action), role: .destructive) {
-                appState.confirmRunInterruption()
+            let question = appState.interruptionQuestion(action)
+            if let save = question.save {
+                Button(save) { appState.confirmRunInterruption(saving: true) }
+                    .keyboardShortcut(.defaultAction)
             }
+            Button(question.goAhead, role: .destructive) { appState.confirmRunInterruption() }
             Button("Cancel", role: .cancel) { appState.dismissRunInterruption() }
         } message: { action in
-            Text(RunInterruptionWording.message(action, operation: appState.activeOperation))
+            Text(appState.interruptionQuestion(action).message)
         }
+        .background(WindowCloseGuard(appState: appState, isEdited: !appState.unsavedResults.isEmpty)
+            .frame(width: 0, height: 0).accessibilityHidden(true))
     }
 }
 
 /// Asks the window's `AppState` before its close button or ⌘W closes it. AppKit: SwiftUI has no close confirmation, so this view
 /// finds its window and puts a delegate in front of SwiftUI's own that answers `windowShouldClose` and passes every other call on.
+/// It also shows unsaved results where every Mac app does, the dot in the window's close button (`isDocumentEdited`; SwiftUI sets it
+/// for document scenes only).
 struct WindowCloseGuard: NSViewRepresentable {
     let appState: AppState
+    let isEdited: Bool
 
     func makeNSView(context: Context) -> GuardView { GuardView(appState: appState) }
-    func updateNSView(_ view: GuardView, context: Context) {}
+    func updateNSView(_ view: GuardView, context: Context) { view.isEdited = isEdited }
 
     final class GuardView: NSView {
         private let appState: AppState
         private var proxy: CloseProxy?
+        var isEdited = false {
+            didSet { window?.isDocumentEdited = isEdited }
+        }
 
         init(appState: AppState) {
             self.appState = appState
@@ -53,7 +65,10 @@ struct WindowCloseGuard: NSViewRepresentable {
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
-            guard let window, !(window.delegate is CloseProxy) else { return }
+            guard let window else { return }
+            window.isDocumentEdited = isEdited
+            RunGuard.setWindow(window, of: appState)
+            guard !(window.delegate is CloseProxy) else { return }
             let proxy = CloseProxy(original: window.delegate, appState: appState)
             self.proxy = proxy
             window.delegate = proxy
@@ -86,7 +101,7 @@ struct WindowCloseGuard: NSViewRepresentable {
     }
 }
 
-/// Quit (⌘Q) asks the same question while a window runs an analysis (`RunGuard`). AppKit: SwiftUI has no quit confirmation.
+/// Quit (⌘Q) asks the same question of the windows that would lose something (`RunGuard`). AppKit: SwiftUI has no quit confirmation.
 final class Mac4DSTEMAppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         RunGuard.shouldTerminate { sender.reply(toApplicationShouldTerminate: $0) }
@@ -94,9 +109,8 @@ final class Mac4DSTEMAppDelegate: NSObject, NSApplicationDelegate {
 }
 
 extension View {
-    /// Hosts the "Stop <analysis>?" question for `appState`'s window, and asks it before the window closes.
+    /// Hosts the question for `appState`'s window, and asks it before the window closes.
     func runInterruptionDialog(_ appState: AppState) -> some View {
         modifier(RunInterruptionDialog(appState: appState))
-            .background(WindowCloseGuard(appState: appState).frame(width: 0, height: 0).accessibilityHidden(true))
     }
 }

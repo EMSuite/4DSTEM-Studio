@@ -111,7 +111,8 @@ struct LineagePane: View {
 enum ProvenanceKeyLabel {
     /// Keys a reader is not shown (owner, 2026-10-06: no hash or JSON "in the user's face"): the quantification method's JSON
     /// and its full hash stay in the record for the restore and the export; the short `method` key still names the run.
-    static let hiddenKeys: Set<String> = ["method_json", "method_hash"]
+    /// The rule behind the badge is for the restore too (#570); the badge and its reason say what a reader needs.
+    static let hiddenKeys: Set<String> = ["method_json", "method_hash", ProductQuantitativeVerdict.ruleKey]
     static func text(_ key: String) -> String {
         if key == "count_not_indexed" { return "Positions: not indexed" }
         if key == "count_no_peaks" { return "Positions: no peaks" }

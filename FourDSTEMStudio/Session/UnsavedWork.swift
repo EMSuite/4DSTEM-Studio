@@ -10,6 +10,9 @@
 
 import Foundation
 import Observation
+#if canImport(DSTEMCore)   // absent when a tools/ harness compiles this file into one module
+import DSTEMCore
+#endif
 
 @Observable
 package final class UnsavedWork {
@@ -18,6 +21,14 @@ package final class UnsavedWork {
 
     package enum Item: String, CaseIterable, Sendable {
         case disks, strain, orientation, phase
+
+        package init(_ kind: StoredWorkingMap.Kind) {
+            switch kind {
+            case .strain: self = .strain
+            case .orientation: self = .orientation
+            case .phase: self = .phase
+            }
+        }
 
         /// The result in a sentence.
         package var name: String {
@@ -28,6 +39,15 @@ package final class UnsavedWork {
             case .phase: "the phase map"
             }
         }
+    }
+
+    /// Set while an open that the person has already confirmed goes ahead, so that it is not asked about again.
+    @ObservationIgnored package private(set) var isWaived = false
+
+    package func withoutAsking(_ action: () -> Void) {
+        isWaived = true
+        defer { isWaived = false }
+        action()
     }
 
     /// What a save carries, taken when it starts: a run that lands while the file is written stays unsaved.

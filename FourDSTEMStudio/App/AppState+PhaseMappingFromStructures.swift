@@ -176,6 +176,7 @@ extension AppState {
             fitsMatrixDistortion: settings.usesFittedMatrixDistortion,
             matrixDistortion: distortion
         ), structureRun: found, setup: setup)
+        if region == nil { unsavedWork.landed(.phase) }
 
         // What the run found beyond its map goes to the Output pane (control placement, rule 9).
         for line in learned { activityLog.record("Map Phases: " + line) }

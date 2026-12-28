@@ -381,6 +381,7 @@ extension AppState {
         acomSession.lastRunQuality = quality
         acomSession.lastRunSemantics = runSemantics
         acomSession.lastRunCalibration = calibrationStamp
+        if scope == .fullScan { unsavedWork.landed(.orientation) }   // a preview is a trial
         acomSession.lastMatchedPositionCount = workCount
         let elapsed = max(Date().timeIntervalSince(actionStarted), 0.001)
         acomSession.lastEndToEndDuration = elapsed

@@ -21,6 +21,11 @@ package enum ProductQuantitativeStatus: String, Codable, Sendable {
 /// the agent door all read this one verdict: the reasons travel in the product's provenance under `reasonKey`.
 package nonisolated struct ProductQuantitativeVerdict: Sendable {
     package static let reasonKey = "quantitative_status_reason"
+    /// Which rule gave the status, in a result's provenance (#570). Until 5.6.0 strain and DPC were quantitative by their kind alone,
+    /// and a result saved then says nothing here.
+    package static let ruleKey = "quantitative_status_rule"
+    /// The calibration and what the app flagged about the run were looked at (#414, #539).
+    package static let checkedRule = "calibration_checked"
 
     package let status: ProductQuantitativeStatus
     /// Short sentences, each naming what is in the way; empty when the status needs no explanation.
@@ -34,6 +39,22 @@ package nonisolated struct ProductQuantitativeVerdict: Sendable {
     /// A result with physical values: quantitative only when nothing is in the way.
     package init(reasons: [String]) {
         self.init(status: reasons.isEmpty ? .quantitative : .exploratory, reasons: reasons)
+    }
+
+    /// A saved result's badge, and its provenance saying the same: as it was saved, except that a "quantitative" nobody checked is not
+    /// repeated (#570). `verdict` stands in where the result says no status at all.
+    package static func saved(_ provenance: [String: String],
+                              otherwise verdict: ProductQuantitativeVerdict) -> (status: ProductQuantitativeStatus, provenance: [String: String]) {
+        guard let recorded = provenance["quantitative_status"].flatMap(ProductQuantitativeStatus.init) else {
+            return (verdict.status, provenance.merging(verdict.reasonProvenance) { own, _ in own })
+        }
+        guard recorded == .quantitative, provenance[ruleKey] == nil else { return (recorded, provenance) }
+        let unchecked = ProductQuantitativeVerdict(status: .exploratory, reasons: [
+            "An earlier version saved this result as quantitative without recording what it had checked. Run it again to have its "
+                + "calibration checked."])
+        var provenance = provenance.merging(unchecked.reasonProvenance) { _, new in new }
+        provenance["quantitative_status"] = unchecked.status.rawValue
+        return (unchecked.status, provenance)
     }
 
     /// The provenance keys that carry the reasons; none when there are no reasons.

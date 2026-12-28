@@ -128,6 +128,7 @@ nonisolated extension BraggVectorEMDWriter {
             if let json = loadSpecification?.jsonString {
                 groupAttributes[peaksViewAttribute] = json
             }
+            if vectors.failedPatternCount > 0 { groupAttributes[failedPositionsAttribute] = String(vectors.failedPatternCount) }
             // The kit's `.appImageXY` is this app's axis conversion: the peak's x is the detector column, y the row, and py4DSTEM's
             // stored qx is the row.
             let peaks = vectors.peaks.map { cell in

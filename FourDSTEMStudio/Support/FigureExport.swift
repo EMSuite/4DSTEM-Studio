@@ -220,11 +220,15 @@ extension AppState {
         var panels: [FigurePanel] = []
         if ids.contains(FigureChoice.resultID), let raster = try? resultExportRaster() {
             panels.append(FigurePanel(label: currentResultDisplayName, image: raster.image,
-                                      bar: .ladder(unitsPerDataPixel: raster.sampling, unit: raster.unit)))
+                                      bar: .ladder(unitsPerDataPixel: raster.sampling, unit: raster.unit), key: resultFigureKey(for: raster)))
         }
         if ids.contains(FigureChoice.patternID), let raster = try? patternExportRaster() {
             panels.append(FigurePanel(label: patternFigureLabel, image: raster.image, overlays: detector.map { $0 ? detectorOverlay : [] } ?? patternExportOverlays,
-                                      bar: .ladder(unitsPerDataPixel: raster.sampling, unit: raster.unit)))
+                                      bar: .ladder(unitsPerDataPixel: raster.sampling, unit: raster.unit),
+                                      key: patternDisplayedValueRange.map {
+                                          .colorbar(FigureColorbar(low: $0.low, high: $0.high, units: patternIntensityLabel,
+                                                                   colormap: patternColormap, gamma: patternGamma))
+                                      }))
         }
         if hasSpectrumImage, ids.contains(FigureChoice.edsMapsID),
            let content = edx.figureContent(scaleBar: edxRoom.exportScaleBar, regions: edxRoom.exportRegions),
@@ -233,6 +237,20 @@ extension AppState {
         }
         return panels
     }
+
+    /// The result panel's key: a categorical map's legend, else the colorbar of a scalar map. Nil for a colour-coded map without
+    /// one (DPC colour, inverse pole figure), as on the single-image export.
+    private func resultFigureKey(for raster: ResultExportRaster) -> FigurePanelKey? {
+        if let legend = resultFigureLegend(for: raster.product) { return .legend(legend) }
+        return resultDisplayedValueRange.map {
+            .colorbar(FigureColorbar(low: $0.low, high: $0.high, units: currentResultValueUnits,
+                                     colormap: resultPresentation.resultColormap, gamma: resultPresentation.resultGamma,
+                                     masksNoData: raster.masksNoData))
+        }
+    }
+
+    /// What the pattern's colours measure, as the pane's colorbar says it.
+    var patternIntensityLabel: String { logScale ? "intensity · log display" : "intensity" }
 
     /// The machine-readable half of a figure's provenance (the file's description): what it holds and how it was drawn.
     func figureProvenanceRecord(_ panels: [FigurePanel], scale: Int, format: ExportFigureFormat = .png) -> [String: Any] {
@@ -251,7 +269,7 @@ extension AppState {
     func figureImage(chosen ids: Set<String>, scale: Int, detector: Bool? = nil) throws -> (image: CGImage, panels: [FigurePanel]) {
         let panels = figurePanels(chosen: ids, detector: detector)
         guard !panels.isEmpty else { throw SimpleError("Pick at least one image for the figure.") }
-        let plan = FigureLayout.plan(panels.map { ($0.label, $0.image.width, $0.image.height) })
+        let plan = FigureRendering.plan(panels)
         let size = FigureLayout.pixelSize(plan, scale: scale)
         guard max(size.width, size.height) <= FigureLayout.maximumPixels else {
             throw SimpleError("This figure would be \(size.width) \u{00D7} \(size.height) pixels, over the \(FigureLayout.maximumPixels) the export draws. Pick fewer images or a smaller image size.")
@@ -265,7 +283,7 @@ extension AppState {
     func figurePDF(chosen ids: Set<String>, detector: Bool? = nil) throws -> (data: Data, panels: [FigurePanel], width: Int, height: Int) {
         let panels = figurePanels(chosen: ids, detector: detector)
         guard !panels.isEmpty else { throw SimpleError("Pick at least one image for the figure.") }
-        let plan = FigureLayout.plan(panels.map { ($0.label, $0.image.width, $0.image.height) })
+        let plan = FigureRendering.plan(panels)
         let size = FigureLayout.pixelSize(plan, scale: 1)
         guard max(size.width, size.height) <= FigureLayout.maximumPixels else {
             throw SimpleError("This figure would be \(size.width) \u{00D7} \(size.height) points, over the \(FigureLayout.maximumPixels) the export draws. Pick fewer images.")

@@ -532,9 +532,7 @@ struct DiffractionPane: View {
         }
     }
 
-    private var logScaleLabel: String {
-        appState.logScale ? "intensity · log display" : "intensity"
-    }
+    private var logScaleLabel: String { appState.patternIntensityLabel }
 
     // MARK: Pointer readout
 

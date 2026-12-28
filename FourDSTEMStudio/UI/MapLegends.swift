@@ -109,15 +109,15 @@ struct HexagonalIPFLegend: View {
             leftDirection: corners[0].direction,
             rightDirection: corners[1].direction,
             topDirection: corners[2].direction,
-            leftLabel: corners[0].label,
-            topLabel: corners[2].label,
-            rightLabel: corners[1].label,
+            leftLabel: corners[0].barred,
+            topLabel: corners[2].barred,
+            rightLabel: corners[1].barred,
             colorFunction: ACOMCrystalSymmetry.hexagonal.ipfColor(direction:),
             // Wider than the cubic key because the hexagonal indices are four
             // characters.
             labelRowWidth: 142,
             accessibilityLabelText: "Hexagonal inverse pole figure color key: "
-                + "\(corners[0].label) red, \(corners[1].label) green, \(corners[2].label) blue"
+                + "\(corners[0].spoken) red, \(corners[1].spoken) green, \(corners[2].spoken) blue"
         )
     }
 }

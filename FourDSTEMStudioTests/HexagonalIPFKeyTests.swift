@@ -86,4 +86,11 @@ final class HexagonalIPFKeyTests: XCTestCase {
         XCTAssertEqual(Set(corners.map(\.label)).count, 3)
         XCTAssertEqual(Set(corners.map { "\($0.color)" }).count, 3)
     }
+
+    /// On screen a negative index has a bar over it, and VoiceOver says "minus". Mutation: the bar over the next digit - red.
+    func testANegativeIndexHasABarOnScreen() {
+        let corners = ACOMCrystalSymmetry.hexagonalKeyCorners
+        XCTAssertEqual(corners.map(\.barred), ["0001", "21\u{0304}1\u{0304}0", "101\u{0304}0"])
+        XCTAssertEqual(corners.map(\.spoken), ["0 0 0 1", "2 minus 1 minus 1 0", "1 0 minus 1 0"])
+    }
 }

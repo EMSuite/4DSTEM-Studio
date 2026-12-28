@@ -24,6 +24,15 @@ package nonisolated struct HexagonalKeyCorner: Sendable, Equatable {
     package let direction: SIMD3<Double>
     package let label: String
     package let color: SIMD3<Float>
+
+    /// The label with a bar over a negative index, as a crystallographer writes it: "10-10" is "101̄0".
+    package var barred: String { marked { "\($0)\u{0304}" } }
+    /// The label in words, for VoiceOver: "1 0 minus 1 0".
+    package var spoken: String { marked(separator: " ") { "minus \($0)" } }
+
+    private func marked(separator: String = "", _ negative: (Character) -> String) -> String {
+        zip(label, "0" + label).filter { $0.0 != "-" }.map { digit, before in before == "-" ? negative(digit) : String(digit) }.joined(separator: separator)
+    }
 }
 
 /// Explicit symmetry policy for orientation reporting. The built-in presets and the custom editor

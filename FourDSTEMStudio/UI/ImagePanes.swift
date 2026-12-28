@@ -873,7 +873,8 @@ struct RealSpacePane: View {
     // MARK: Header
 
     /// Single-line on purpose: a wrapping title or cursor readout changes the
-    /// header's height, which moves the image. The title yields first.
+    /// header's height, which moves the image. The value under the pointer
+    /// stands whole; a long title and a strain map's badge yield.
     ///
     /// Two layouts, the first that fits wins (`PaneSplit` residual (a)): the
     /// full row, or — below the ~420 pt its `.fixedSize()` controls need —
@@ -1003,11 +1004,13 @@ struct RealSpacePane: View {
         } else if let status = appState.displayedProduct?.quantitativeStatus {
             let note = appState.displayedStatusNote
             // The strain notes make it long: in a narrow pane it cuts off, and its tooltip has all.
-            let text = ([status.rawValue.capitalized] + appState.strainBadgeNotes).joined(separator: " · ")
+            let notes = appState.strainBadgeNotes
+            let text = ([status.rawValue.capitalized] + notes).joined(separator: " · ")
             Text(text)
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(statusColor(status))
                 .lineLimit(1)
+                .fixedSize(horizontal: notes.isEmpty, vertical: false)
                 .help([text, note ?? "Interpretation status of the displayed result"].joined(separator: "\n"))
                 .accessibilityLabel("Interpretation status: \(text)" + (note.map { ". " + $0 } ?? ""))
                 .accessibilityIdentifier("result.statusBadge")

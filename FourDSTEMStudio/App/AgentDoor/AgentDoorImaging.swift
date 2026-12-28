@@ -265,7 +265,8 @@ extension Mac4DSTEMAgentDoor {
     static func reconstructionSettings(of state: AppState) -> [String: Any] {
         var out: [String: Any] = [:]
         for field in ReconstructionField.all { out[field.parameter.name] = field.read(state) }
-        // The settings' sentence about a probe radius far from the one the optics give, and that one (#587); null when they agree.
+        // The settings' sentence about a probe radius far from the one the optics give (#587), null when they agree, and that
+        // one, null also when it is more than half the detector.
         let offer = state.ptychographyExpectedRadiusOffer(locale: textLocale)
         out["ptycho_probe_radius_note"] = AgentJSON.orNull(offer?.note)
         out["ptycho_expected_probe_radius_px"] = AgentJSON.number(offer?.radius)

@@ -6,8 +6,8 @@
 // once the journey has passed, reads the written files back with h5py (tools/lib/check-saved-files.py): the numbers before and after the
 // reopening are the same, and are the detector's own sum over the scan. CI runs it on GitHub's Macs, nightly and by hand, on a public
 // scan of a twinned nanowire (.github/workflows/ci.yml, `saving`).
-// The same scan has diffraction disks as strong as its beam, so a second journey calibrates its origin and saves it, and the script
-// compares the saved origin with py4DSTEM's (#608).
+// On the same scan the search for the origin once started on a Bragg disk, so a second journey calibrates its origin and saves it, and
+// the script compares the saved origin with py4DSTEM's (#608).
 //
 // Not covered: that the app may still read the session after a restart. Xcode signs a sandboxed app built for testing so that it may
 // read every file, so a lost permission would not show here. Writing has no such leave: it goes through the panels.

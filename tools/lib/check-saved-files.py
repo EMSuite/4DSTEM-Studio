@@ -20,8 +20,11 @@ import numpy as np
 KIND = "virtual_annulus"
 
 # The mean origin (row, column) of py4DSTEM 0.14.18's `get_origin` with `fit_origin`'s plane, in pixels, and the farthest the app's may
-# lie from it. On the nanowire the app's was 0.18 px away on 28 Dec 2026, and 1.57 px when its search started at the brightest square.
-ORIGINS = {"twinned_nanowire": ((71.317, 71.846), 0.5)}
+# lie from it. On the nanowire CuboKit's search, run on Linux on 28 Dec 2026, ended 0.18 px away; with its former start, the brightest
+# square, 1.57 px. The limit also refuses an origin that never searched: from the detector's middle the passes end 0.44 px away.
+# This is agreement, not truth: with the probe radius both measure here the origin is about 1 px off the beam's middle (#611). When
+# #611 mends the radius, this number changes.
+ORIGINS = {"twinned_nanowire": ((71.317, 71.846), 0.3)}
 
 
 def text(value):

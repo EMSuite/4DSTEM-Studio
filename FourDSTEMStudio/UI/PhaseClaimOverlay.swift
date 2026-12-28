@@ -336,8 +336,10 @@ struct PhaseClaimLayer: View {
             let calibrated = appState.calibratedBraggVectors(raw, descriptor: descriptor, positions: [scan])
             // The peaks exactly as the run was handed them (`runPhaseMappingFromStructures`: the calibrated phase scan).
             let peaks = calibrated.vectors.peaks[scan].map(\.phaseScanPosition)
-            guard let listed = PhaseMappingProduct.claimsInListOrder(
-                structureRun.claims(at: scan, peaks: peaks), matrixSlot: matrixSlot,
+            // Off the main actor (#304): the kit replays the position. A newer key cancels this task, and its answer is dropped.
+            let replayed = await Task.detached(priority: .userInitiated) { structureRun.claims(at: scan, peaks: peaks) }.value
+            guard !Task.isCancelled, let listed = PhaseMappingProduct.claimsInListOrder(
+                replayed, matrixSlot: matrixSlot,
                 candidateSlots: slots.indices.filter { !slots[$0].isMatrix }) else { return }
             claims = listed
             claimedPeakCount = peaks.count
@@ -358,10 +360,15 @@ struct PhaseClaimLayer: View {
             run.matrixEntryIndex >= 0 && run.matrixEntryIndex < library.entries.count
             ? library.entries[run.matrixEntryIndex] : nil
         let peaks = calibrated.vectors.peaks[scan].map(\.phaseScanPosition)
-        claims = PhaseVectorMatcher.claims(
-            peaks: peaks, originX: origin.x, originY: origin.y,
-            invAngstromPerPixel: run.invAngstromPerPixel, settings: run.matching,
-            matrixEntry: matrixEntry, result: map.results[scan], library: library)
+        let scale = run.invAngstromPerPixel, matching = run.matching, result = map.results[scan]
+        let found = await Task.detached(priority: .userInitiated) {
+            PhaseVectorMatcher.claims(
+                peaks: peaks, originX: origin.x, originY: origin.y,
+                invAngstromPerPixel: scale, settings: matching,
+                matrixEntry: matrixEntry, result: result, library: library)
+        }.value
+        guard !Task.isCancelled else { return }
+        claims = found
         claimedPeakCount = peaks.count
     }
 }

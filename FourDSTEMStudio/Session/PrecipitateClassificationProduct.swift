@@ -50,7 +50,7 @@ package final class PrecipitateClassificationProduct {
 
     /// True while a classification is computing off the main actor.
     package private(set) var isComputing = false
-    private var generation = 0
+    @ObservationIgnored private var generation = 0
 
     /// Publish a spatial result computed by whichever route produced it —
     /// today, `AppState.publishPrecipitateClassificationFromPhaseMap()`.

@@ -59,12 +59,12 @@ final class ResultLookTests: XCTestCase {
         let low = ends.low + Double(window.low), high = ends.low + Double(window.high)
         XCTAssertEqual(high, 0.012, accuracy: 1e-6); XCTAssertEqual(low, -0.012, accuracy: 1e-6)
         XCTAssertEqual(ResultLook.shareBeyond(picture, low: low, high: high), 2.0 / 2_000, accuracy: 1e-9)
-        XCTAssertEqual(ResultLook.beyondText(2.0 / 2_000), "0.1 % of the points lie beyond")
+        XCTAssertEqual(ResultLook.beyondText(2.0 / 2_000), "\(0.1.formatted()) % of the points lie beyond", "in the reader's own number format")
     }
 
     /// The limit is a number a person can read. Mutation: rounded to the nearest, or a power of ten off - red.
     func testTheLimitIsRoundedUpToTwoDigits() {
-        for (value, rounded) in [(0.00594, 0.006), (0.0232, 0.024), (0.024, 0.024), (0.0999, 0.1), (1.21, 1.3), (12, 12), (1_234, 1_300), (0, 0)] {
+        for (value, rounded) in [(0.00594, 0.006), (0.0232, 0.024), (0.024, 0.024), (0.0999, 0.1), (1.21, 1.3), (12, 12), (1_234, 1_300), (0, 0), (Double(Float(10) * 0.001), 0.01)] {
             XCTAssertEqual(ResultLook.roundedUp(value), rounded, "\(value)")
         }
     }
@@ -79,7 +79,7 @@ final class ResultLookTests: XCTestCase {
         let score = ResultLook.of(kind: "acom_full_score").window(of: image([0, 1, 100]), colormap: .viridis)
         XCTAssertEqual(score.low, 0); XCTAssertEqual(score.high, 1)
         XCTAssertNil(ResultLook.beyondText(0))
-        XCTAssertEqual(ResultLook.beyondText(0.000_2), "Under 0.1 % of the points lie beyond")
+        XCTAssertEqual(ResultLook.beyondText(0.000_2), "Under \(0.1.formatted()) % of the points lie beyond")
         XCTAssertEqual(ResultLook.beyondText(0.25), "25 % of the points lie beyond")
     }
 
@@ -196,5 +196,8 @@ final class ResultWindowTests: XCTestCase {
         shown.replaceProduct(product("dpc_angle", [0, 1]))
         XCTAssertEqual(shown.resultColormap, .twilight, "a map read from a session opens as the run that made it did")
         XCTAssertEqual(shown.resultVersion, version, "the caller owns the bump")
+        // Its two ends are one colour, so no window and no gamma takes them apart.
+        shown.displayRangeLo = 0.2; shown.resultGamma = 2
+        XCTAssertEqual(shown.displayRangeLo, 0); XCTAssertEqual(shown.displayRangeHi, 1); XCTAssertEqual(shown.resultGamma, 1)
     }
 }

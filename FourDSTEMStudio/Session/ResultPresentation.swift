@@ -58,8 +58,9 @@ package final class ResultPresentation {
         get { window.high }
         set { adjustment.window = (window.low, newValue) }
     }
+    /// 1 on a cyclic map: a gamma would take its two ends apart.
     package var resultGamma: Float {
-        get { adjustment.gamma }
+        get { resultColormap.isCyclic ? 1 : adjustment.gamma }
         set { adjustment.gamma = newValue }
     }
     package var inspectQualityField = false
@@ -199,8 +200,8 @@ package final class ResultPresentation {
 
     // MARK: The contrast window
 
-    /// The window in use, as parts of the scale.
-    private var window: (low: Float, high: Float) { adjustment.window ?? openingWindow }
+    /// The window in use, as parts of the scale. A cyclic map always spans its whole turn: a window would take its two ends apart.
+    private var window: (low: Float, high: Float) { resultColormap.isCyclic ? (0, 1) : adjustment.window ?? openingWindow }
 
     /// The window the product opens with. Quantiles of a bounded sample, taken once for each version and colour map.
     private var openingWindow: (low: Float, high: Float) {
@@ -216,7 +217,7 @@ package final class ResultPresentation {
     package var opensWithAPart: Bool { openingWindow != (0, 1) }
 
     package var contrast: ResultContrast {
-        guard let window = adjustment.window, window != openingWindow else { return .automatic }
+        guard !resultColormap.isCyclic, let window = adjustment.window, window != openingWindow else { return .automatic }
         return window == (0, 1) ? .fullRange : .byHand
     }
 

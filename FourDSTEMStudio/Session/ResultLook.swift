@@ -74,11 +74,10 @@ package nonisolated struct ResultLook: Equatable, Sendable {
         if ["strain_exx", "strain_eyy", "strain_exy", "strain_theta"].contains(kind) {
             return ResultLook(family: .signed, opening: .limit(strainQuantile))
         }
+        if kind.hasPrefix("idpc_") || ["parallax_corrected_phase", "parallax_depth"].contains(kind) { return ResultLook(family: .signed) }
         // An object's phase is wrapped too, but a thin specimen spans a few tenths of a radian: over a full turn it would be one flat
-        // colour. It stays on the signed map, its zero in the middle.
-        if kind.hasPrefix("idpc_") || ["parallax_corrected_phase", "parallax_depth", "ptychography_object_phase"].contains(kind) {
-            return ResultLook(family: .signed)
-        }
+        // colour. It opens on the signed map, its zero in the middle; Twilight, which spans the turn, is there to pick for a thick one.
+        if kind == "ptychography_object_phase" { return ResultLook(family: .signed, turn: -Double.pi...Double.pi) }
         if kind == "ptychography_probe_phase" { return ResultLook(family: .cyclic, turn: -Double.pi...Double.pi) }
         if kind == "dpc_angle" { return ResultLook(family: .cyclic, turn: 0...(2 * Double.pi)) }
         // These three planes hold parts of a turn (`OrientationMapAnalysis`), 0 to 1. The middle Euler angle does not repeat.
@@ -155,7 +154,8 @@ package nonisolated struct ResultLook: Equatable, Sendable {
         // 0.024000000000000004.
         let power = pow(10, Double(abs(exponent)))
         let digits = exponent < 0 ? value * power : value / power
-        let whole = (digits - 1e-9 * digits).rounded(.up)
+        // A hair less: 0.01 as a 32-bit number lies just above 0.01, and is not 0.011.
+        let whole = (digits - 1e-6 * digits).rounded(.up)
         return exponent < 0 ? whole / power : whole * power
     }
 
@@ -186,8 +186,8 @@ package nonisolated struct ResultLook: Equatable, Sendable {
     package static func beyondText(_ share: Double) -> String? {
         guard share > 0 else { return nil }
         let percent = share * 100
-        let number = percent < 0.1 ? "Under 0.1" : Num.fixed(percent, percent < 10 ? 1 : 0)
-        return "\(number) % of the points lie beyond"
+        if percent < 0.1 { return "Under \(0.1.formatted()) % of the points lie beyond" }
+        return "\(percent.formatted(.number.precision(.fractionLength(percent < 10 ? 1 : 0)))) % of the points lie beyond"
     }
 
     /// The share of the image's points whose value lies outside `low` to `high`, 0 to 1.

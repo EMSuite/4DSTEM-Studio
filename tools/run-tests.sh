@@ -243,6 +243,7 @@ inventory() {
   (( ${#macemui_sources} )) || echo "  NOTE  no EMSuiteUI sources ($ROOT/../EMSuiteUI/Sources, $ROOT/.build/checkouts/EMSuiteUI/Sources); run swift package resolve"
   for id in $(grep -rhoE '"[a-z][A-Za-z]*\.[A-Za-z][A-Za-z0-9.]*"' "$ROOT/FourDSTEMStudioUITests" 2>/dev/null | tr -d '"' | sort -u); do
     [[ "$id" == workspace.* || "$id" == task.* || "$id" == detector.preset.* || "$id" == edx.export.* || "$id" == *.xcresult ]] && continue   # built from an enum raw value in the source
+    [[ "$id" == *.h5 || "$id" == *.png || "$id" == *.csv ]] && continue   # a file SavingJourney writes
     # the window shell's identifiers (toolbar, sidebar, inspector frames) are EMSuiteUI's (MacEMUI until 2026-11) since 2026-10-22
     # EMSuiteUI: the sibling checkout on the developer's Mac, else the copy `swift package resolve` puts in .build/checkouts (CI).
     grep -rqF "\"$id\"" "$ROOT/FourDSTEMStudio" "${macemui_sources[@]}" 2>/dev/null || { echo "  MISSING identifier $id"; rc=1; }
@@ -488,6 +489,14 @@ ui_tests() (
     xcodebuild test -project "$ROOT/FourDSTEMStudio.xcodeproj" -scheme FourDSTEMStudioUI -configuration Debug \
     -destination 'platform=macOS' -derivedDataPath "${MAC4DSTEM_UI_DERIVED_DATA:-$gate/dd-ui}" -resultBundlePath "$gate/ui.xcresult" "${only[@]}" \
     SWIFT_OPTIMIZATION_LEVEL=-O "${signing[@]}" -quiet && rc=0 || rc=$?
+  # A journey name that matches no test passes with nothing run, and a red SavingJourney has said why itself.
+  local ran
+  ran="$(xcrun xcresulttool get test-results summary --path "$gate/ui.xcresult" --format json 2>/dev/null \
+    | /usr/bin/python3 -I -c 'import json, sys; print(json.load(sys.stdin).get("totalTestCount", 0))' 2>/dev/null)" || ran=0
+  if (( rc == 0 && ${ran:-0} == 0 )); then echo "ui: no journey ran (${*:-all})"; rc=1; fi
+  if (( rc == 0 )) && [[ $# -eq 0 || " $* " == *" all "* || " $* " == *" SavingJourney"* ]] && [[ ! -f "$saved/after.h5" ]]; then
+    echo "ui: SavingJourney passed and left no after.h5 in $saved"; rc=1
+  fi
   if [[ -f "$saved/after.h5" ]]; then
     . "$ROOT/tools/lib/python.sh"
     resolve_mac4dstem_python "$ROOT" && "$PYTHON_BIN" "$ROOT/tools/lib/check-saved-files.py" "$scan" "$saved" || rc=1

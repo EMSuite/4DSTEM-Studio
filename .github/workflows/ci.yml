@@ -31,7 +31,8 @@
 # queues the runner behind it. Dispatch CI on a branch to run it before merging,
 # and on main before a tag.
 # `saving` drives the app on the runner's screen (`tools/run-tests.sh ui`): save, reopen, export. It runs when `scientific` does;
-# a dispatch with `only-saving` runs it without the other two.
+# a dispatch with `only-saving` runs it without the other two. That run reports `unit (XCTest)` as skipped on the commit it ran on, which
+# GitHub counts as passed: never use it on the head of a pull request that still waits for its `unit`.
 # `kit boundary` is a plain grep and runs on Linux, off the macOS runner queue.
 #   * `tools/run-tests.sh scientific`  — every harness in that script's
 #     `scientific` array (the array is the roster; no count is stated here so
@@ -78,7 +79,7 @@
 #   * Diagnostic probes (bragg-spacing-probe, residency-sweep, real-acom-benchmark,
 #     training-dataset-campaign, acom-groundtruth) — no longer in the repo; they
 #     gated nothing and needed gitignored data or hand-supplied input.
-#   * On-screen verification — done by hand with the built app. No runner can stand in for it; the
+#   * On-screen verification — done by hand with the built app. No runner can stand in for it (`saving` drives two journeys, no more); the
 #     scripted checklist this line used to name was retired 2026-09-03 and is
 #     archived as visual-acceptance-checklist-2026-09-03.md.
 #
@@ -422,6 +423,17 @@ jobs:
             fi
             displayplacer list | grep -E '^Resolution:' || true
           fi
+      - name: Toolchain on record
+        run: |
+          sw_vers
+          xcode-select -p
+          xcodebuild -version
+      - name: Ensure the Metal toolchain component
+        run: |
+          if ! xcrun -sdk macosx metal --version >/dev/null 2>&1; then
+            sudo xcodebuild -downloadComponent MetalToolchain
+          fi
+          xcrun -sdk macosx metal --version
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"

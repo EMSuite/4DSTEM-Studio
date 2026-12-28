@@ -44,7 +44,7 @@ class Journey: XCTestCase {
             try body()
             // The app's own window, never the whole screen: the desk around it is not the test's to keep.
             let window = app.windows.firstMatch
-            guard window.exists else { return }   // no window, no picture: never the whole screen
+            guard app.state != .notRunning, window.exists else { return }   // no window, no picture: never the whole screen
             let shot = XCTAttachment(screenshot: window.screenshot())
             shot.name = name
             shot.lifetime = .keepAlways

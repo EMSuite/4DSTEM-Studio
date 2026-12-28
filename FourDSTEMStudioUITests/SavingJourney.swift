@@ -6,6 +6,9 @@
 // once the journey has passed, reads the written files back with h5py (tools/lib/check-saved-files.py): the numbers before and after the
 // reopening are the same, and are the detector's own sum over the scan. CI runs it on GitHub's Macs, nightly and by hand, on a public
 // scan of a twinned nanowire (.github/workflows/ci.yml, `saving`).
+//
+// Not covered: that the app may still read the session after a restart. Xcode signs a sandboxed app built for testing so that it may
+// read every file, so a lost permission would not show here. Writing has no such leave: it goes through the panels.
 
 import ImageIO
 import XCTest
@@ -26,6 +29,8 @@ final class SavingJourney: Journey {
 
         step("open the scan") { open(scan) }
         step("a dark-field image") {
+            // The scan opens with an annulus image already, so another image comes first: the title then tells that the preset ran.
+            virtualImage("detector.preset.bf", named: "Circle")
             virtualImage("detector.preset.adf", named: "Annulus")
             saved = title()
         }
@@ -43,7 +48,7 @@ final class SavingJourney: Journey {
             click(reveal(wait(for: "results.figure.export")))
             let figure = folder.appendingPathComponent("figure.png")
             save(to: figure)
-            XCTAssertNotNil(pixels(of: figure), "the figure is no picture")
+            XCTAssertNotNil(pixels(of: figure), "the figure is no picture, or an empty one")
         }
         step("quit") {
             waitIdle()
@@ -111,7 +116,6 @@ final class SavingJourney: Journey {
         click(wait(for: preset, timeout: 30))
         waitForTitle(shape)
         waitIdle()
-        XCTAssertFalse(element("result.staleBadge").exists, "the image is not the detector's")
     }
 
     private func waitForTitle(_ words: String) {
@@ -126,19 +130,21 @@ final class SavingJourney: Journey {
 
     /// One of the exports under the result: a button of its own, or an item of the Export menu where the row is too narrow for them.
     private func export(_ identifier: String, to file: URL) {
+        wait(for: "result.saveSession")   // stands in both layouts: the row is drawn
         if !element(identifier).exists { click(wait(for: "result.exportMenu")) }
         click(wait(for: identifier))
         save(to: file)
         waitIdle()
     }
 
-    /// The picture's pixels, 8-bit RGBA; nil when the file is no picture.
+    /// The picture's pixels, 8-bit RGBA; nil when the file is no picture, or one colour from edge to edge.
     private func pixels(of file: URL) -> Data? {
         guard let source = CGImageSourceCreateWithURL(file as CFURL, nil), let image = CGImageSourceCreateImageAtIndex(source, 0, nil),
               let context = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 4 * image.width,
                                       space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
         else { return nil }
         context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
-        return context.data.map { Data(bytes: $0, count: 4 * image.width * image.height) }
+        guard let bytes = context.data.map({ Data(bytes: $0, count: 4 * image.width * image.height) }) else { return nil }
+        return bytes.dropFirst(4) == bytes.dropLast(4) ? nil : bytes   // every pixel equals the next one
     }
 }

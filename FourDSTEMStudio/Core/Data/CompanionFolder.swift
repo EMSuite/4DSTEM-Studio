@@ -42,20 +42,34 @@ package nonisolated enum CompanionFolder {
                   FileManager.default.fileExists(atPath: raw.path), !canOpen(raw.path) else { return nil }
             return Need(description: "the EMPAD header of \(raw.lastPathComponent)", folder: url.deletingLastPathComponent())
         case "h5":
-            // By the names the detector gives, without HDF5: this runs on the main actor. A scan step may be in `scan.h5`.
             let name = url.lastPathComponent, end = "_master.h5"
             guard name.lowercased().hasSuffix(end) else { return nil }
-            let folder = url.deletingLastPathComponent(), base = name.dropLast(end.count)
-            let beside = ["\(base)_data_000001.h5", "\(base).h5"].map { folder.appendingPathComponent($0).path }
-                .filter { FileManager.default.fileExists(atPath: $0) }
-            // A renamed master names data files that cannot be guessed here: ask when the folder cannot be listed, as for `hdr`.
-            let hidden = beside.isEmpty ? (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) == nil
-                : !beside.allSatisfy(canOpen)
-            guard hidden else { return nil }
+            let data = arinaDataFiles(named: url)
+            guard !data.isEmpty else { return nil }                      // it holds its own patterns, or is no such scan
+            // A scan step may be in `scan.h5` beside `scan_master.h5`.
+            let folder = url.deletingLastPathComponent()
+            let beside = (data + ["\(name.dropLast(end.count)).h5"]).map { folder.appendingPathComponent($0).path }
+            guard beside.contains(where: { FileManager.default.fileExists(atPath: $0) && !canOpen($0) }) else { return nil }
             return Need(description: "the master file of a DECTRIS ARINA scan (the patterns are in its _data_ files)", folder: folder)
         default:
             return nil
         }
+    }
+
+    /// The data files an ARINA master names. HDF5 keeps the name of a linked file as plain text between two zero bytes: they are found
+    /// by it, because this runs on the main actor and before the HDF5 library may open the file.
+    package static func arinaDataFiles(named master: URL) -> [String] {
+        // The largest public master is 8 MB; a file far above that holds more than names.
+        guard let file = try? FileHandle(forReadingFrom: master), let bytes = try? file.read(upToCount: 64 << 20) else { return [] }
+        var names: [String] = [], from = bytes.startIndex
+        while let end = bytes.range(of: Data(".h5\0".utf8), in: from..<bytes.endIndex) {
+            from = end.upperBound
+            let last = end.upperBound - 1, first = max(bytes.startIndex, last - 255)
+            guard let zero = bytes[first..<last].lastIndex(of: 0), let name = String(bytes: bytes[(zero + 1)..<last], encoding: .utf8),
+                  !name.contains("/"), !names.contains(name) else { continue }
+            names.append(name)
+        }
+        return names
     }
 
     /// The raw file an EMPAD XML names (`<raw_file filename="…">`), resolved against the XML's folder; nil when it names none.

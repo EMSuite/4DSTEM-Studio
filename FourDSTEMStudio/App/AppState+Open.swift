@@ -58,12 +58,14 @@ extension AppState {
                     if accessed { url.stopAccessingSecurityScopedResource() }
                     return
                 }
+                // The file with the data (an EMPAD .xml names its .raw), and every file of a scan that has several.
                 let size = (try? FileManager.default
-                    .attributesOfItem(atPath: url.path)[.size]) as? NSNumber
+                    .attributesOfItem(atPath: source.filePath)[.size]) as? NSNumber
+                let scan = reader as? DetectorScanReader
                 let pending = PendingLoad(
                     source: source, reader: reader, url: url,
                     accessedSecurityScope: accessed,
-                    fileByteCount: size?.intValue
+                    fileByteCount: scan == nil ? size?.intValue : scan?.fileByteCount
                 )
                 pending.heldElsewhere = residency.bytesHeldElsewhere()
                 let pendingEpoch = datasetSession.epoch
@@ -340,6 +342,7 @@ extension AppState {
     /// session, so it escalates to the modal path regardless of which stage
     /// surfaced it.
     func presentComputeFailure(_ error: Error) {
+        if error is CompanionFolderAccess.Declined { present(error); return }   // the user's own Cancel is not a failure
         if SessionGates.isDataSourceFailure(error) {   // moved here, C7 session 4 (budget)
             present(error)
             return

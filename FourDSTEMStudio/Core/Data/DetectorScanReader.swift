@@ -26,6 +26,8 @@ package actor DetectorScanReader: FourDDataSource {
     /// The disk watch, opened BEFORE the kit opens the file. A blockfile is mapped: without the watch a read after its disk went
     /// ends the app. The ARINA files are read: there the watch only words the refusal.
     private let liveness: MappingLiveness
+    /// The bytes of the scan's files together: a master file alone is a few MB beside data files of many GB.
+    package nonisolated let fileByteCount: Int?
     /// THE LATCH (as `DM4Reader`): set by the first read that finds the disk gone, never cleared.
     private var diskGone = false
 
@@ -45,7 +47,9 @@ package actor DetectorScanReader: FourDDataSource {
         if !scan.maskedPixels.isEmpty {
             notes.append("The detector masks \(scan.maskedPixels.count) of its pixels: where they hold no count they read as 0.")
         }
-        self.init(path: path, signal: scan.signal, datasetPath: "/entry/data", format: "ARINA",
+        let folder = URL(fileURLWithPath: path).deletingLastPathComponent()
+        let files = [path] + ((try? ArinaReader.dataFileNames(path: path)) ?? []).map { folder.appendingPathComponent($0).path }
+        self.init(path: path, files: files, signal: scan.signal, datasetPath: "/entry/data", format: "ARINA",
                   // The detector writes one pattern per chunk.
                   chunkShape: [1, 1, shape[2], shape[3]], maskedPixels: scan.maskedPixels, liveness: watch, notes: notes)
     }
@@ -59,13 +63,15 @@ package actor DetectorScanReader: FourDDataSource {
         if scan.storedPatterns < positions {
             notes.append("The file ends after \(scan.storedPatterns) of its \(positions) patterns: the missing ones read as 0.")
         }
-        self.init(path: path, signal: scan.signal, datasetPath: "/NanoMEGAS/blo", format: "blockfile",
+        self.init(path: path, files: [path], signal: scan.signal, datasetPath: "/NanoMEGAS/blo", format: "blockfile",
                   chunkShape: nil, maskedPixels: [], liveness: watch, notes: notes)
     }
 
-    private init(path: String, signal: FormatoLazySignal, datasetPath: String, format: String, chunkShape: [Int]?, maskedPixels: [Int],
-                 liveness: MappingLiveness, notes: [String]) {
+    private init(path: String, files: [String], signal: FormatoLazySignal, datasetPath: String, format: String, chunkShape: [Int]?,
+                 maskedPixels: [Int], liveness: MappingLiveness, notes: [String]) {
         self.path = path
+        let sizes = files.map { (try? FileManager.default.attributesOfItem(atPath: $0)[.size]) as? NSNumber }
+        fileByteCount = sizes.contains(nil) ? nil : sizes.reduce(0) { $0 + ($1?.intValue ?? 0) }
         array = signal.array
         self.maskedPixels = maskedPixels
         self.liveness = liveness

@@ -194,6 +194,7 @@ extension AppState {
         if let pending = promotionRun.pendingLoad, pending.preprocess == nil {
             var open = Mac4DSTEMAgentDoor.reductionSummary(pending.configuration)
             open["file"] = pending.url.lastPathComponent
+            open["opening_note"] = AgentJSON.orNull(pending.source.openingNote)
             open["preview_ready"] = pending.preview != nil
             open["refusal"] = AgentJSON.orNull(pending.directBeamRefusal ?? pending.refusalReason)
             snapshot["pending_open"] = open

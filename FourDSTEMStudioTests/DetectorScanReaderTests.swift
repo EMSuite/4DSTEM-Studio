@@ -39,6 +39,7 @@ final class DetectorScanReaderTests: XCTestCase {
         XCTAssertEqual(source.shape, [3, 4, 24, 40])
         XCTAssertEqual(source.dtypeDescription, "uint16 (ARINA)")
         XCTAssertEqual((source.filePath as NSString).lastPathComponent, "wide_master.h5")
+        XCTAssertEqual(wide.fileByteCount, 19_744 + 9323 + 8622, "the master and its two data files")
         let voltage = await AcceleratingVoltage.kilovolts(from: wide)
         XCTAssertEqual(voltage, 200)
         let none = await wide.pixelCalibration()
@@ -194,8 +195,8 @@ final class DetectorScanReaderTests: XCTestCase {
     /// The scan step may be in `<name>.h5`, and the data files of a renamed master have names that only the master knows.
     /// Mutation: look at the first data file only - red.
     func testTheFolderIsAskedForTheStepFileAndARenamedMaster() throws {
-        try copy(["square_master.h5", "square.h5"])
-        let step = directory.appendingPathComponent("square.h5"), master = directory.appendingPathComponent("square_master.h5")
+        try copy(["square_master.h5", "square_data_000001.h5", "square.h5"])
+        let step = directory.appendingPathComponent("square.h5"), data = directory.appendingPathComponent("square_data_000001.h5"), master = directory.appendingPathComponent("square_master.h5")
         XCTAssertNil(CompanionFolder.need(for: master))
         try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: step.path)
         XCTAssertNotNil(CompanionFolder.need(for: master))
@@ -203,15 +204,22 @@ final class DetectorScanReaderTests: XCTestCase {
 
         let renamed = directory.appendingPathComponent("grain 3_master.h5")
         try FileManager.default.moveItem(at: master, to: renamed)
-        XCTAssertNil(CompanionFolder.need(for: renamed), "the folder can be listed")
-        try FileManager.default.setAttributes([.posixPermissions: 0o300], ofItemAtPath: directory.path)   // its files open, it does not list
-        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: directory.path) }
+        XCTAssertNil(CompanionFolder.need(for: renamed), "its data file opens")
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: data.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: data.path) }
         XCTAssertNotNil(CompanionFolder.need(for: renamed))
+
+        // A file of that name that points to no other file is no such scan: nobody is asked for anything.
+        let other = directory.appendingPathComponent("square_data_master.h5")
+        try FileManager.default.copyItem(at: fixtures.appendingPathComponent("square_data_000001.h5"), to: other)
+        XCTAssertNil(CompanionFolder.need(for: other))
+        XCTAssertEqual(CompanionFolder.arinaDataFiles(named: fixtures.appendingPathComponent("wide_master.h5")),
+                       ["wide_data_000001.h5", "wide_data_000002.h5"])
     }
 
     /// Mutation: read on without asking whether the disk is there, or ask again after it was gone - red.
     func testAReadAfterTheDiskWentSaysSo() async throws {
-        final class Disk: @unchecked Sendable { var isThere = true }   // set between awaited reads only
+        nonisolated final class Disk: @unchecked Sendable { var isThere = true }   // set between awaited reads only
         let blockfile = try writeBlockfile("disk.blo", rows: 2, columns: 2, side: 8, step: (1, 1))
         for name in ["wide_master.h5", "disk.blo"] {
             let disk = Disk(), watch = MappingLiveness { disk.isThere }

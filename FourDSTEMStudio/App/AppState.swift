@@ -602,6 +602,9 @@ final class AppState {
     /// Owner: the run guard (`AppState+RunGuard.swift`, #313). The question asked before closing the window, opening another file
     /// or quitting stops a running analysis or loses results; nil when none is asked.
     var pendingRunInterruption: RunInterruption?
+
+    /// The look into a file that may hold spectra, before anything is asked (`askBeforeOpening`); the next open ends it.
+    @ObservationIgnored var openLook: OpenLook?
     /// The results that took a run to get, for that question (#583): each full run reports its own when it lands.
     @ObservationIgnored let unsavedWork = UnsavedWork()
     /// Closes this window without asking again, set by the window (`WindowCloseGuard`); the run guard calls it once confirmed.
@@ -728,11 +731,15 @@ final class AppState {
     /// The one-load guard (mac4DSTEM#303): claims this window's open now, synchronously, or refuses with the sentence when an open
     /// is already claimed or loading. Every open claims here before its first await; the open releases the claim when it returns.
     func claimOpen() -> Bool {
-        guard !openInFlight, !datasetSession.isLoading else {
-            statusText = "Already opening a dataset — wait for that one to finish, or cancel it."
-            return false
-        }
+        if refusesSecondOpen() { return false }
         openInFlight = true
+        return true
+    }
+
+    /// The guard without the claim: true, with the sentence, while an open is claimed or loading.
+    func refusesSecondOpen() -> Bool {
+        guard openInFlight || datasetSession.isLoading else { return false }
+        statusText = "Already opening a dataset — wait for that one to finish, or cancel it."
         return true
     }
 

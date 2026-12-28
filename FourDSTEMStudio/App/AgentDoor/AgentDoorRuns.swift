@@ -29,7 +29,8 @@ extension Mac4DSTEMAgentDoor {
         if state.analysisIsRunning {
             return .refusal(status: 409, message: RunInterruptionWording.doorRefusal(operation: state.activeOperation))
         }
-        return state.agentBusy ? busyRefusal : nil
+        // A file a person is opening may still be looked into (`askBeforeOpening`); an agent's open would end that look without a word.
+        return state.agentBusy || state.openLook != nil ? busyRefusal : nil
     }
 
     static let runTools: [AgentTool] = [

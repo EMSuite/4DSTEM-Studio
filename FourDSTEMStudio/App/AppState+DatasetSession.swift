@@ -141,6 +141,7 @@ extension AppState {
     @discardableResult
     func windowClosed() -> Task<Void, Never> {
         operationCenter.reset()
+        endOpenLook()   // or its file would load into the closed window
         cancelDatasetLoad()
         if edx.hasImage || edx.isOpening { edx.close() }   // the EDS room lets go of its source and stops its runs
         let fourD = datasetSession.fourD

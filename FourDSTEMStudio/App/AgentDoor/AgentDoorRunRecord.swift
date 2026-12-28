@@ -96,6 +96,13 @@ extension AppState {
         Task { await detectCurrentPattern() }
     }
 
+    /// Notes on the door's open in progress, if there is one, that its file went to a new window: a job must not go on in this one
+    /// (#518). A person's file that goes there while the door runs something else says nothing about that run (#606).
+    func noteAgentOpenWentToNewWindow() {
+        guard let run = agentLastRun, !run.finished, run.name == "open_file" else { return }
+        agentLastRun?.openedNewWindow = true
+    }
+
     /// Notes on the door's run in progress, if there is one, that it was stopped.
     func noteAgentRunStopped() {
         if agentLastRun?.finished == false { agentLastRun?.stopped = true }

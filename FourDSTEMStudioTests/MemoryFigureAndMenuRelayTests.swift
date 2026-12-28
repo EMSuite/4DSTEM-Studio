@@ -150,39 +150,41 @@ final class MemoryFigureAndMenuRelayTests: XCTestCase {
         XCTAssertEqual(
             PatternFitOverlay.legendText(strain: strainOverlay(residual: 1.234), template: nil,
                                          originPoint: nil, ellipse: [], locale: de),
-            "● measured  ✕ local fit  ⇢ reference · residual 1,23 px")
+            "measured disk, predicted disk, fitted lattice residual 1,23 px, reference lattice")
         XCTAssertEqual(
             PatternFitOverlay.legendText(strain: nil, template: templateOverlay(reliability: 0.8),
                                          originPoint: nil, ellipse: [], locale: de),
-            "● measured  ✕ template · reliability 0,80")
+            "measured disk, template reliability 0,80")
     }
 
+    /// The words carry no signs of their own (it was "● measured  ✕ local fit"): the key draws each mark beside its words, and VoiceOver
+    /// read "black circle measured, multiplication x local fit".
     func testTheLegendTextBranches() {
         let marker = FitOverlays.Marker(x: 10, y: 10, weight: 1)
         XCTAssertEqual(
             PatternFitOverlay.legendText(strain: strainOverlay(residual: 1.234), template: nil,
                                          originPoint: (x: 1, y: 2), ellipse: [marker]),
-            "● measured  ✕ local fit  ⇢ reference · residual 1.23 px", "strain with a residual wins (three significant digits)")
+            "measured disk, predicted disk, fitted lattice residual 1.23 px, reference lattice", "strain with a residual wins (three significant digits)")
         XCTAssertEqual(
             PatternFitOverlay.legendText(strain: strainOverlay(residual: nil), template: nil,
                                          originPoint: nil, ellipse: []),
-            "● measured · no local fit at this position")
+            "measured disk, reference lattice, no local fit at this position")
         XCTAssertEqual(
             PatternFitOverlay.legendText(strain: nil, template: templateOverlay(reliability: 0.8),
                                          originPoint: (x: 1, y: 2), ellipse: []),
-            "● measured  ✕ template · reliability 0.80")
+            "measured disk, template reliability 0.80")
         XCTAssertEqual(
             PatternFitOverlay.legendText(strain: nil, template: nil, originPoint: (x: 1, y: 2), ellipse: [marker]),
-            "✚ fitted origin · ◌ fitted ellipse")
+            "fitted origin, fitted ellipse")
         XCTAssertEqual(
             PatternFitOverlay.legendText(strain: nil, template: nil, originPoint: (x: 1, y: 2), ellipse: []),
-            "✚ fitted origin")
+            "fitted origin")
         XCTAssertEqual(
             PatternFitOverlay.legendText(strain: nil, template: nil, originPoint: (x: 1, y: 2), ellipse: [], originFlagged: true),
-            "✚ origin flagged (centre of mass scattered)", "#511: a flagged centre of mass is not a fitted origin")
+            "origin flagged (centre of mass scattered)", "#511: a flagged centre of mass is not a fitted origin")
         XCTAssertEqual(
             PatternFitOverlay.legendText(strain: nil, template: nil, originPoint: nil, ellipse: [marker]),
-            "◌ fitted ellipse")
+            "fitted ellipse")
     }
 
     /// Mutation it catches: a non-empty fallback when nothing is fitted (the pane hides the chip exactly
@@ -194,7 +196,7 @@ final class MemoryFigureAndMenuRelayTests: XCTestCase {
 
     // MARK: - P7c: the parked inner handle sits 1.5 handle diameters out
 
-    /// Mutation it catches: the parking distance back at one diameter (the cyan handle exactly touching
+    /// Mutation it catches: the parking distance back at one diameter (the handle exactly touching
     /// the centre ⊕), or a parking distance that is not carried through the pane's points-per-pixel.
     func testTheParkedInnerHandleSitsOneAndAHalfDiametersFromTheCentre() {
         XCTAssertEqual(ApertureHandleRules.parkingDiameters, 1.5)

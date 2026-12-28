@@ -16,8 +16,8 @@
 //  labels and tool labels alike.
 //
 //  What deliberately does NOT live here: the click gesture and its hit-testing
-//  (`CentreLabelOverlay` in `UI/PaneOverlays.swift`), the tap-to-pixel mapping
-//  (shared with `PeakOverlay`/`ApertureOverlay`), and the sidecar read/write
+//  (`DiffractionPane`; the crosses are `DiskLabelOverlay` in `UI/PatternMarks.swift`), the tap-to-pixel mapping
+//  (shared with `DetectedDisksOverlay`/`ApertureOverlay`), and the sidecar read/write
 //  itself (`AppState`, `Support/SessionSaving.swift`) — this type only holds
 //  and (de)serialises the labels.
 //

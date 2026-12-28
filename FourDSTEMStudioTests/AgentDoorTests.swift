@@ -65,7 +65,7 @@ final class AgentDoorTests: XCTestCase {
         let state = AppState()
         state.publishProduct(kind: "virtual_annulus", displayName: "Virtual image", valueUnits: "intensity",
                              payload: .scalar(FloatImage(width: 12, height: 10, pixels: (0..<120).map(Float.init))))
-        state.currentPattern = DiffractionPattern(qy: 32, qx: 32, pixels: [Float](repeating: 5, count: 1024))   // flat: no green of its own
+        state.currentPattern = DiffractionPattern(qy: 32, qx: 32, pixels: [Float](repeating: 5, count: 1024))   // flat: no blue mark of its own
         return state
     }
 
@@ -153,20 +153,20 @@ final class AgentDoorTests: XCTestCase {
         XCTAssertEqual(marked.width, 1024, "a 32 px pattern is enlarged 16x, at 2 pixels per point although the agent asked for 1")
         XCTAssertEqual(bare.rgba.count, marked.rgba.count)
         // The pixels the Disks task added: the cross at the disk's centre (no probe kernel, so no radius to draw).
-        var count = 0, sumX = 0.0, sumY = 0.0, greenest = 0
+        var count = 0, sumX = 0.0, sumY = 0.0, bluest = 0
         for y in 0..<marked.height {
             for x in 0..<marked.width {
                 let i = (y * marked.width + x) * 4
                 guard marked.rgba[i] != bare.rgba[i] || marked.rgba[i + 1] != bare.rgba[i + 1] || marked.rgba[i + 2] != bare.rgba[i + 2] else { continue }
                 count += 1; sumX += Double(x); sumY += Double(y)
-                greenest = max(greenest, Int(marked.rgba[i + 1]) - Int(marked.rgba[i]))
+                bluest = max(bluest, Int(marked.rgba[i + 2]) - Int(marked.rgba[i]))
             }
         }
         XCTAssertGreaterThan(count, 10, "the detected disk is drawn")
         XCTAssertLessThan(count, 800, "a cross, not a filled disc")
         XCTAssertEqual(sumX / Double(max(count, 1)), 8.5 * 32, accuracy: 3)
         XCTAssertEqual(sumY / Double(max(count, 1)), 24.5 * 32, accuracy: 3, "y down, as the pane draws it")
-        XCTAssertGreaterThan(greenest, 30, "in the pane's green")
+        XCTAssertGreaterThan(bluest, 100, "in the ink every found spot has, in both apps; it was the pane's own green")
         state.navigation.analysisMode = .virtualDetector
         let detector = try decoded(try await ask("get_pattern_image"))
         XCTAssertNotEqual(detector.rgba, bare.rgba, "the Virtual Detector task draws its detector instead")

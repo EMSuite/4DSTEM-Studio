@@ -203,24 +203,28 @@ final class FigureExportTests: XCTestCase {
         XCTAssertEqual(m.outer, 90, accuracy: 1e-9); XCTAssertEqual(m.inner, 36, accuracy: 1e-9)
     }
 
-    /// An annulus: the outer edge is a yellow circle of the aperture's radius round the pixel centre; the inner edge a dashed cyan
-    /// one; nothing between, inside or outside, and no handle at the centre. Mutations: the half pixel dropped from the centre (a 2 px
-    /// shift at 4x), the radius halved, the inner dash removed (a solid ring), a handle drawn - red.
+    /// An annulus: the outer edge is a circle of the aperture's radius round the pixel centre, the inner edge a dashed one; nothing between,
+    /// inside or outside, and no handle at the centre. Both are in the ink of what the reader measures with: the inner edge was cyan until the
+    /// marks got one meaning a colour, and that blue is a detected disk's now, so the dash alone tells the edges apart. Mutations: the half
+    /// pixel dropped from the centre (a 2 px shift at 4x), the radius halved, the inner dash removed (a solid ring), a handle drawn - red.
     func testAnAnnulusIsOutlinedWhereThePaneDrawsIt() throws {
         let img = try XCTUnwrap(FigureRendering.rendered(detectorPanel(Aperture(centerX: 32, centerY: 30, inner: 8, outer: 20), .annulus),
                                                          magnification: 4, deviceScale: 1))
         XCTAssertEqual(img.width, 256)
         let r = raster(img)
         let ring = blob(r, score: yellow)
-        XCTAssertEqual(ring.cx, 130, accuracy: 0.3); XCTAssertEqual(ring.cy, 122, accuracy: 0.3)
-        XCTAssertEqual(ring.meanRadius, 80, accuracy: 0.7)
+        XCTAssertEqual(Double(ring.minX), 49, accuracy: 1.5); XCTAssertEqual(Double(ring.maxX), 210, accuracy: 1.5)
+        XCTAssertEqual(Double(ring.minY), 41, accuracy: 1.5); XCTAssertEqual(Double(ring.maxY), 201, accuracy: 1.5)
         func sample(radius: Double, angle: Double) -> (r: Int, g: Int, b: Int) {
             r.rgb(Int(130 + radius * cos(angle)), Int(122 + radius * sin(angle)))
         }
         let angles = (0..<120).map { Double($0) * 2 * .pi / 120 }
-        let cyan = angles.filter { let c = sample(radius: 32, angle: $0); return c.b - c.r > 80 }.count
-        XCTAssertGreaterThan(Double(cyan) / 120, 0.35, "the inner edge is cyan along part of its length")
-        XCTAssertLessThan(Double(cyan) / 120, 0.8, "and dashed: it is not a solid ring")
+        func inked(_ radius: Double) -> Double {
+            Double(angles.filter { let c = sample(radius: radius, angle: $0); return yellow(c.r, c.g, c.b) > 80 }.count) / 120
+        }
+        XCTAssertGreaterThan(inked(80), 0.95, "the outer edge is a solid ring")
+        XCTAssertGreaterThan(inked(32), 0.35, "the inner edge is drawn along part of its length")
+        XCTAssertLessThan(inked(32), 0.8, "and dashed: it is not a solid ring")
         for radius in [0.0, 60, 110] {
             for angle in angles.prefix(40) {
                 let c = sample(radius: radius, angle: angle)
@@ -229,14 +233,14 @@ final class FigureExportTests: XCTestCase {
         }
     }
 
-    /// A circle has no inner edge: only the yellow outer one. Mutation: the circle case draws the inner edge, or `.annulus` is the
+    /// A circle has no inner edge: only the outer one. Mutation: the circle case draws the inner edge, or `.annulus` is the
     /// only shape that gets an outer edge - red.
     func testACircleHasOnlyItsOuterEdge() throws {
         let r = raster(try XCTUnwrap(FigureRendering.rendered(detectorPanel(Aperture(centerX: 32, centerY: 30, inner: 8, outer: 20), .circle),
                                                               magnification: 4, deviceScale: 1)))
         XCTAssertEqual(blob(r, score: yellow).meanRadius, 80, accuracy: 0.7)
         let atInner = r.rgb(130 + 32, 122)
-        XCTAssertTrue(abs(atInner.r - 100) < 3 && abs(atInner.b - 100) < 3, "no cyan inner edge on a circle")
+        XCTAssertTrue(abs(atInner.r - 100) < 3 && abs(atInner.b - 100) < 3, "no inner edge on a circle")
     }
 
     /// A square detector: `outer` is the half-extent, so the outline spans centre +- outer on both axes. Mutation: the extent is

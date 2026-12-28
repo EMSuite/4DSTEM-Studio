@@ -68,11 +68,8 @@ enum ApertureOutline {
                        outer: CGFloat(aperture.outer) * radiusScale, inner: CGFloat(aperture.inner) * radiusScale)
     }
 
-    /// The dark edge beneath every outline (its width) and the line on top: the pictures' look (`PictureLook`), as every mark has it.
-    static let haloWidth = PictureLook.markWidth + 2 * PictureLook.edge
-    static let haloOpacity = PictureLook.edgeOpacity
-    static let lineWidth = PictureLook.markWidth
-    /// The inner edge of an annulus is dashed, which tells it from the outer one.
+    /// The inner edge of an annulus is dashed, which tells it from the outer one. Every edge has the width and the dark edge of a mark on a
+    /// picture (`PictureLook`).
     static let innerDash: [CGFloat] = [4, 3]
     /// Both edges, a square and a crosshair: the ink of what the reader measures with. The inner edge was cyan, which is the colour of a
     /// detected disk now; its dash and its place say which edge it is, without a second colour.

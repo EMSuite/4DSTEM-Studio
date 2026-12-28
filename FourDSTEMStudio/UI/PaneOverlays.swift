@@ -285,29 +285,25 @@ struct PeakOverlay: View {
             patternHeight: patternHeight,
             box: box
         )
-        ZStack {
-            ForEach(Array(peaks.enumerated()), id: \.offset) { _, p in
+        // One path for all disks, not a view for each: a pattern can hold hundreds (#304).
+        Path { path in
+            for p in peaks {
                 let center = PeakOverlayGeometry.center(
                     x: p.x, y: p.y,
                     patternWidth: patternWidth, patternHeight: patternHeight, box: box
                 )
                 if let r {
-                    Circle()
-                        .stroke(Self.color, lineWidth: Self.lineWidth)
-                        .frame(width: 2 * r, height: 2 * r)
-                        .position(center)
+                    path.addEllipse(in: CGRect(x: center.x - r, y: center.y - r, width: 2 * r, height: 2 * r))
                 } else {
-                    Path { path in
-                        let h = Self.markerHalfSize
-                        path.move(to: CGPoint(x: center.x - h, y: center.y))
-                        path.addLine(to: CGPoint(x: center.x + h, y: center.y))
-                        path.move(to: CGPoint(x: center.x, y: center.y - h))
-                        path.addLine(to: CGPoint(x: center.x, y: center.y + h))
-                    }
-                    .stroke(Self.color, lineWidth: Self.lineWidth)
+                    let h = Self.markerHalfSize
+                    path.move(to: CGPoint(x: center.x - h, y: center.y))
+                    path.addLine(to: CGPoint(x: center.x + h, y: center.y))
+                    path.move(to: CGPoint(x: center.x, y: center.y - h))
+                    path.addLine(to: CGPoint(x: center.x, y: center.y + h))
                 }
             }
         }
+        .stroke(Self.color, lineWidth: Self.lineWidth)
         .accessibilityLabel(r == nil
             ? "\(peaks.count) detected peaks, marked at their centres; no probe kernel, so no disk radius is drawn"
             : "\(peaks.count) detected disks at the probe radius")

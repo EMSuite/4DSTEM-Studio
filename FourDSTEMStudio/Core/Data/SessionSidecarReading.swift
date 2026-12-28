@@ -14,6 +14,23 @@ import SpectroCore
 
 nonisolated extension BraggVectorEMDWriter {
 
+    /// What the kit threw while opening a file, as this app's error for `operation`. The sandbox's refusal keeps a case of its own: the
+    /// person can lift it (Allow Access…), and nothing else that stops an open is helped by that. The kit puts EPERM and EACCES in one
+    /// case and tells them apart only by the system's words, so they are compared with the system's own words for EPERM, not with a
+    /// text written here (`tools/harnesses/sidecar-error-detail-test` holds this against a file a real sandbox refuses).
+    package static func openFailure(_ operation: String, _ error: Error) -> WriterError {
+        switch error {
+        case HDF5FileError.library(let detail):
+            return .libraryUnavailable(detail)
+        case HDF5FileError.notPermitted(let detail) where detail == String(cString: strerror(EPERM)):
+            return .notPermitted("\(operation) — HDF5 reported: \(detail)")
+        case HDF5FileError.cannotOpen(let detail), HDF5FileError.notPermitted(let detail):
+            return .hdf5("\(operation) — HDF5 reported: \(detail)")
+        default:
+            return .hdf5("\(operation) — HDF5 reported: \(error.localizedDescription)")
+        }
+    }
+
     /// A sidecar (or bundle) file open for reading through `HDF5Reader`: each call opens the file, reads and closes it, under the one
     /// HDF5 lock. The guards of the former handle-based readers are kept, with their wording: a dataset read as a scalar holds
     /// exactly one value, a unit string is one variable-length string, an attribute is one string.
@@ -26,15 +43,7 @@ nonisolated extension BraggVectorEMDWriter {
         /// nothing else. `operation` names what was being done.
         init(opening url: URL, operation: String = "opening the session file") throws {
             self.url = url
-            do {
-                reader = try HDF5Reader(url: url)
-            } catch HDF5FileError.library(let detail) {
-                throw WriterError.libraryUnavailable(detail)
-            } catch HDF5FileError.cannotOpen(let detail), HDF5FileError.notPermitted(let detail) {
-                throw WriterError.hdf5("\(operation) — HDF5 reported: \(detail)")
-            } catch {
-                throw WriterError.hdf5("\(operation) — HDF5 reported: \(error.localizedDescription)")
-            }
+            do { reader = try HDF5Reader(url: url) } catch { throw BraggVectorEMDWriter.openFailure(operation, error) }
         }
 
         /// A kit refusal as the app's `.hdf5` error for `operation`.

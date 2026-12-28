@@ -32,12 +32,14 @@ enum Mode: String {
     case sandboxed // readable file, denied by a sandbox profile — expect EPERM
 }
 
-func message(openingSidecarAt url: URL) -> String {
+/// The text of the refusal, and whether it is the case the app answers with Allow Access… (`SessionSidecarReadFailure.classify`).
+func refusal(openingSidecarAt url: URL) -> (text: String, isTheSandbox: Bool) {
     do {
         _ = try BraggVectorEMDWriter.loadSession(from: url)
-        return "<no error thrown>"
+        return ("<no error thrown>", false)
     } catch {
-        return error.localizedDescription
+        if case BraggVectorEMDWriter.WriterError.notPermitted = error { return (error.localizedDescription, true) }
+        return (error.localizedDescription, false)
     }
 }
 
@@ -100,9 +102,17 @@ func check(round: String, reversed: Bool) {
     let order = reversed ? [("denied", denied), ("not-HDF5", notHDF5)]
                          : [("not-HDF5", notHDF5), ("denied", denied)]
     var seen: [String: String] = [:]
-    for (name, url) in order { seen[name] = message(openingSidecarAt: url) }
-
     let label = "\(round)/\(reversed ? "denied-first" : "format-first")"
+    for (name, url) in order {
+        let refused = refusal(openingSidecarAt: url)
+        seen[name] = refused.text
+        // Only a file the sandbox refuses is offered Allow Access…; a chmod problem or a damaged file is not helped by it. Until
+        // 5.6.0 the app looked for "errno = 1," in the text, which this reader never writes, and no refused session was offered it.
+        if refused.isTheSandbox != (mode == .sandboxed && name == "denied") {
+            failures.append("[\(label)] \(name): classified as \(refused.isTheSandbox ? "" : "not ")the sandbox's refusal: \(refused.text)")
+        }
+    }
+
     for (name, text) in seen { print("[\(label)] \(name) : \(text)") }
 
     for (name, text) in seen {

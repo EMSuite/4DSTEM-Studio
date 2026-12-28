@@ -41,6 +41,7 @@ extension RealSpacePane {
             let effZoom = zp.drawZoom
             // Read once per body; the legend (footer) takes the same value.
             let trim = mapsScanPositions ? originTrim(matching: dims) : nil
+            let shownColormap = qualityField != nil ? ColormapKind.viridis : appState.displayedResultColormap
             // The image's place in the pane: the shader's, and that of the overlays drawn at screen size.
             let display = MetalDisplayTransform(
                 paneSize: box, imageBox: imageBox, zoom: effZoom, offset: zp.effectiveOffset,
@@ -94,7 +95,7 @@ extension RealSpacePane {
                     // a wash in the shared container, so it follows zoom,
                     // rotation and mirroring with the image it marks.
                     if let trim {
-                        OriginTrimWash(overlay: trim)
+                        OriginTrimWash(overlay: trim, colormap: shownColormap)
                             .frame(width: imageBox.width, height: imageBox.height)
                             .allowsHitTesting(false)
                     }
@@ -134,7 +135,7 @@ extension RealSpacePane {
                         contentVersion: qualityField != nil
                             ? appState.displayedResultVersion &+ 0x4000_0000
                             : appState.displayedResultVersion,
-                        colormap: qualityField != nil ? .viridis : appState.displayedResultColormap,
+                        colormap: shownColormap,
                         rgba: qualityField != nil ? nil : appState.displayedResultRGBA?.rgba,
                         displayLo: qualityField != nil ? 0 : appState.displayedResultRangeLo,
                         displayHi: qualityField != nil ? 1 : appState.displayedResultRangeHi,
@@ -277,7 +278,7 @@ extension RealSpacePane {
                 // inspecting a quality field — the viewer is then showing a
                 // scalar viridis map, not the colour-wheel-encoded result.
                 if let trim {
-                    OriginTrimLegend(caption: trim.legend)
+                    OriginTrimLegend(caption: trim.legend, colormap: qualityField != nil ? .viridis : appState.displayedResultColormap)
                 }
 
                 if qualityField == nil, appState.displayedResultKind == "dpc_color" {

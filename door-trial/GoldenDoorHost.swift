@@ -4,7 +4,7 @@
 //        golden.py copies this file into the unit test folder of a checkout; it is in no app repo and in no release.
 //
 //        The windows are the app's real ones: the one its launch opens and every tab a file or a result gets, found through the
-//        app's own door, which stays closed. Work that a view starts when a file opens therefore runs, as it does for a person.
+//        app's own door, which this test does not open. Work that a view starts when a file opens therefore runs, as it does for a person.
 //        The door that golden.py talks to and its key are this test's own: the key is made here, for one run, and goes to golden.py
 //        in a file only this account can read.
 //
@@ -39,15 +39,15 @@ nonisolated final class GoldenDoorHost: XCTestCase {
         let door = AgentDoor(appName: "Electron Microscopy Studio", appVersion: version, preferredPort: 0, defaults: defaults)
         door.register(MacTEMAgentDoor.allTools)
         let app = MacTEMAgentDoor.shared, folder = MacTEMAgentDoor.folder
-        let summary = { @MainActor (state: AppState) in MacTEMAgentDoor.summary(of: state) }
+        func summary(_ state: AppState) -> [String: Any] { MacTEMAgentDoor.summary(of: state) }
         #else
         let door = AgentDoor(appName: "4DSTEM Studio", appVersion: version, preferredPort: 0, defaults: defaults)
         door.register(Mac4DSTEMAgentDoor.allTools)
         let app = Mac4DSTEMAgentDoor.shared, folder = Mac4DSTEMAgentDoor.folder
-        let summary = { @MainActor (state: AppState) in state.agentSummary() }
+        func summary(_ state: AppState) -> [String: Any] { state.agentSummary() }
         #endif
 
-        /// The door knows the windows the app has now; a window that appears also sets the Agent folder back to the app's own.
+        /// The door knows the windows the app has now. The app's first window may set the Agent folder to one kept in the settings.
         func follow() {
             let here = app.liveWindows.compactMap { $0.window.state as? AppState }
             for window in door.liveWindows where !here.contains(where: { $0 === window.window.state }) { door.withdraw(window.window.state) }

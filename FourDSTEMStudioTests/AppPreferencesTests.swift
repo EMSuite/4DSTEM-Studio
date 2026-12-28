@@ -38,8 +38,9 @@ final class AppPreferencesTests: XCTestCase {
         let prefs = AppPreferences(defaults: defaults)
 
         XCTAssertEqual(prefs.appearance, .system)
-        XCTAssertEqual(prefs.mapColormap, .viridis)
-        XCTAssertEqual(prefs.diffractionColormap, .viridis)
+        // Gray since the new look: brightness is gray, colour is for quantities. Viridis before.
+        XCTAssertEqual(prefs.mapColormap, .gray)
+        XCTAssertEqual(prefs.diffractionColormap, .gray)
         XCTAssertEqual(prefs.intensityDisplay, .log)
         XCTAssertTrue(prefs.showScaleBar)
         XCTAssertEqual(prefs.openBehaviour, .direct)
@@ -128,8 +129,9 @@ final class AppPreferencesTests: XCTestCase {
         prefs.resetAllToDefaults()
 
         XCTAssertEqual(prefs.appearance, .system)
-        XCTAssertEqual(prefs.mapColormap, .viridis)
-        XCTAssertEqual(prefs.diffractionColormap, .viridis)
+        // Gray since the new look: brightness is gray, colour is for quantities. Viridis before.
+        XCTAssertEqual(prefs.mapColormap, .gray)
+        XCTAssertEqual(prefs.diffractionColormap, .gray)
         XCTAssertEqual(prefs.intensityDisplay, .log)
         XCTAssertTrue(prefs.showScaleBar)
         XCTAssertEqual(prefs.openBehaviour, .direct)

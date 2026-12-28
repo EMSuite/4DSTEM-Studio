@@ -94,7 +94,7 @@ struct OriginTrimLegend: View {
         .foregroundStyle(.white.opacity(0.85))
         .padding(.horizontal, 7)
         .padding(.vertical, 5)
-        .background(Color.black.opacity(0.48), in: RoundedRectangle(cornerRadius: 4))
+        .picturePlate()
         .allowsHitTesting(false)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(caption)
@@ -143,13 +143,15 @@ struct PaneColormapChip<Chip: View>: View {
         @Bindable var appState = appState
         @Bindable var resultPresentation = appState.resultPresentation
         let selection = pane == .diffraction
-            ? $appState.patternColormap : $resultPresentation.resultColormap
+            ? $appState.patternColormap
+            : Binding(get: { resultPresentation.resultColormap }, set: { resultPresentation.chooseColormap($0) })
         Form {
             // One menu row, not a four-row list: the popover also holds the
             // histogram and gamma, and a full list would push them out of view.
             Section {
                 Picker("Colormap", selection: selection) {
-                    ForEach(ColormapKind.allCases) { kind in
+                    // Twilight closes on itself: it is offered only where the values do.
+                    ForEach(pane == .diffraction ? ColormapKind.nonCyclic : resultPresentation.fittingColormaps) { kind in
                         Label {
                             Text(kind.displayName)
                         } icon: {
@@ -184,12 +186,13 @@ struct PaneColormapChip<Chip: View>: View {
             }
             if pane == .result, let image = appState.resultPresentation.resultImage {
                 Section("Histogram") {
+                    contrastRow(resultPresentation)
                     HistogramView(
                         pixels: image.pixels, version: appState.resultPresentation.resultVersion,
-                        rangeLo: $resultPresentation.displayRangeLo,
-                        rangeHi: $resultPresentation.displayRangeHi
+                        rangeLo: Binding(get: { resultPresentation.handle(\.low) }, set: { resultPresentation.moveHandle(\.low, to: $0) }),
+                        rangeHi: Binding(get: { resultPresentation.handle(\.high) }, set: { resultPresentation.moveHandle(\.high, to: $0) })
                     )
-                    .help("Drag the handles to clip which intensities map into the image.")
+                    .help("Drag the handles to choose which values take the colors. Display only.")
                     AdjustmentSlider(
                         "Gamma", value: $resultPresentation.resultGamma.asDouble,
                         in: 0.2...3, defaultValue: 1.0
@@ -236,6 +239,23 @@ struct PaneColormapChip<Chip: View>: View {
                 }
             }
         }
+    }
+
+    /// The window's three states, in the words Electron Microscopy Studio has for its images.
+    private func contrastRow(_ presentation: ResultPresentation) -> some View {
+        let part = presentation.opensWithAPart, contrast = presentation.contrast
+        let signed = presentation.look.family != .intensity
+        return Picker("Contrast", selection: Binding(get: { contrast }, set: { presentation.setContrast($0) })) {
+            Text(part ? "Auto" : "Full Range").tag(ResultContrast.automatic)
+            if part { Text("Full Range").tag(ResultContrast.fullRange) }
+            if contrast == .byHand { Text("Set by Hand").tag(ResultContrast.byHand) }
+        }
+        .pickerStyle(.menu)
+        .accessibilityIdentifier("pane.result.contrast")
+        .help((!part ? "" : signed
+                ? "Auto spans 99.8 % of the points, the same distance on both sides of zero, so a few bad fits do not take the colors. "
+                : "Auto leaves out the darkest and the brightest 0.5 % of the pixels, so a few hot or dead ones do not take the contrast. ")
+            + "Full Range shows every value. The histogram's handles set the window by hand. Display only.")
     }
 
     /// `Colormaps.swatch` returns a SwiftUI `Image` built from the LUT.

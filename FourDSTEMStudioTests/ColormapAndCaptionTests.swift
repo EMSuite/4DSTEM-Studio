@@ -19,7 +19,8 @@ final class ColormapAndCaptionTests: XCTestCase {
     }
 
     /// A signed phase product leaves the diverging map on screen; the next brightness product must not inherit it.
-    /// Mutation: drop the colormap assignment in `showParallaxProduct` -> the amplitude stays .rdbu (solid red).
+    /// Gray since the new look (viridis before): an amplitude is a brightness.
+    /// Mutation: drop `takeLook` in `ResultPresentation.publish` -> the amplitude stays .rdbu (solid red).
     func testABrightnessProductDoesNotInheritADivergingColormap() {
         let state = AppState()
         state.changeMode(.singleslicePtychography)
@@ -27,16 +28,12 @@ final class ColormapAndCaptionTests: XCTestCase {
         state.showParallaxProduct(.iterativePhase)
         XCTAssertEqual(state.resultPresentation.resultColormap, .rdbu)
         state.showParallaxProduct(.iterativeAmplitude)
-        XCTAssertEqual(state.resultPresentation.resultColormap, .viridis)
-        XCTAssertFalse(state.resultPresentation.resultColormap.isDiverging)
-    }
-
-    /// The per-product choice itself. Mutation: swap the two groups -> red.
-    func testOnlySignedPhaseProductsAreDiverging() {
-        for product in ParallaxResultProduct.allCases {
-            let signed: Set<ParallaxResultProduct> = [.correctedPhase, .depth, .iterativePhase, .iterativeProbePhase]
-            XCTAssertEqual(product.displayColormap.isDiverging, signed.contains(product), "\(product)")
-        }
+        XCTAssertEqual(state.resultPresentation.resultColormap, .gray)
+        // The probe's phase is wrapped, so it is drawn over its whole turn on the map that closes on itself; it was .rdbu before.
+        state.showParallaxProduct(.iterativeProbePhase)
+        XCTAssertEqual(state.resultPresentation.resultColormap, .twilight)
+        XCTAssertEqual(state.resultDisplayedValueRange?.low ?? 0, -Double.pi, accuracy: 1e-9)
+        XCTAssertEqual(state.resultDisplayedValueRange?.high ?? 0, Double.pi, accuracy: 1e-9)
     }
 
     /// A tiny negative angle prints "0.00°", never "-0.00°". Mutation: a raw "%.2f°" -> "-0.00°".

@@ -131,7 +131,7 @@ final class ResultPresentationSeamTests: XCTestCase {
 
         XCTAssertNil(presentation.product)
         XCTAssertEqual(presentation.resultVersion, 0)
-        XCTAssertEqual(presentation.resultColormap, .viridis)
+        XCTAssertEqual(presentation.resultColormap, .gray, "images are gray since the new look; the seam kept viridis")
         XCTAssertEqual(presentation.displayRangeLo, 0)
         XCTAssertEqual(presentation.displayRangeHi, 1)
         XCTAssertEqual(presentation.resultGamma, 1)

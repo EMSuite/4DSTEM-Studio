@@ -406,7 +406,6 @@ extension AppState {
     /// `promoteIPFZDisplayIfDefault`'s caller — all outside this file now.
     func applyACOMDisplay() {
         guard let map = acomSession.orientationMap, navigation.analysisMode == .acom else { return }
-        resultPresentation.resultColormap = .viridis
         let payload: ProductPayload
         let baseKind: String
         switch acomSession.display {

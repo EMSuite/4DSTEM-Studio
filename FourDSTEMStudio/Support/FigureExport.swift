@@ -127,7 +127,7 @@ extension AppState {
             source = (rgba.rgba, rgba.width, rgba.height)
         case .scalar(let image):
             // The displayed colours, not the retained result's: the two differ while the ACOM region reference is shown.
-            let norm = image.normalized(symmetric: displayedResultColormap.isDiverging)
+            let norm = normalizedResultPixels()
             masksNoData = norm.contains { $0 < 0 }
             let bytes = Self.applyColormap(norm, colormap: displayedResultColormap,
                                            lo: displayedResultRangeLo, hi: displayedResultRangeHi,

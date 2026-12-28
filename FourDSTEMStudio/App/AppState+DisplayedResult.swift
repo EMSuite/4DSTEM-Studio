@@ -121,7 +121,7 @@ extension AppState {
     }
 
     var displayedResultColormap: ColormapKind {
-        showsACOMRegionReference ? .viridis : resultPresentation.resultColormap
+        showsACOMRegionReference ? .gray : resultPresentation.resultColormap
     }
 
     var displayedResultRangeLo: Float {

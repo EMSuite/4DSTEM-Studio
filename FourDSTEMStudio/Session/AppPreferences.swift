@@ -125,12 +125,9 @@ package final class AppPreferences {
         didSet { persist(appearance, forKey: Keys.appearance) }
     }
 
-    /// The result pane's default colormap. Read once, at the moment a fresh
-    /// window's `ResultPresentation`/`AppState.patternColormap` take their
-    /// starting value (`AppState.init`) — never re-applied over an
-    /// analysis's own colormap choice (a diverging strain or DPC-difference
-    /// map must stay diverging regardless of this default; see
-    /// `AppState+ResultPresentation.swift` and `AppState+DPC.swift`).
+    /// The colormap for images: virtual images, Bragg vector maps, amplitudes. Read once, at the moment a fresh window's
+    /// `ResultPresentation`/`AppState.patternColormap` take their starting value (`AppState.init`). A quantity keeps the colours of its
+    /// kind (`ResultLook`): a strain map stays diverging whatever this says.
     package var mapColormap: ColormapKind {
         didSet { persist(mapColormap, forKey: Keys.mapColormap) }
     }
@@ -210,8 +207,8 @@ package final class AppPreferences {
     package init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         self.appearance = Self.decode(Keys.appearance, from: defaults) ?? .system
-        self.mapColormap = Self.decode(Keys.mapColormap, from: defaults) ?? .viridis
-        self.diffractionColormap = Self.decode(Keys.diffractionColormap, from: defaults) ?? .viridis
+        self.mapColormap = Self.decode(Keys.mapColormap, from: defaults) ?? .gray
+        self.diffractionColormap = Self.decode(Keys.diffractionColormap, from: defaults) ?? .gray
         self.intensityDisplay = Self.decode(Keys.intensityDisplay, from: defaults) ?? .log
         self.showScaleBar = defaults.object(forKey: Keys.showScaleBar) as? Bool ?? true
         self.openBehaviour = Self.decode(Keys.openBehaviour, from: defaults) ?? .direct
@@ -232,8 +229,8 @@ package final class AppPreferences {
         for key in Keys.all { defaults.removeObject(forKey: key) }
         suppressPersistence = true
         appearance = .system
-        mapColormap = .viridis
-        diffractionColormap = .viridis
+        mapColormap = .gray
+        diffractionColormap = .gray
         intensityDisplay = .log
         showScaleBar = true
         openBehaviour = .direct

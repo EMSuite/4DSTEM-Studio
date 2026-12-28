@@ -1,0 +1,189 @@
+//
+//  ResultLookTests.swift
+//  How a result opens on screen (`Session/ResultLook.swift`): the colours of its kind, the values the bar's ends stand for, the window.
+//
+
+import DSTEMCore
+import DSTEMSession
+import ShellMetal
+import XCTest
+
+final class ResultLookTests: XCTestCase {
+    private func image(_ pixels: [Float], width: Int? = nil) -> FloatImage {
+        FloatImage(width: width ?? pixels.count, height: pixels.count / (width ?? pixels.count), pixels: pixels)
+    }
+
+    // MARK: Colours by kind
+
+    /// Brightness is gray, a quantity has colour, a sign has two, a turn closes on itself. Mutation: any kind moved to another list - red.
+    func testEveryKindOpensInTheColoursOfWhatItIs() {
+        let expected: [ColormapKind: [String]] = [
+            .gray: ["virtual_annulus", "virtual_circle", "virtual_image", "bragg_vector_map", "acom_region_reference", "parallax_preprocess",
+                    "parallax_alignment", "parallax_subpixel_bf", "ptychography_object_amplitude", "ptychography_probe_amplitude"],
+            .viridis: ["strain_fit_residual", "strain_indexed", "dpc_magnitude", "dpc_magnitude_mrad", "acom_full_score", "acom_full_reliability",
+                       "acom_full_Phi", "acom_full_cubic_fz_angle", "acom_full_mirrored", "disk_disagreement", "diffraction_groups",
+                       "phase_match_distance", "precipitate_objects"],
+            .rdbu: ["strain_exx", "strain_eyy", "strain_exy", "strain_theta", "idpc_phase", "idpc_qualitative", "parallax_corrected_phase",
+                    "parallax_depth", "ptychography_object_phase"],
+            .twilight: ["dpc_angle", "ptychography_probe_phase", "acom_full_in_plane", "acom_preview_phi1", "acom_region_phi2"],
+        ]
+        for (colormap, kinds) in expected {
+            for kind in kinds { XCTAssertEqual(ResultLook.of(kind: kind).family.colormap, colormap, kind) }
+        }
+        XCTAssertEqual(ResultLook.of(kind: "from_a_file", units: "log_intensity").family, .intensity)
+        XCTAssertEqual(ResultLook.of(kind: "from_a_file", units: "nm").family, .quantity)
+    }
+
+    // MARK: The window
+
+    /// One hot and one dead pixel in 10 000 do not take an image's contrast. Mutation: `.fullRange` for virtual images - red.
+    func testAnImageOpensWithoutItsHotAndDeadPixels() {
+        var pixels = (0..<10_000).map { 100 + Float($0 % 100) }
+        pixels[17] = 60_000; pixels[4_321] = -500
+        let picture = image(pixels, width: 100), look = ResultLook.of(kind: "virtual_annulus")
+        let window = look.window(of: picture, colormap: .gray)
+        let span = 60_500.0
+        XCTAssertEqual(-500 + span * Double(window.low), 100, accuracy: 0.5)
+        XCTAssertEqual(-500 + span * Double(window.high), 199, accuracy: 0.5)
+    }
+
+    /// A strain map opens the same distance on both sides of zero, at its 99.8th percentile rounded up to two digits: 2 bad fits of 2000 at
+    /// 50 % strain do not wash out a map of 1.2 %. Mutation: the minimum and maximum, or no rounding - red.
+    func testAStrainMapOpensOnItsPercentileWithZeroInTheMiddle() throws {
+        var pixels = (0..<2_000).map { Float(sin(Double($0))) * 0.0117 }
+        pixels[3] = 0.5; pixels[1_500] = -0.31
+        let picture = image(pixels, width: 50), look = ResultLook.of(kind: "strain_exx")
+        let ends = try XCTUnwrap(ResultLook.ends(of: picture, scale: look.scale(for: .rdbu)))
+        XCTAssertEqual(ends.low, -0.5); XCTAssertEqual(ends.high, 0.5)
+        let window = look.window(of: picture, colormap: .rdbu)
+        let low = ends.low + Double(window.low), high = ends.low + Double(window.high)
+        XCTAssertEqual(high, 0.012, accuracy: 1e-6); XCTAssertEqual(low, -0.012, accuracy: 1e-6)
+        XCTAssertEqual(ResultLook.shareBeyond(picture, low: low, high: high), 2.0 / 2_000, accuracy: 1e-9)
+        XCTAssertEqual(ResultLook.beyondText(2.0 / 2_000), "0.1 % of the points lie beyond")
+    }
+
+    /// The limit is a number a person can read. Mutation: rounded to the nearest, or a power of ten off - red.
+    func testTheLimitIsRoundedUpToTwoDigits() {
+        for (value, rounded) in [(0.00594, 0.006), (0.0232, 0.024), (0.024, 0.024), (0.0999, 0.1), (1.21, 1.3), (12, 12), (1_234, 1_300), (0, 0)] {
+            XCTAssertEqual(ResultLook.roundedUp(value), rounded, "\(value)")
+        }
+    }
+
+    /// Nothing to leave out: one value everywhere, no finite value, or a map whose every value counts. Mutation: a window of no width - red.
+    func testAMapWithNothingToLeaveOutOpensInFull() {
+        let look = ResultLook.of(kind: "virtual_annulus")
+        for pixels: [Float] in [[4, 4, 4, 4], [.nan, .nan], []] {
+            let window = look.window(of: image(pixels), colormap: .gray)
+            XCTAssertEqual(window.low, 0); XCTAssertEqual(window.high, 1)
+        }
+        let score = ResultLook.of(kind: "acom_full_score").window(of: image([0, 1, 100]), colormap: .viridis)
+        XCTAssertEqual(score.low, 0); XCTAssertEqual(score.high, 1)
+        XCTAssertNil(ResultLook.beyondText(0))
+        XCTAssertEqual(ResultLook.beyondText(0.000_2), "Under 0.1 % of the points lie beyond")
+        XCTAssertEqual(ResultLook.beyondText(0.25), "25 % of the points lie beyond")
+    }
+
+    /// A large map is sampled across its rows and columns, never down one column. Mutation: the plain step (a multiple of the width) - red.
+    func testTheSampleOfALargeMapSeesEveryColumn() {
+        let width = 1_024, height = 1_024
+        let pixels = (0..<(width * height)).map { Float($0 % width) }
+        let sample = ResultLook.sample(image(pixels, width: width))
+        XCTAssertLessThanOrEqual(sample.count, 65_536)
+        XCTAssertGreaterThan(Set(sample).count, 1_000, "the step repeats a few columns")
+        XCTAssertEqual(ResultLook.quantile(0.5, of: sample) ?? 0, 511.5, accuracy: 6)
+        XCTAssertEqual(ResultLook.quantile(0.25, of: [0, 1, 2, 3, 4, 5]), 1.25, "between neighbours, as numpy's quantile")
+    }
+
+    // MARK: A turn
+
+    /// An angle is drawn over its whole turn, not from its smallest to its largest value, so one colour is one direction in every map, and
+    /// 359° stands beside 1°. Mutation: minimum to maximum - red.
+    func testAnAngleSpansItsWholeTurn() throws {
+        let turn = 2 * Float.pi, look = ResultLook.of(kind: "dpc_angle"), picture = image([0, turn / 4, turn / 2, 0.999 * turn, .nan])
+        let scale = look.scale(for: .twilight)
+        XCTAssertEqual(scale, .turn(0...(2 * Double.pi)))
+        let parts = ResultLook.normalized(picture, scale: scale)
+        for (part, expected) in zip(parts, [0, 0.25, 0.5, 0.999, FloatImage.invalidDisplayValue]) { XCTAssertEqual(part, expected, accuracy: 1e-5) }
+        XCTAssertEqual(ResultLook.normalized(image([turn * 1.25, -turn / 4]), scale: scale).map { ($0 * 100).rounded() }, [25, 75], "the next turn")
+        let window = look.window(of: picture, colormap: .twilight)
+        XCTAssertEqual(window.low, 0); XCTAssertEqual(window.high, 1)
+        // On another colour map the angle still spans its turn; an object's phase only on the map that closes.
+        XCTAssertEqual(look.scale(for: .viridis), .turn(0...(2 * Double.pi)))
+        let phase = ResultLook.of(kind: "ptychography_object_phase")
+        XCTAssertEqual(phase.scale(for: .rdbu), .symmetric)
+        XCTAssertEqual(phase.scale(for: .viridis), .extremes)
+        XCTAssertEqual(phase.scale(for: .twilight), .turn(-Double.pi...Double.pi))
+    }
+}
+
+// MARK: - The window a person sets
+
+@MainActor
+final class ResultWindowTests: XCTestCase {
+    private func product(_ kind: String, _ pixels: [Float]) -> DisplayedProduct {
+        DisplayedProduct(kind: kind, displayName: kind, payload: .scalar(FloatImage(width: pixels.count, height: 1, pixels: pixels)), domain: .scan,
+                         sampling: ProductSampling(row: 1, column: 1, units: "px"), valueUnits: "", quantitativeStatus: .relative)
+    }
+
+    private let strain: [Float] = (0..<1_000).map { $0 == 7 ? 0.4 : Float($0 % 21 - 10) * 0.001 }
+
+    /// A window or a gamma set for one kind of result stays with it: before, a strain's narrow window or an image's gamma landed on
+    /// whatever was shown next. Mutation: one window for all - red.
+    func testAWindowSetByHandBelongsToItsKind() {
+        let shown = ResultPresentation()
+        shown.publish(product("strain_exx", strain))
+        XCTAssertEqual(shown.contrast, .automatic)
+        XCTAssertTrue(shown.opensWithAPart)
+        let opened = (shown.displayRangeLo, shown.displayRangeHi)
+        shown.displayRangeLo = 0.4; shown.displayRangeHi = 0.6; shown.resultGamma = 2
+        XCTAssertEqual(shown.contrast, .byHand)
+        shown.publish(product("acom_full_score", [0, 1, 2]))
+        XCTAssertEqual(shown.displayRangeLo, 0); XCTAssertEqual(shown.displayRangeHi, 1); XCTAssertEqual(shown.resultGamma, 1)
+        shown.publish(product("strain_exx", strain))
+        XCTAssertEqual(shown.displayRangeLo, 0.4); XCTAssertEqual(shown.displayRangeHi, 0.6); XCTAssertEqual(shown.resultGamma, 2)
+        shown.setContrast(.automatic)
+        XCTAssertEqual(shown.displayRangeLo, opened.0); XCTAssertEqual(shown.displayRangeHi, opened.1)
+        shown.setContrast(.fullRange)
+        XCTAssertEqual(shown.contrast, .fullRange)
+        XCTAssertEqual(shown.shareBeyondWindow, 0)
+        shown.resetDisplay()
+        XCTAssertEqual(shown.contrast, .automatic); XCTAssertEqual(shown.resultGamma, 1)
+        XCTAssertEqual(shown.shareBeyondWindow, 0.001, accuracy: 1e-9)
+    }
+
+    /// The histogram runs from the minimum to the maximum, a strain's colours from −max to max: the handles stand at the window's values,
+    /// and moving one keeps zero in the middle. Mutation: the window's parts used as they are, or one end moved alone - red.
+    func testTheHistogramsHandlesStandAtTheWindowsValues() {
+        let shown = ResultPresentation()
+        shown.publish(product("strain_exx", strain))             // −0.01 … 0.4, window −0.01 … 0.01
+        XCTAssertEqual(Double(shown.handle(\.low)), 0, accuracy: 1e-4)
+        XCTAssertEqual(Double(shown.handle(\.high)), 0.02 / 0.41, accuracy: 1e-4)
+        shown.moveHandle(\.high, to: Float(0.21 / 0.41))         // the value 0.2
+        XCTAssertEqual(Double(shown.displayRangeHi), 0.75, accuracy: 1e-4)
+        XCTAssertEqual(Double(shown.displayRangeLo), 0.25, accuracy: 1e-4)
+    }
+
+    /// A colour map picked for one image holds for the next one, not for a strain; twilight only where values repeat. Mutation: the
+    /// product's own map always, or one pick for every result - red.
+    func testAPickedColourMapHoldsForItsKindOfValue() {
+        let shown = ResultPresentation()
+        shown.seedInitialColormap(.magma)
+        shown.publish(product("virtual_annulus", [0, 1]))
+        XCTAssertEqual(shown.resultColormap, .magma, "the setting is for images")
+        shown.chooseColormap(.inferno)
+        shown.publish(product("strain_exx", strain))
+        XCTAssertEqual(shown.resultColormap, .rdbu)
+        XCTAssertFalse(shown.fittingColormaps.contains(.twilight))
+        shown.publish(product("bragg_vector_map", [0, 1]))
+        XCTAssertEqual(shown.resultColormap, .inferno)
+        shown.publish(product("ptychography_object_phase", [0, 1]))
+        XCTAssertTrue(shown.fittingColormaps.contains(.twilight))
+        shown.chooseColormap(.twilight)
+        shown.publish(product("strain_exx", strain))
+        XCTAssertEqual(shown.resultColormap, .rdbu, "a strain does not repeat")
+        let version = shown.resultVersion
+        shown.replaceProduct(product("dpc_angle", [0, 1]))
+        XCTAssertEqual(shown.resultColormap, .twilight, "a map read from a session opens as the run that made it did")
+        XCTAssertEqual(shown.resultVersion, version, "the caller owns the bump")
+    }
+}

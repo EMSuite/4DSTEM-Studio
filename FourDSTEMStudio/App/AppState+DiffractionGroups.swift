@@ -88,13 +88,11 @@ extension AppState {
     /// Diffraction groups is entered with another room's product on screen (`presentProductForEnteredMode`).
     /// Reads only what the session holds — `result` and the settings it ran with (`lastRunSettings`, never the
     /// panel's live ones) — so a republish computes nothing and carries the run's own provenance; `lineage_step`
-    /// comes from `replay.producedStep`, which a room switch leaves alone. The categorical map is drawn on
-    /// viridis: a Strain map leaves RdBu on the shared colormap. Nothing retained: nothing published.
+    /// comes from `replay.producedStep`, which a room switch leaves alone. Nothing retained: nothing published.
     func publishDiffractionGroupsProduct() {
         guard let result = diffractionGroups.result, let settings = diffractionGroups.lastRunSettings else { return }
         // Its own room's frame, sampling and keys whatever room is current at landing (review lane E, c1).
         let own = scanMapPersistenceMetadata(for: .diffractionGroups)
-        resultPresentation.resultColormap = .viridis
         publishProduct(
             kind: "diffraction_groups",
             displayName: DiffractionGroupsProduct.groupMapDisplayName(groups: result.groupCount),

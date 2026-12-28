@@ -328,7 +328,9 @@ final class FigureExportTests: XCTestCase {
         let state = AppState()
         state.publishProduct(kind: "virtual_annulus", displayName: "Virtual image", valueUnits: "intensity",
                              payload: .scalar(FloatImage(width: 12, height: 10, pixels: (0..<120).map(Float.init))))
-        state.currentPattern = DiffractionPattern(qy: 32, qx: 32, pixels: [Float](repeating: 5, count: 1024))   // flat: no yellow of its own under the viridis colormap
+        // Every value, so the colour scale's ends are the picture's own; an image opens on the middle 99 % (`ResultLook`).
+        state.resultPresentation.setContrast(.fullRange)
+        state.currentPattern = DiffractionPattern(qy: 32, qx: 32, pixels: [Float](repeating: 5, count: 1024))   // flat: no yellow of its own
         state.aperture = Aperture(centerX: 16, centerY: 16, inner: 0, outer: 6)
         state.navigation.analysisMode = .virtualDetector
         return state
@@ -434,8 +436,8 @@ final class FigureExportTests: XCTestCase {
         let panel = try XCTUnwrap(state.figurePanels(chosen: [FigureChoice.resultID]).first)
         XCTAssertEqual(panel.label, state.displayedResultName)
         guard case .colorbar(let bar)? = panel.key else { return XCTFail("no colour scale") }
-        XCTAssertEqual(bar.low, 0); XCTAssertEqual(bar.high, 7); XCTAssertEqual(bar.units, "intensity"); XCTAssertEqual(bar.colormap, .viridis)
-        let lut = Colormaps.lutRGBA(.viridis, count: 256), pixels = raster(panel.image)
+        XCTAssertEqual(bar.low, 0); XCTAssertEqual(bar.high, 7); XCTAssertEqual(bar.units, "intensity"); XCTAssertEqual(bar.colormap, .gray)
+        let lut = Colormaps.lutRGBA(.gray, count: 256), pixels = raster(panel.image)
         for (x, y, i) in [(0, 0, 0), (3, 1, 255)] {
             let seen = pixels.rgb(x, y)
             XCTAssertTrue(abs(seen.r - Int(lut[4 * i])) < 14 && abs(seen.g - Int(lut[4 * i + 1])) < 14 && abs(seen.b - Int(lut[4 * i + 2])) < 14, "(\(x), \(y)): \(seen)")

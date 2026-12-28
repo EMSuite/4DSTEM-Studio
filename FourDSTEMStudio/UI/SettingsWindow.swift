@@ -186,15 +186,15 @@ private struct AppearanceSettingsSection: View {
         }
 
         Section("Defaults for a new window") {
-            Picker("Default colormap for maps", selection: $preferences.mapColormap) {
-                ForEach(ColormapKind.allCases) { kind in
+            Picker("Default colormap for images", selection: $preferences.mapColormap) {
+                ForEach(ColormapKind.nonCyclic) { kind in
                     Text(kind.displayName).tag(kind)
                 }
             }
             .accessibilityIdentifier("settings.appearance.mapColormap")
 
             Picker("Default colormap for diffraction patterns", selection: $preferences.diffractionColormap) {
-                ForEach(ColormapKind.allCases) { kind in
+                ForEach(ColormapKind.nonCyclic) { kind in
                     Text(kind.displayName).tag(kind)
                 }
             }
@@ -210,7 +210,7 @@ private struct AppearanceSettingsSection: View {
             Toggle("Show scale bar", isOn: $preferences.showScaleBar)
                 .accessibilityIdentifier("settings.appearance.showScaleBar")
         }
-        .help("Applies to a newly opened window. It never changes an analysis's own colormap — a diverging strain or DPC-difference map stays diverging.")
+        .help("Applies to a newly opened window. The first one is for virtual images, Bragg vector maps and amplitudes. A strain, a phase, a score or a group keeps the colors of its own kind.")
     }
 }
 

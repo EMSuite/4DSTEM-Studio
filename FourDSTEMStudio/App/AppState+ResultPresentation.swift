@@ -272,7 +272,6 @@ extension AppState {
            held.epoch == datasetSession.epoch, datasetSession.fourD != nil,
            held.aperture == aperture, held.shape == resultPresentation.virtualShape,
            held.product.sampling == sampling {
-            resultPresentation.resultColormap = .viridis
             resultPresentation.publish(held.product)
             return
         }
@@ -442,7 +441,6 @@ extension AppState {
                 return .cancelled
             }
             guard resultPresentation.claimVDLanding(generation) else { return .cancelled }
-            resultPresentation.resultColormap = .viridis
             scanNavigationImage = image
             bumpScanNavigationVersion()
             // Row 8: published like every other site. The provenance is the MODE's own
@@ -526,8 +524,6 @@ extension AppState {
     /// The one publish site for the strain product (v2.5 step 3e, condition 2).
     func applyStrainDisplay() {
         guard let map = strain.map, navigation.analysisMode == .strain else { return }
-        resultPresentation.resultColormap = (strain.component == .residual || strain.component == .indexed)
-            ? .viridis : .rdbu
         let kind: String, units: String
         switch strain.component {
         case .exx:      (kind, units) = ("strain_exx", "strain")

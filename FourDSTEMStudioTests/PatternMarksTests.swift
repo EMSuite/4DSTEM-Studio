@@ -1,7 +1,7 @@
 //
 //  PatternMarksTests.swift
-//  Tier 2 (drawing policy; no number): which mark a disk of the pattern gets, where it stands at any zoom, when a predicted place gets its dot,
-//  and what the key says.
+//  Tier 2 (drawing policy; no number): which mark a disk of the pattern gets, where it stands at any zoom, which marks tell apart what the fit
+//  explains and what the calibration found, and that the key names every one of them at any width.
 //
 
 import DiffractoOrientation
@@ -61,16 +61,20 @@ final class PatternMarksTests: XCTestCase {
         XCTAssertTrue(ink.contains(CGPoint(x: 56, y: 40)))
     }
 
-    /// Where a disk is found at its predicted place the ring says both; a dot is drawn where the two lie visibly apart, which more places do
-    /// when the pattern is enlarged. Mutation: the dots always drawn, or judged in detector pixels - red.
-    func testAPredictedPlaceGetsItsDotOnlyWhereNoDiskStandsOnIt() {
-        let found = [CGPoint(x: 100, y: 100), CGPoint(x: 200, y: 100)]
-        let predicted = [CGPoint(x: 101, y: 100), CGPoint(x: 204, y: 100), CGPoint(x: 150, y: 30)]
-        XCTAssertEqual(PatternMarks.shownPredictions(predicted, found: found), [1, 2])
-        XCTAssertEqual(PatternMarks.shownPredictions(predicted, found: []), [0, 1, 2], "nothing found: every place is worth a look")
-        let near = placement(zoom: 1), enlarged = placement(zoom: 8)
-        XCTAssertEqual(PatternMarks.shownPredictions([near.point(30.25, 34)], found: [near.point(30, 34)]), [])
-        XCTAssertEqual(PatternMarks.shownPredictions([enlarged.point(30.25, 34)], found: [enlarged.point(30, 34)]), [0])
+    /// What the reader checks a fit for: a disk it explains has a dot in its ring, one it does not reach has none, and a dot alone is a disk that
+    /// was not found. Mutation: the dot left out where a disk is found (an explained disk then looks like any other) - red.
+    func testAnExplainedDiskHasADotInItsRing() throws {
+        let explained = FitOverlays.Marker(x: 20, y: 20, weight: 1), missing = FitOverlays.Marker(x: 60, y: 44, weight: 1)
+        let picture = try Pixels(PatternFitOverlay(
+            strain: nil, template: FitOverlays.TemplateOverlay(originX: 40, originY: 32, predicted: [explained, missing], reliability: 0.8, score: 0.5),
+            originPoint: nil, ellipse: [],
+            measuredPeaks: [BraggPeak(x: 20, y: 20, intensity: 1), BraggPeak(x: 60, y: 12, intensity: 1)],
+            probeRadius: 2.5, placement: placement()), size: box)
+        let place = placement()
+        XCTAssertGreaterThan(picture.at(place.point(20, 20)).blue, 150, "found where the fit puts it: a dot in the ring")
+        XCTAssertLessThan(picture.at(place.point(60, 12)).blue, 30, "found, and not where the fit puts a disk: the ring alone")
+        XCTAssertGreaterThan(picture.at(place.point(60, 44)).blue, 150, "not found: the dot alone")
+        XCTAssertGreaterThan(picture.at(CGPoint(x: place.point(60, 12).x + 10, y: place.point(60, 12).y)).blue, 150, "the ring, at the probe radius")
     }
 
     /// The claim of a phase map is the one place where the app decides that nothing explains a disk, and it takes the suite's mark for it.
@@ -120,5 +124,48 @@ final class PatternMarksTests: XCTestCase {
         XCTAssertEqual(ground(PatternGround.keyHeight), .key)
         XCTAssertEqual(ground(PatternGround.keyHeight - 1), PatternGround.none)
         XCTAssertEqual(PatternGround.under(box, in: box), PatternGround.none, "a picture that fills the pane keeps them on it")
+    }
+}
+
+/// A view drawn on black, or a picture, and the colour at a point of it.
+@MainActor
+private struct Pixels {
+    private let width: Int, height: Int, scale: CGFloat
+    private let bytes: [UInt8]
+
+    init(_ view: some View, size: CGSize) throws {
+        let renderer = ImageRenderer(content: view.frame(width: size.width, height: size.height).background(Color.black))
+        renderer.scale = 2
+        try self.init(XCTUnwrap(renderer.cgImage), scale: 2)
+    }
+
+    init(_ image: CGImage, scale: CGFloat) throws {
+        width = image.width; height = image.height; self.scale = scale
+        var bytes = [UInt8](repeating: 0, count: 4 * image.width * image.height)
+        let drawn = bytes.withUnsafeMutableBytes { buffer -> Bool in
+            guard let context = CGContext(data: buffer.baseAddress, width: image.width, height: image.height, bitsPerComponent: 8,
+                                          bytesPerRow: 4 * image.width, space: CGColorSpaceCreateDeviceRGB(),
+                                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+            return true
+        }
+        guard drawn else { throw CocoaError(.featureUnsupported) }
+        self.bytes = bytes
+    }
+
+    /// The colour at a point, from the top left.
+    func at(_ point: CGPoint) -> (red: Int, green: Int, blue: Int) {
+        let x = min(max(Int(point.x * scale), 0), width - 1), y = min(max(Int(point.y * scale), 0), height - 1)
+        let start = 4 * (y * width + x)
+        return (Int(bytes[start]), Int(bytes[start + 1]), Int(bytes[start + 2]))
+    }
+
+    /// The box round everything brighter than `minimum` in the blue of a found disk.
+    func inked(minimum: Int) -> CGRect {
+        var box = CGRect.null
+        for y in 0..<height { for x in 0..<width where Int(bytes[4 * (y * width + x) + 2]) > minimum {
+            box = box.union(CGRect(x: x, y: y, width: 1, height: 1))
+        } }
+        return box
     }
 }

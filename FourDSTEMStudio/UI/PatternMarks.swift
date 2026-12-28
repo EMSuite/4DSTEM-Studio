@@ -82,12 +82,6 @@ nonisolated enum PatternMarks {
         }
     }
 
-    /// Which of the predicted places get their dot: those no found disk stands on. Where a disk is found at its predicted place the ring says
-    /// both; a dot beside a ring, or alone, is what the reader has to look at.
-    static func shownPredictions(_ predicted: [CGPoint], found: [CGPoint]) -> [Int] {
-        predicted.indices.filter { i in found.allSatisfy { SpotMark.showsPrediction(predicted[i], foundAt: $0) } }
-    }
-
     static func spokenDisks(count: Int, hasProbe: Bool, ringed: Bool) -> String {
         if !hasProbe { return "\(count) detected peaks, marked at their centres; no probe kernel, so no disk radius is drawn" }
         return ringed ? "\(count) detected disks at the probe radius"

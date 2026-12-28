@@ -23,16 +23,16 @@ import DSTEMSession
 /// Visual vocabulary (EMSuiteUI's marks, the same in every task and in both apps):
 ///   blue ring         = measured disk, at the probe radius (as the Disks task's)
 ///   blue dot          = where the fit puts a disk (local lattice point / template
-///                       spot, larger for a stronger one), drawn only where no
-///                       measured disk stands on it
+///                       spot, larger for a stronger one), at every such place
 ///   yellow arrow      = fitted local lattice vector
 ///   pale broad band   = reference lattice vector, under the fitted one
 ///   white open cross  = the origin
 ///   yellow line       = fitted ellipse
 ///
-/// A measured disk without a dot is NOT called unexplained here: the strain
-/// overlay holds the lattice's points to the second order only, and neither task
-/// decides which disks its model explains. Phase mapping does (`PhaseClaimRings`).
+/// So a ring with its dot is a disk the fit explains, a ring alone one it does not reach, and a dot alone a disk that was not found. That is
+/// what the reader checks here, so both marks are drawn even where they coincide. A ring alone is NOT called unexplained: the strain
+/// overlay holds the lattice's points to the second order only, and neither task decides which disks its model explains. Phase mapping
+/// does (`PhaseClaimRings`).
 struct PatternFitOverlay: View {
     let strain: FitOverlays.StrainOverlay?
     let template: FitOverlays.TemplateOverlay?
@@ -60,11 +60,11 @@ struct PatternFitOverlay: View {
                 for vector in [strain.localG1, strain.localG2].compactMap(\.self) {
                     context.drawFittedVector(from: placement.point(vector.fromX, vector.fromY), to: placement.point(vector.toX, vector.toY))
                 }
-                drawPredicted(strain.predicted, weighted: false, found: found, context)
+                drawPredicted(strain.predicted, weighted: false, context)
                 drawOrigin(at: placement.point(strain.originX, strain.originY), context)
             }
             if let template {
-                drawPredicted(template.predicted, weighted: true, found: found, context)
+                drawPredicted(template.predicted, weighted: true, context)
                 drawOrigin(at: placement.point(template.originX, template.originY), context)
             }
             if let originPoint { drawOrigin(at: placement.point(originPoint.x, originPoint.y), context) }
@@ -80,10 +80,8 @@ struct PatternFitOverlay: View {
     // MARK: - Marks
 
     /// A template's spots differ in strength and their dots in size with it; a lattice's points are all alike.
-    private func drawPredicted(_ markers: [FitOverlays.Marker], weighted: Bool, found: [CGPoint], _ context: GraphicsContext) {
-        let places = markers.map { placement.point($0.x, $0.y) }
-        let shown = PatternMarks.shownPredictions(places, found: found)
-        context.drawSpots(.predicted, at: shown.map { places[$0] }, strengths: weighted ? shown.map { Double(markers[$0].weight) } : [])
+    private func drawPredicted(_ markers: [FitOverlays.Marker], weighted: Bool, _ context: GraphicsContext) {
+        context.drawSpots(.predicted, at: markers.map { placement.point($0.x, $0.y) }, strengths: weighted ? markers.map { Double($0.weight) } : [])
     }
 
     private func drawEllipse(_ context: GraphicsContext) {

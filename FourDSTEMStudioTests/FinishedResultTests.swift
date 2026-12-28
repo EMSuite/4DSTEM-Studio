@@ -1,0 +1,266 @@
+//
+//  FinishedResultTests.swift
+//  The list of finished results: one entry per run, its state by the run's own calibration, the same answer before a save and
+//  after a reopen, and its small picture. Each test names the mutation it catches.
+//
+
+import XCTest
+import DSTEMCore
+import DSTEMSession
+import ShellMetal
+@testable import FourDSTEMStudio
+
+@MainActor
+final class FinishedResultTests: XCTestCase {
+
+    private typealias List = FinishedResultList
+    private typealias Change = FinishedResult.Change
+
+    private func date(_ seconds: Int) -> Date { Date(timeIntervalSince1970: TimeInterval(seconds)) }
+
+    private func record(_ kind: String, _ parameters: [String: String] = [:], at seconds: Int,
+                        in lineage: inout SessionLineage) -> String {
+        lineage.recordRun(kind: kind, parameters: parameters, frame: SessionLineage.Frame(), at: date(seconds))
+    }
+
+    private func picture(_ kind: String, step: String?, id: String? = nil, pixelSize: Double? = nil, units: String? = nil,
+                         _ provenance: [String: String] = [:]) -> SessionResultDescriptor {
+        var provenance = provenance
+        provenance["lineage_step"] = step
+        return SessionResultDescriptor(
+            id: id ?? "result_\(kind)", kind: kind, displayName: kind, valueUnits: "", width: 2, height: 2,
+            storage: .scalarFloat32, pixelSizeRow: pixelSize, pixelSizeColumn: pixelSize, pixelUnits: units, provenance: provenance)
+    }
+
+    /// Groups, an origin, an ellipse, a Q scale, disks, strain, orientation and phases, in turn.
+    private struct Session {
+        var lineage = SessionLineage()
+        var groups = "", strain = "", orientation = "", phases = ""
+    }
+
+    private func session() -> Session {
+        var s = Session()
+        s.groups = record("diffraction_groups", at: 1, in: &s.lineage)
+        _ = record("calibration_origin", ["method": "fit"], at: 2, in: &s.lineage)
+        _ = record("calibration_ellipse", ["a_px": "10"], at: 3, in: &s.lineage)
+        _ = record("disk_detection", at: 4, in: &s.lineage)
+        _ = record("calibration_q", ["q_pixel_size": "0.01"], at: 5, in: &s.lineage)
+        s.strain = record("strain", at: 6, in: &s.lineage)
+        s.orientation = record("acom", at: 7, in: &s.lineage)
+        s.phases = record("phase_mapping", at: 8, in: &s.lineage)
+        return s
+    }
+
+    private func held(_ s: Session) -> [List.Held] {
+        [.init(mode: .diffractionGroups, caption: "", extent: .wholeScan, step: s.groups),
+         .init(mode: .strain, caption: "", extent: .wholeScan, step: s.strain),
+         .init(mode: .acom, caption: "", extent: .wholeScan, step: s.orientation),
+         .init(mode: .phaseMapping, caption: "", extent: .wholeScan, step: s.phases)]
+    }
+
+    private func saved(_ s: Session) -> [SessionResultDescriptor] {
+        [picture("diffraction_groups", step: s.groups), picture("strain_exx", step: s.strain),
+         picture("acom_full_ipf_z", step: s.orientation), picture("phase_map", step: s.phases)]
+    }
+
+    private func results(held: [List.Held] = [], saved: [SessionResultDescriptor] = [], _ lineage: SessionLineage,
+                         _ inForce: List.InForce = .init()) -> [FinishedResult] {
+        List.results(held: held, saved: saved, lineage: lineage, inForce: inForce)
+    }
+
+    // MARK: What is one result
+
+    /// The plan's check. Mutation: disks listed as a result, or oldest first - red.
+    func testFourRunsAreFourCurrentResultsNewestFirst() {
+        let s = session()
+        let list = results(held: held(s), s.lineage)
+        XCTAssertEqual(list.map(\.mode), [.phaseMapping, .acom, .strain, .diffractionGroups])
+        XCTAssertEqual(list.map(\.title), ["Phase map", "Orientation", "Strain", "Diffraction groups"])
+        XCTAssertTrue(list.allSatisfy { $0.isCurrent && $0.isRecorded && $0.isHeld && $0.stateSentence == nil })
+        XCTAssertEqual(Set(list.map(\.id)).count, 4)
+    }
+
+    /// Mutation: a saved picture of the held map listed beside it - red.
+    func testPicturesOfOneRunJoinItsResult() {
+        let s = session()
+        let pictures = saved(s) + [picture("strain_eyy", step: s.strain)]
+        let list = results(held: held(s), saved: pictures, s.lineage)
+        XCTAssertEqual(list.count, 4)
+        XCTAssertEqual(list.first { $0.mode == .strain }?.savedPictures.map(\.descriptor.kind), ["strain_exx", "strain_eyy"])
+    }
+
+    /// An earlier strain run's saved picture beside the map in memory. Mutation: pictures joined by kind instead of run - red.
+    func testASavedPictureOfAnotherRunIsItsOwnResult() {
+        var s = session()
+        s.lineage.markProduct(step: s.strain, as: "result_strain_exx")   // saved, so the next run is a new one
+        let again = record("strain", ["reference_mode": "selected-region"], at: 9, in: &s.lineage)
+        XCTAssertNotEqual(again, s.strain, "precondition: a saved run is not overwritten")
+        let list = results(held: [.init(mode: .strain, caption: "", extent: .wholeScan, step: again)],
+                           saved: [picture("strain_exx", step: s.strain)], s.lineage)
+        XCTAssertEqual(list.map(\.step), [again, s.strain])
+        XCTAssertEqual(list.map(\.changes), [[], [.notInRecipe]])
+        XCTAssertEqual(list[1].stateSentence, "This run is not the one in the recipe now.")
+    }
+
+    /// Mutation: the objects' picture listed as a result of its own - red.
+    func testPrecipitateObjectsJoinThePhaseMapTheyCameFrom() {
+        var s = session()
+        let objects = record("precipitate_objects", at: 9, in: &s.lineage)
+        let list = results(saved: [picture("phase_map", step: s.phases), picture("precipitate_objects", step: objects)], s.lineage)
+        XCTAssertEqual(list.map(\.step), [s.phases])
+        XCTAssertEqual(list.first?.savedPictures.count, 2)
+    }
+
+    /// A picture that names no run, a run of another kind, or an id an older record was given on opening: listed, with no
+    /// claim about its state. Mutation: `lineage_step` trusted whatever it names - red.
+    func testAPictureWithoutItsRunMakesNoClaim() {
+        let s = session()
+        let record = SessionReplayRecord(steps: [.init(kind: "strain", parameters: [:], recorded: date(1))])
+        let old = SessionLineage.synthesized(from: record, frame: nil)
+        for (lineage, step) in [(s.lineage, nil), (s.lineage, s.orientation), (s.lineage, "s99"), (old, old.nodes[0].id)] {
+            let list = results(saved: [picture("strain_exx", step: step)], lineage)
+            XCTAssertEqual(list.map(\.step), [nil], step ?? "no step")
+            XCTAssertEqual(list.first?.changes, [])
+            XCTAssertEqual(list.first?.isRecorded, false)
+            XCTAssertNotNil(list.first?.stateSentence)
+        }
+    }
+
+    /// Mutation: a preview listed as a whole map - red.
+    func testATrialSaysSo() {
+        let extents = ["acom_preview_ipf_z", "acom_region_ipf_z", "acom_full_ipf_z"].map {
+            results(saved: [picture($0, step: nil)], SessionLineage())[0].extent
+        }
+        XCTAssertEqual(extents, [.preview, .region, .wholeScan])
+        XCTAssertEqual(results(saved: [picture("phase_map", step: nil, ["scan_region": "1,1,2,2"])], SessionLineage())[0].extent, .region)
+    }
+
+    // MARK: The state
+
+    /// The plan's check: a changed origin is said on what read it and not on the groups, and a saved picture gives the same
+    /// answer as the map in memory did. Mutation: the state read from what is held - red.
+    func testAChangedOriginIsSaidOnWhatReadItBeforeAndAfterAReopen() throws {
+        var s = session()
+        _ = record("calibration_origin", ["method": "manual"], at: 9, in: &s.lineage)
+        let before = results(held: held(s), s.lineage)
+        XCTAssertEqual(before.map(\.changes), [[.replaced(.origin)], [.replaced(.origin)], [.replaced(.origin)], []])
+        XCTAssertEqual(before[2].stateSentence, "Computed before the origin changed. Run it again to bring it up to date.")
+
+        let reopened = try JSONDecoder().decode(SessionLineage.self, from: JSONEncoder().encode(s.lineage))
+        let after = results(saved: saved(s), reopened)
+        XCTAssertEqual(after.map(\.changes), before.map(\.changes))
+        XCTAssertEqual(after.map(\.id), before.map(\.id))
+        XCTAssertEqual(after.map(\.stateSentence), before.map(\.stateSentence))
+    }
+
+    /// Cleared, and set where there was none; cleared where there was none is no change. Mutation: node ids compared alone - red.
+    func testClearedAndAddedCalibrationsAreToldApart() {
+        var lineage = SessionLineage()
+        _ = record("calibration_origin", ["method": "fit"], at: 1, in: &lineage)
+        _ = record("disk_detection", at: 2, in: &lineage)
+        let step = record("acom", at: 3, in: &lineage)
+        let acom = [List.Held(mode: .acom, caption: "", extent: .wholeScan, step: step)]
+        _ = record("calibration_origin", ["method": "cleared"], at: 4, in: &lineage)
+        _ = record("calibration_ellipse", ["source": "cleared"], at: 5, in: &lineage)
+        XCTAssertEqual(results(held: acom, lineage)[0].changes, [.cleared(.origin)])
+        _ = record("calibration_q", ["source": "manual"], at: 6, in: &lineage)
+        XCTAssertEqual(results(held: acom, lineage)[0].stateSentence,
+                       "Computed before the origin was cleared and the Q scale was set. Run it again to bring it up to date.")
+    }
+
+    /// Mutation: the run's peaks not looked at, so it only reads as another run - red.
+    func testDetectingTheDisksAgainIsSaidOnTheMapsMadeFromThem() {
+        var s = session()
+        _ = record("disk_detection", ["max_peaks": "10"], at: 9, in: &s.lineage)
+        XCTAssertEqual(results(held: held(s), s.lineage).map(\.changes),
+                       [[.disksDetectedAgain], [.disksDetectedAgain], [.disksDetectedAgain], []])
+    }
+
+    /// The Q scale is one of orientation's recorded settings too. Mutation: it is said twice, or an exploratory scale the
+    /// lineage has no run of is lost - red.
+    func testACalibrationAmongTheSettingsIsSaidOnce() {
+        var s = session()
+        func orientation(_ keys: [String]) -> [List.Held] {
+            [.init(mode: .acom, caption: "", extent: .wholeScan, step: s.orientation, changedSettings: keys)]
+        }
+        XCTAssertEqual(results(held: orientation(["scale_inv_angstrom_per_pixel"]), s.lineage)[0].changes, [.replaced(.qScale)])
+        _ = record("calibration_q", ["q_pixel_size": "0.02"], at: 9, in: &s.lineage)
+        XCTAssertEqual(results(held: orientation(["quality", "scale_inv_angstrom_per_pixel", "scope"]), s.lineage)[0].changes,
+                       [.replaced(.qScale), .settings])
+    }
+
+    /// Mutation: the check of a reconstruction's scan step, voltage and rotation not asked, or asked of every map - red.
+    func testAReconstructionSaysWhenItsImagingConditionsChanged() {
+        var lineage = SessionLineage()
+        let step = record("parallax", at: 1, in: &lineage)
+        var inForce = List.InForce()
+        inForce.imagingConditionsDiffer = { $0.kind == "parallax" }
+        let list = results(held: [.init(mode: .ptychography, caption: "", extent: .wholeScan, step: step)], lineage, inForce)
+        XCTAssertEqual(list[0].changes, [.imagingConditions])
+    }
+
+    /// Only what turns with the frame is compared, and only in one convention. Mutation: every strain picture compared, or a
+    /// missing convention read as a change - red.
+    func testASavedPictureInAnotherRotationSaysSo() {
+        let s = session()
+        let then = ["strain_frame": "scan", "qr_rotation_deg": "10.0", "qr_transposed": "false", "qr_rotation_convention": "c"]
+        var now = then; now["qr_rotation_deg"] = "12.0"
+        func changes(_ kind: String, _ provenance: [String: String], _ frame: [String: String]) -> [Change] {
+            var inForce = List.InForce(); inForce.strainFrame = frame
+            return results(saved: [picture(kind, step: s.strain, provenance)], s.lineage, inForce)[0].changes
+        }
+        XCTAssertEqual(changes("strain_exx", then, then), [])
+        XCTAssertEqual(changes("strain_exx", then, now), [.pictureRotation])
+        XCTAssertEqual(changes("strain_theta", then, now), [])
+        XCTAssertEqual(changes("strain_exx", ["strain_frame": "detector"], now), [.pictureRotation])
+        XCTAssertEqual(changes("strain_exx", [:], now), [], "an older picture records no frame")
+        var older = then; older["qr_rotation_convention"] = nil
+        XCTAssertEqual(changes("strain_exx", older, now), [], "an angle in an unknown convention is not compared")
+    }
+
+    /// The units may differ, the length may not. Mutation: the numbers compared without their units - red.
+    func testASavedPictureWithAnotherScanStepSaysSo() {
+        let s = session()
+        func changes(_ size: Double, _ units: String, domain: String = "scan") -> [Change] {
+            var inForce = List.InForce(); inForce.scanStep = 2; inForce.scanStepUnits = "nm"
+            let saved = picture("strain_exx", step: s.strain, pixelSize: size, units: units, ["display_domain": domain])
+            return results(saved: [saved], s.lineage, inForce)[0].changes
+        }
+        XCTAssertEqual(changes(20, "A"), [])
+        XCTAssertEqual(changes(2, "A"), [.pictureScanStep])
+        XCTAssertEqual(changes(2, "A", domain: "reconstruction"), [])
+    }
+
+    // MARK: The picture
+
+    /// Mutation: averaged when thinned, the range of the thinned pixels, or no-data drawn as a value - red.
+    func testALargeMapIsThinnedToItsOwnColours() throws {
+        var pixels = [Float](repeating: 0, count: 8 * 4)
+        pixels[1] = 1          // not a pixel the thinned picture shows: it still sets the range
+        pixels[2] = .nan
+        pixels[4] = 0.5
+        let small = try XCTUnwrap(FinishedResultPicture.picture(
+            of: .scalar(FloatImage(width: 8, height: 4, pixels: pixels), .viridis), longestSide: 4))
+        XCTAssertEqual([small.width, small.height], [4, 2])
+        func colour(_ x: Int) -> [UInt8] { Array(small.rgba[(4 * x)..<(4 * x + 4)]) }
+        let lut = Colormaps.lutRGBA(.viridis, count: 256)
+        func expected(_ value: Double) -> [UInt8] { let (r, g, b) = Colormaps.sampleRGB(lut, value); return [r, g, b, 255] }
+        XCTAssertEqual(colour(0), expected(0))
+        XCTAssertEqual(colour(1), [82, 82, 87, 255], "no data is no value")
+        XCTAssertEqual(colour(2), expected(0.5))
+    }
+
+    /// Zero strain is white, not the middle of the range. Mutation: a signed map not centred - red.
+    func testASignedMapIsCentredOnZero() throws {
+        let picture = try XCTUnwrap(FinishedResultPicture.picture(
+            of: .scalar(FloatImage(width: 3, height: 1, pixels: [-0.01, 0, 0.04]),
+                        FinishedResultPicture.colormap(forProductKind: "strain_exx"))))
+        let (r, g, b) = Colormaps.sampleRGB(Colormaps.lutRGBA(.rdbu, count: 256), 0.5)
+        XCTAssertEqual(Array(picture.rgba[4..<7]), [r, g, b])
+    }
+
+    func testAnEmptyMapHasNoPicture() {
+        XCTAssertNil(FinishedResultPicture.picture(of: .scalar(FloatImage(width: 0, height: 0, pixels: []), .viridis)))
+        XCTAssertNil(FinishedResultPicture.picture(of: .rgba(RGBAImage(width: 4, height: 4, rgba: [0, 0, 0, 0]))))
+    }
+}

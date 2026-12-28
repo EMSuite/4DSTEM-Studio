@@ -62,7 +62,11 @@ package nonisolated final class HDF5HelperClient: @unchecked Sendable {
 
     /// The embedded XPC service.
     package convenience init(seconds: Double = 30) {
+        #if os(macOS)
         self.init(seconds: seconds) { NSXPCConnection(serviceName: HDF5HelperClient.serviceName) }
+        #else
+        self.init(seconds: seconds) { fatalError("no XPC helper on iPad") }
+        #endif
     }
 
     /// Any connection to an `HDF5HelperXPC` listener (tests: an anonymous listener in process).

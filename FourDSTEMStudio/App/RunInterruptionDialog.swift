@@ -5,7 +5,9 @@
 //        `AppState.pendingRunInterruption`. `WindowCloseGuard` asks it for the window's close button and ⌘W.
 //
 
+#if canImport(AppKit)
 import AppKit
+#endif
 import SwiftUI
 
 private struct RunInterruptionDialog: ViewModifier {

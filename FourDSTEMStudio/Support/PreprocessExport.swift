@@ -11,7 +11,9 @@
 //  Panels live here, not in the sheet: views are SwiftUI only.
 //
 
+#if canImport(AppKit)
 import AppKit
+#endif
 #if canImport(DSTEMCore)   // absent when a tools/ harness compiles this file into one module
 import DSTEMCore
 import DSTEMSession

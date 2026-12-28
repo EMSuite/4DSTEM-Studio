@@ -10,7 +10,9 @@
 //  file opens and nothing is asked.
 //
 
+#if canImport(AppKit)
 import AppKit
+#endif
 import Foundation
 #if canImport(DSTEMCore)
 import DSTEMCore

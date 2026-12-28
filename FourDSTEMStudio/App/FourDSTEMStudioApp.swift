@@ -2,7 +2,9 @@ import ShellControls
 import ShellLayout
 import ShellSpectroscopy
 import SwiftUI
+#if canImport(AppKit)
 import AppKit
+#endif
 #if canImport(DSTEMCore)   // absent when a tools/ harness compiles this file into one module
 import DSTEMCore
 import DSTEMSession

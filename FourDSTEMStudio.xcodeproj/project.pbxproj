@@ -51,6 +51,40 @@
 		F6A1D0DE0001000000000004 /* Licenses in Resources */ = {isa = PBXBuildFile; fileRef = F6A1D0DE0001000000000003 /* Licenses */; };
 		F6A1D0DE0001000000000006 /* LICENSE in Resources */ = {isa = PBXBuildFile; fileRef = F6A1D0DE0001000000000005 /* LICENSE */; };
 		F6A1D0DE0001000000000008 /* NOTICE in Resources */ = {isa = PBXBuildFile; fileRef = F6A1D0DE0001000000000007 /* NOTICE */; };
+		0000000000000000000000B1 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 0000000000000000000000A1 /* PrivacyInfo.xcprivacy */; };
+		0000000000000000000000B2 /* mac4DSTEM.icon in Resources */ = {isa = PBXBuildFile; fileRef = 0000000000000000000000A2 /* mac4DSTEM.icon */; };
+		8000000000000000000000B1 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 0000000000000000000000A1 /* PrivacyInfo.xcprivacy */; };
+		8000000000000000000000B2 /* mac4DSTEM.icon in Resources */ = {isa = PBXBuildFile; fileRef = 0000000000000000000000A2 /* mac4DSTEM.icon */; };
+		8000000000000000000000B3 /* DiskDetector in Resources */ = {isa = PBXBuildFile; fileRef = F6A1D0DE0001000000000001 /* DiskDetector */; };
+		800000000000000000000100 /* DSTEMCore in Frameworks (Pad) */ = {isa = PBXBuildFile; productRef = 300000000000000000000003 /* DSTEMCore */; };
+		800000000000000000000101 /* DSTEMSession in Frameworks (Pad) */ = {isa = PBXBuildFile; productRef = 300000000000000000000005 /* DSTEMSession */; };
+		800000000000000000000102 /* DSTEMTraining in Frameworks (Pad) */ = {isa = PBXBuildFile; productRef = 300000000000000000000007 /* DSTEMTraining */; };
+		800000000000000000000103 /* SpectroCore in Frameworks (Pad) */ = {isa = PBXBuildFile; productRef = 30000000000000000000000A /* SpectroCore */; };
+		800000000000000000000104 /* DiffractoCore in Frameworks (Pad) */ = {isa = PBXBuildFile; productRef = 300000000000000000000010 /* DiffractoCore */; };
+		800000000000000000000105 /* DiffractoScattering in Frameworks (Pad) */ = {isa = PBXBuildFile; productRef = 300000000000000000000012 /* DiffractoScattering */; };
+		800000000000000000000106 /* DiffractoGeometry in Frameworks (Pad) */ = {isa = PBXBuildFile; productRef = 300000000000000000000014 /* DiffractoGeometry */; };
+		800000000000000000000107 /* DiffractoOrientation in Frameworks (Pad) */ = {isa = PBXBuildFile; productRef = 300000000000000000000100 /* DiffractoOrientation */; };
+		800000000000000000000108 /* CuboCore in Frameworks (Pad) */ = {isa = PBXBuildFile; productRef = 300000000000000000000016 /* CuboCore */; };
+		800000000000000000000109 /* CuboVirtual in Frameworks (Pad) */ = {isa = PBXBuildFile; productRef = 300000000000000000000018 /* CuboVirtual */; };
+		80000000000000000000010A /* CuboPhase in Frameworks (Pad) */ = {isa = PBXBuildFile; productRef = 30000000000000000000001A /* CuboPhase */; };
+		80000000000000000000010B /* CuboParallax in Frameworks (Pad) */ = {isa = PBXBuildFile; productRef = 300000000000000000000102 /* CuboParallax */; };
+		80000000000000000000010C /* ImagoCore in Frameworks (Pad) */ = {isa = PBXBuildFile; productRef = 300000000000000000000030 /* ImagoCore */; };
+		80000000000000000000010D /* ImagoFFT in Frameworks (Pad) */ = {isa = PBXBuildFile; productRef = 300000000000000000000032 /* ImagoFFT */; };
+		80000000000000000000010E /* SpectroEDX in Frameworks (Pad) */ = {isa = PBXBuildFile; productRef = 30000000000000000000001C /* SpectroEDX */; };
+		80000000000000000000010F /* FormatoCore in Frameworks (Pad) */ = {isa = PBXBuildFile; productRef = 30000000000000000000001E /* FormatoCore */; };
+		800000000000000000000110 /* FormatoDM in Frameworks (Pad) */ = {isa = PBXBuildFile; productRef = 300000000000000000000020 /* FormatoDM */; };
+		800000000000000000000111 /* FormatoEMD in Frameworks (Pad) */ = {isa = PBXBuildFile; productRef = 300000000000000000000022 /* FormatoEMD */; };
+		800000000000000000000112 /* FormatoHDF5 in Frameworks (Pad) */ = {isa = PBXBuildFile; productRef = 300000000000000000000024 /* FormatoHDF5 */; };
+		800000000000000000000113 /* ShellMetal in Frameworks (Pad) */ = {isa = PBXBuildFile; productRef = 300000000000000000000401 /* ShellMetal */; };
+		800000000000000000000114 /* ShellControls in Frameworks (Pad) */ = {isa = PBXBuildFile; productRef = 300000000000000000000403 /* ShellControls */; };
+		800000000000000000000115 /* ShellInspector in Frameworks (Pad) */ = {isa = PBXBuildFile; productRef = 300000000000000000000405 /* ShellInspector */; };
+		800000000000000000000116 /* ShellPhaseLibrary in Frameworks (Pad) */ = {isa = PBXBuildFile; productRef = 300000000000000000000417 /* ShellPhaseLibrary */; };
+		800000000000000000000117 /* ShellPhaseViews in Frameworks (Pad) */ = {isa = PBXBuildFile; productRef = 300000000000000000000419 /* ShellPhaseViews */; };
+		800000000000000000000118 /* ShellLayout in Frameworks (Pad) */ = {isa = PBXBuildFile; productRef = 300000000000000000000407 /* ShellLayout */; };
+		800000000000000000000119 /* ShellSpectroscopy in Frameworks (Pad) */ = {isa = PBXBuildFile; productRef = 30000000000000000000040F /* ShellSpectroscopy */; };
+		80000000000000000000011A /* ShellEDXModel in Frameworks (Pad) */ = {isa = PBXBuildFile; productRef = 300000000000000000000411 /* ShellEDXModel */; };
+		80000000000000000000011B /* ShellAgentDoor in Frameworks (Pad) */ = {isa = PBXBuildFile; productRef = 300000000000000000000413 /* ShellAgentDoor */; };
+		80000000000000000000011C /* ShellEDXAgent in Frameworks (Pad) */ = {isa = PBXBuildFile; productRef = 300000000000000000000415 /* ShellEDXAgent */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -126,159 +160,16 @@
 		F6A1D0DE0001000000000005 /* LICENSE */ = {isa = PBXFileReference; lastKnownFileType = text; path = LICENSE; sourceTree = "<group>"; };
 		F6A1D0DE0001000000000007 /* NOTICE */ = {isa = PBXFileReference; lastKnownFileType = text; path = NOTICE; sourceTree = "<group>"; };
 		F6A1D0DE0001000000000009 /* Version.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = Version.xcconfig; path = Config/Version.xcconfig; sourceTree = "<group>"; };
+		0000000000000000000000A1 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = "PrivacyInfo.xcprivacy"; sourceTree = "<group>"; };
+		0000000000000000000000A2 /* mac4DSTEM.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = "mac4DSTEM.icon"; sourceTree = "<group>"; };
+		0000000000000000000000A3 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Info.plist"; sourceTree = "<group>"; };
+		0000000000000000000000A4 /* Info-Direct.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Info-Direct.plist"; sourceTree = "<group>"; };
+		0000000000000000000000A5 /* FourDSTEMStudio.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "FourDSTEMStudio.entitlements"; sourceTree = "<group>"; };
+		0000000000000000000000A6 /* FourDSTEMStudio-Direct.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "FourDSTEMStudio-Direct.entitlements"; sourceTree = "<group>"; };
+		800000000000000000000120 /* FourDSTEMStudioPad.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = FourDSTEMStudioPad.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
-		300000000000000000000001 /* Exceptions for "FourDSTEMStudio" folder in "FourDSTEMStudio" target */ = {
-			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
-			membershipExceptions = (
-				Core/Analysis/DatasetPreview.swift,
-				Core/Analysis/DiffractionEmbedding.swift,
-				Core/Analysis/DiskDetection.swift,
-				Core/Analysis/DPC.swift,
-				Core/Analysis/FitOverlays.swift,
-				Core/Analysis/OrientationResult.swift,
-				Core/Analysis/OriginCalibration.swift,
-				Core/Analysis/ParallaxAberrationCorrection.swift,
-				Core/Analysis/ParallaxAberrationFitting.swift,
-				Core/Analysis/ParallaxAlignment.swift,
-				Core/Analysis/ParallaxDepthSectioning.swift,
-				Core/Analysis/ParallaxPreprocessing.swift,
-				Core/Analysis/ParallaxSubpixelReconstruction.swift,
-				Core/Analysis/Precipitates/PrecipitateSegmentation.swift,
-				Core/Analysis/ProbeKernel.swift,
-				Core/Analysis/ProbeRingHint.swift,
-				Core/Analysis/PtychographyPreparation.swift,
-				Core/Analysis/QCalibration.swift,
-				Core/Analysis/RotationCalibration.swift,
-				Core/Analysis/SingleslicePtychography.swift,
-				Core/Analysis/StrainFrame.swift,
-				Core/Analysis/StrainMapping.swift,
-				Core/Analysis/TiledDiskDetection.swift,
-				Core/Analysis/VirtualDetector.swift,
-				Core/Compute/AnalysisCancellationToken.swift,
-				Core/Crystal/CIFModelImport.swift,
-				Core/Crystal/Crystal.swift,
-				Core/Crystal/CrystalModel.swift,
-				Core/Crystal/MaterialsProjectImport.swift,
-				Core/Crystal/OrientationMatcher.swift,
-				Core/Crystal/OrientationPlan.swift,
-				Core/Crystal/OrientationRelationshipVariants.swift,
-				Core/Crystal/PhaseMappingScan.swift,
-				Core/Crystal/PhaseMapPresentation.swift,
-				Core/Data/BraggVectorEMDTypes.swift,
-				Core/Data/BraggVectorEMDWriter.swift,
-				Core/Data/CalibratedDataCubeWriter.swift,
-				Core/Data/Calibration.swift,
-				Core/Data/CalibrationReReference.swift,
-				Core/Data/CompanionFolder.swift,
-				Core/Data/CuboCalibrationBridge.swift,
-				Core/Data/CuboCubeSource.swift,
-				Core/Data/DatasetDescriptor.swift,
-				Core/Data/DemoFourDDataSource.swift,
-				Core/Data/DiffractionPattern.swift,
-				Core/Data/DisplayedProduct.swift,
-				Core/Data/DM4Reader.swift,
-				Core/Data/FileRouting.swift,
-				Core/Data/FormatoArrayFloat32.swift,
-				Core/Data/FourDArray.swift,
-				Core/Data/FourDDataSource.swift,
-				Core/Data/ForeignVolumeWrite.swift,
-				Core/Data/GMSFourDRegistration.swift,
-				Core/Data/H5Reader.swift,
-				Core/Data/HDF5HelperClient.swift,
-				Core/Data/HDF5HelperProtocol.swift,
-				Core/Data/HDF5HelperService.swift,
-				Core/Data/LoadConfiguration.swift,
-				Core/Data/LoadSpecification.swift,
-				Core/Data/ResidentCube.swift,
-				Core/Data/ResultPresentation.swift,
-				Core/Data/RQRotationConvention.swift,
-				Core/Data/SessionLineage.swift,
-				Core/Data/SessionReplayRecord.swift,
-				Core/Data/SessionSidecarFormat.swift,
-				Core/Data/SessionSidecarReading.swift,
-				Core/Data/SessionSidecarWriting.swift,
-				Core/Data/VendorRawReaders.swift,
-				Core/EDS/EDXCompute.swift,
-				Core/EDS/EDXElements.swift,
-				Core/EDS/EDXExports.swift,
-				Core/EDS/EDXLines.swift,
-				Core/EDS/EDXMapFilter.swift,
-				Core/EDS/EDXOpening.swift,
-				Core/EDS/EDXPins.swift,
-				Core/EDS/EDXQuantMaps.swift,
-				Core/ML/LearnedDiskDetection.swift,
-				Core/ML/LearnedDiskDetector.swift,
-				Core/ML/ModelCacheUsage.swift,
-				Core/Spectroscopy/Registration/QuantificationStep.swift,
-				Core/Spectroscopy/Registration/RegistrationRecordM2.swift,
-				Core/Workflow/AnalysisOperationController.swift,
-				"Info-Direct.plist",
-				Info.plist,
-				"Resources/DiskDetector/disk-detector-heatmap-256.json",
-				"Resources/DiskDetector/disk-detector-heatmap-256.mlpackage",
-				Session/ACOMSession.swift,
-				Session/ACOMWorkflow.swift,
-				Session/AppPreferences.swift,
-				Session/CalibrationSession.swift,
-				Session/DatasetResidency.swift,
-				Session/DatasetSession.swift,
-				Session/DiffractionGroupsProduct.swift,
-				Session/DiskCentreLabels.swift,
-				Session/DiskDetectionProduct.swift,
-				Session/DPCProduct.swift,
-				Session/EDXSession.swift,
-				Session/FitOverlayPresentation.swift,
-				Session/GrainsPhaseRun.swift,
-				Session/LearnedDetection.swift,
-				Session/LoadedView.swift,
-				Session/MaterialsProjectKeyStore.swift,
-				Session/MaterialsProjectSettings.swift,
-				Session/ObjectJoins.swift,
-				Session/ObjectVariants.swift,
-				Session/OpenDatasetRegistry.swift,
-				Session/OperationCenter.swift,
-				Session/ParallaxReplay.swift,
-				Session/PhaseContrastProduct.swift,
-				Session/PhaseMapObjectsBridge.swift,
-				Session/PhaseMappingProduct.swift,
-				Session/PhaseOrientationField.swift,
-				Session/PhaseSetupRecord.swift,
-				Session/PoolCatalogue.swift,
-				Session/PrecipitateClassificationProduct.swift,
-				Session/PrecipitateObjectReport.swift,
-				Session/PromotionRun.swift,
-				Session/PtychographyReplay.swift,
-				Session/QCalibrationRun.swift,
-				Session/RecentDatasets.swift,
-				Session/ReplaceUndo.swift,
-				Session/ReplayContract.swift,
-				Session/ReplayPlan.swift,
-				Session/ReplayRun.swift,
-				Session/ResultPresentation.swift,
-				Session/SessionCalibrationFramePolicy.swift,
-				Session/SessionGates.swift,
-				Session/SessionReplay.swift,
-				Session/SessionSidecarLocator.swift,
-				Session/SpectroscopyQuantification.swift,
-				Session/SpectroscopySession.swift,
-				Session/StrainProduct.swift,
-				Session/SystemMonitor.swift,
-				Session/WorkspaceRecovery.swift,
-				Training/DetectionScorer.swift,
-				Training/DetectorFineTuning.swift,
-				Training/DetectorGraph.swift,
-				Training/DetectorTrainer.swift,
-				Training/DetectorWeights.swift,
-				Training/HeldOutSplit.swift,
-				Training/ModelPackageWriter.swift,
-				Training/TrainedModelStore.swift,
-				Training/TrainingPolicy.swift,
-				Training/TrainingSampleBuilder.swift,
-			);
-			target = 000000000000000100000000 /* FourDSTEMStudio */;
-		};
 		3000000000000000000000E1 /* Exceptions for "FourDSTEMStudioTests" folder in "FourDSTEMStudioTests" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
@@ -300,17 +191,25 @@
 			);
 			target = 700000000000000100000000 /* HDF5Helper */;
 		};
+		300000000000000000000001 /* Exceptions for "Resources" folder in "FourDSTEMStudio" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				"DiskDetector/disk-detector-heatmap-256.json",
+				"DiskDetector/disk-detector-heatmap-256.mlpackage",
+			);
+			target = 000000000000000100000000 /* FourDSTEMStudio */;
+		};
+		800000000000000000000001 /* Exceptions for "Resources" folder in "FourDSTEMStudioPad" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				"DiskDetector/disk-detector-heatmap-256.json",
+				"DiskDetector/disk-detector-heatmap-256.mlpackage",
+			);
+			target = 800000000000000100000000 /* FourDSTEMStudioPad */;
+		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
-		000000000000000000000010 /* FourDSTEMStudio */ = {
-			isa = PBXFileSystemSynchronizedRootGroup;
-			exceptions = (
-				300000000000000000000001 /* Exceptions for "FourDSTEMStudio" folder in "FourDSTEMStudio" target */,
-			);
-			path = FourDSTEMStudio;
-			sourceTree = "<group>";
-		};
 		100000000000000000000010 /* FourDSTEMStudioTests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
@@ -340,6 +239,30 @@
 				700000000000000000000001 /* Exceptions for "HDF5Helper" folder in "HDF5Helper" target */,
 			);
 			path = HDF5Helper;
+			sourceTree = "<group>";
+		};
+		000000000000000000000011 /* App */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = App;
+			sourceTree = "<group>";
+		};
+		000000000000000000000012 /* UI */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = UI;
+			sourceTree = "<group>";
+		};
+		000000000000000000000013 /* Support */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Support;
+			sourceTree = "<group>";
+		};
+		000000000000000000000014 /* Resources */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				300000000000000000000001 /* Exceptions for "Resources" folder in "FourDSTEMStudio" target */,
+				800000000000000000000001 /* Exceptions for "Resources" folder in "FourDSTEMStudioPad" target */,
+			);
+			path = Resources;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -411,6 +334,40 @@
 				700000000000000000000302 /* DSTEMCore in Frameworks */,
 			);
 		};
+		800000000000000130000000 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			files = (
+				800000000000000000000100 /* DSTEMCore in Frameworks (Pad) */,
+				800000000000000000000101 /* DSTEMSession in Frameworks (Pad) */,
+				800000000000000000000102 /* DSTEMTraining in Frameworks (Pad) */,
+				800000000000000000000103 /* SpectroCore in Frameworks (Pad) */,
+				800000000000000000000104 /* DiffractoCore in Frameworks (Pad) */,
+				800000000000000000000105 /* DiffractoScattering in Frameworks (Pad) */,
+				800000000000000000000106 /* DiffractoGeometry in Frameworks (Pad) */,
+				800000000000000000000107 /* DiffractoOrientation in Frameworks (Pad) */,
+				800000000000000000000108 /* CuboCore in Frameworks (Pad) */,
+				800000000000000000000109 /* CuboVirtual in Frameworks (Pad) */,
+				80000000000000000000010A /* CuboPhase in Frameworks (Pad) */,
+				80000000000000000000010B /* CuboParallax in Frameworks (Pad) */,
+				80000000000000000000010C /* ImagoCore in Frameworks (Pad) */,
+				80000000000000000000010D /* ImagoFFT in Frameworks (Pad) */,
+				80000000000000000000010E /* SpectroEDX in Frameworks (Pad) */,
+				80000000000000000000010F /* FormatoCore in Frameworks (Pad) */,
+				800000000000000000000110 /* FormatoDM in Frameworks (Pad) */,
+				800000000000000000000111 /* FormatoEMD in Frameworks (Pad) */,
+				800000000000000000000112 /* FormatoHDF5 in Frameworks (Pad) */,
+				800000000000000000000113 /* ShellMetal in Frameworks (Pad) */,
+				800000000000000000000114 /* ShellControls in Frameworks (Pad) */,
+				800000000000000000000115 /* ShellInspector in Frameworks (Pad) */,
+				800000000000000000000116 /* ShellPhaseLibrary in Frameworks (Pad) */,
+				800000000000000000000117 /* ShellPhaseViews in Frameworks (Pad) */,
+				800000000000000000000118 /* ShellLayout in Frameworks (Pad) */,
+				800000000000000000000119 /* ShellSpectroscopy in Frameworks (Pad) */,
+				80000000000000000000011A /* ShellEDXModel in Frameworks (Pad) */,
+				80000000000000000000011B /* ShellAgentDoor in Frameworks (Pad) */,
+				80000000000000000000011C /* ShellEDXAgent in Frameworks (Pad) */,
+			);
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -442,8 +399,26 @@
 				500000000000000000000120 /* QuickLookThumbnail.appex */,
 				600000000000000000000120 /* QuickLookPreview.appex */,
 				700000000000000000000120 /* HDF5Helper.xpc */,
+				800000000000000000000120 /* FourDSTEMStudioPad.app */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		000000000000000000000010 /* FourDSTEMStudio */ = {
+			isa = PBXGroup;
+			children = (
+				000000000000000000000011 /* App */,
+				000000000000000000000012 /* UI */,
+				000000000000000000000013 /* Support */,
+				000000000000000000000014 /* Resources */,
+				0000000000000000000000A1 /* PrivacyInfo.xcprivacy */,
+				0000000000000000000000A2 /* mac4DSTEM.icon */,
+				0000000000000000000000A3 /* Info.plist */,
+				0000000000000000000000A4 /* Info-Direct.plist */,
+				0000000000000000000000A5 /* FourDSTEMStudio.entitlements */,
+				0000000000000000000000A6 /* FourDSTEMStudio-Direct.entitlements */,
+			);
+			path = FourDSTEMStudio;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -468,7 +443,10 @@
 				700000000000000170000000 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
-				000000000000000000000010 /* FourDSTEMStudio */,
+				000000000000000000000011 /* App */,
+				000000000000000000000012 /* UI */,
+				000000000000000000000013 /* Support */,
+				000000000000000000000014 /* Resources */,
 			);
 			name = FourDSTEMStudio;
 			packageProductDependencies = (
@@ -615,6 +593,60 @@
 			productReference = 700000000000000000000120 /* HDF5Helper.xpc */;
 			productType = "com.apple.product-type.xpc-service";
 		};
+		800000000000000100000000 /* FourDSTEMStudioPad */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 800000000000000110000000 /* Build configuration list for PBXNativeTarget "FourDSTEMStudioPad" */;
+			buildPhases = (
+				800000000000000120000000 /* Sources */,
+				800000000000000130000000 /* Frameworks */,
+				800000000000000140000000 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				000000000000000000000011 /* App */,
+				000000000000000000000012 /* UI */,
+				000000000000000000000013 /* Support */,
+				000000000000000000000014 /* Resources */,
+			);
+			name = FourDSTEMStudioPad;
+			packageProductDependencies = (
+				300000000000000000000003 /* DSTEMCore */,
+				300000000000000000000005 /* DSTEMSession */,
+				300000000000000000000007 /* DSTEMTraining */,
+				30000000000000000000000A /* SpectroCore */,
+				300000000000000000000010 /* DiffractoCore */,
+				300000000000000000000012 /* DiffractoScattering */,
+				300000000000000000000014 /* DiffractoGeometry */,
+				300000000000000000000100 /* DiffractoOrientation */,
+				300000000000000000000016 /* CuboCore */,
+				300000000000000000000018 /* CuboVirtual */,
+				30000000000000000000001A /* CuboPhase */,
+				300000000000000000000102 /* CuboParallax */,
+				300000000000000000000030 /* ImagoCore */,
+				300000000000000000000032 /* ImagoFFT */,
+				30000000000000000000001C /* SpectroEDX */,
+				30000000000000000000001E /* FormatoCore */,
+				300000000000000000000020 /* FormatoDM */,
+				300000000000000000000022 /* FormatoEMD */,
+				300000000000000000000024 /* FormatoHDF5 */,
+				300000000000000000000401 /* ShellMetal */,
+				300000000000000000000403 /* ShellControls */,
+				300000000000000000000405 /* ShellInspector */,
+				300000000000000000000417 /* ShellPhaseLibrary */,
+				300000000000000000000419 /* ShellPhaseViews */,
+				300000000000000000000407 /* ShellLayout */,
+				30000000000000000000040F /* ShellSpectroscopy */,
+				300000000000000000000411 /* ShellEDXModel */,
+				300000000000000000000413 /* ShellAgentDoor */,
+				300000000000000000000415 /* ShellEDXAgent */,
+			);
+			productName = FourDSTEMStudioPad;
+			productReference = 800000000000000000000120 /* FourDSTEMStudioPad.app */;
+			productType = "com.apple.product-type.application";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -668,6 +700,7 @@
 				500000000000000100000000 /* QuickLookThumbnail */,
 				600000000000000100000000 /* QuickLookPreview */,
 				700000000000000100000000 /* HDF5Helper */,
+				800000000000000100000000 /* FourDSTEMStudioPad */,
 			);
 		};
 /* End PBXProject section */
@@ -676,6 +709,8 @@
 		000000000000000140000000 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			files = (
+				0000000000000000000000B1 /* PrivacyInfo.xcprivacy in Resources */,
+				0000000000000000000000B2 /* mac4DSTEM.icon in Resources */,
 				F68E4EE62FF9C43F00135C51 /* README.md in Resources */,
 				F6A1D0DE0001000000000002 /* DiskDetector in Resources */,
 				F6A1D0DE0001000000000004 /* Licenses in Resources */,
@@ -706,6 +741,13 @@
 		700000000000000140000000 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			files = (
+			);
+		};
+		800000000000000140000000 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			files = (
+				8000000000000000000000B1 /* PrivacyInfo.xcprivacy in Resources */,
+				8000000000000000000000B3 /* DiskDetector in Resources */,
 			);
 		};
 /* End PBXResourcesBuildPhase section */
@@ -759,6 +801,11 @@
 			);
 		};
 		700000000000000120000000 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			files = (
+			);
+		};
+		800000000000000120000000 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			files = (
 			);
@@ -1569,6 +1616,99 @@
 			};
 			name = Develop;
 		};
+		800000000000000111000000 /* Debug configuration for PBXNativeTarget "FourDSTEMStudioPad" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = mac4DSTEM;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.mac4dstem.experiment.pad;
+				PRODUCT_MODULE_NAME = FourDSTEMStudio;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_PACKAGE_NAME = "$(SRCROOT:file:lower:c99extidentifier)";
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 2;
+			};
+			name = Debug;
+		};
+		800000000000000112000000 /* Develop configuration for PBXNativeTarget "FourDSTEMStudioPad" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = mac4DSTEM;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.mac4dstem.experiment.pad;
+				PRODUCT_MODULE_NAME = FourDSTEMStudio;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_PACKAGE_NAME = "$(SRCROOT:file:lower:c99extidentifier)";
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 2;
+			};
+			name = Develop;
+		};
+		800000000000000113000000 /* Release configuration for PBXNativeTarget "FourDSTEMStudioPad" */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = mac4DSTEM;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.mac4dstem.experiment.pad;
+				PRODUCT_MODULE_NAME = FourDSTEMStudio;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_PACKAGE_NAME = "$(SRCROOT:file:lower:c99extidentifier)";
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 2;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -1632,6 +1772,15 @@
 				700000000000000111000000 /* Debug configuration for PBXNativeTarget "HDF5Helper" */,
 				700000000000000113000000 /* Develop configuration for PBXNativeTarget "HDF5Helper" */,
 				700000000000000112000000 /* Release configuration for PBXNativeTarget "HDF5Helper" */,
+			);
+			defaultConfigurationName = Release;
+		};
+		800000000000000110000000 /* Build configuration list for PBXNativeTarget "FourDSTEMStudioPad" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				800000000000000111000000 /* Debug configuration for PBXNativeTarget "FourDSTEMStudioPad" */,
+				800000000000000112000000 /* Develop configuration for PBXNativeTarget "FourDSTEMStudioPad" */,
+				800000000000000113000000 /* Release configuration for PBXNativeTarget "FourDSTEMStudioPad" */,
 			);
 			defaultConfigurationName = Release;
 		};

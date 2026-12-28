@@ -6,7 +6,9 @@
 //        py4DSTEM 0.14 / EMD 1.0 BraggVectors HDF5 sidecar.
 //
 
+#if canImport(AppKit)
 import AppKit
+#endif
 #if canImport(DSTEMCore)   // absent when a tools/ harness compiles this file into one module
 import CuboPhase
 import DSTEMCore

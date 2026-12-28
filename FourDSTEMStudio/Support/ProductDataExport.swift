@@ -7,7 +7,9 @@
 //        2026-10-02. Colour-only products (an RGBA map) are not exported here.
 //
 
+#if canImport(AppKit)
 import AppKit
+#endif
 import DSTEMCore
 import DSTEMSession
 import DiffractoOrientation

@@ -5,7 +5,9 @@
 //        `RunInterruptionDialog` on the window; the close comes from `WindowCloseGuard`, the quit from `RunGuard` (the app delegate).
 //
 
+#if canImport(AppKit)
 import AppKit
+#endif
 import DSTEMCore
 import DSTEMSession
 import Foundation

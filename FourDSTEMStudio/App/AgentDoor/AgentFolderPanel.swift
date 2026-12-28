@@ -4,7 +4,9 @@
 //  the Settings scene's Form never presented: the button did nothing, so the agent folder could not be set.
 //
 
+#if canImport(AppKit)
 import AppKit
+#endif
 
 @MainActor
 enum AgentFolderPanel {

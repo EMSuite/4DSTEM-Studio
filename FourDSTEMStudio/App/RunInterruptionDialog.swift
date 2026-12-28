@@ -23,7 +23,7 @@ private struct RunInterruptionDialog: ViewModifier {
             presenting: action
         ) { action in
             Button(appState.interruptionQuestion(action).goAhead, role: .destructive) {
-                appState.confirmRunInterruption()
+                appState.confirmRunInterruption(action)
             }
             Button("Cancel", role: .cancel) { appState.dismissRunInterruption() }
         } message: { action in

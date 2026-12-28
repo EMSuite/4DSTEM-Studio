@@ -52,7 +52,12 @@ extension AppState {
             if url.pathExtension.lowercased() == "msa" { losesResults = false }
         }
         guard analysisIsRunning || losesResults else { return false }
-        if pendingRunInterruption != nil { return true }   // one question at a time: a quit that waits for its answer keeps it
+        if let standing = pendingRunInterruption {   // one question at a time: a quit that waits for its answer keeps it
+            if case .open(let url, _) = action, action != standing {
+                statusText = "Answer this window's question first, then open \(url.lastPathComponent) again"
+            }
+            return true
+        }
         pendingRunInterruption = action
         return true
     }
@@ -83,10 +88,13 @@ extension AppState {
 
     /// "Stop and …" or "Discard and …": a run stops, as the window's own close always stopped it (`windowClosed`), then the action
     /// goes ahead. Only a run is stopped: a session-file save that began while the question stood refuses each action as it would
-    /// have refused it at the start.
-    func confirmRunInterruption() {
-        guard let action = pendingRunInterruption else { return }
+    /// have refused it at the start. `answered` is the question the person read: a quit can take its place in the moment of the
+    /// click, and is then answered with Cancel instead of being taken as agreed to.
+    func confirmRunInterruption(_ answered: RunInterruption? = nil) {
+        guard let standing = pendingRunInterruption else { return }
+        let action = answered ?? standing
         pendingRunInterruption = nil
+        if standing == .quit, action != .quit { RunGuard.answerQuit(stopRuns: false) }
         switch action {
         case .close:
             if refusesCloseDuringSave() { return }

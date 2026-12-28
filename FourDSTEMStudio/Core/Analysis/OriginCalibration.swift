@@ -367,21 +367,6 @@ package nonisolated enum OriginCalibration {
             keptResidual: Float(fit.keptResidual), fullScanResidual: Float(fit.fullScanResidual))
     }
 
-    /// A centre-of-mass field [cx0, cy0, cx1, cy1, ...] measured about ONE centre, less the plane fitted to each component: what
-    /// py4DSTEM's phase methods measure the rotation on (`_calculate_intensities_center_of_mass`: `fit_origin` with its default
-    /// "plane", then `com_normalized`). The constant is the centre; the slope is the descan, which has a curl of its own. The
-    /// kit's plain least-squares plane, no position left out, as there. nil when the plane cannot be fitted.
-    package nonisolated static func lessFittedPlane(com: [Float], width: Int, height: Int) -> [Float]? {
-        guard com.count == 2 * width * height else { return nil }
-        var out = com
-        for channel in 0...1 {
-            let values = stride(from: channel, to: com.count, by: 2).map { Double(com[$0]) }
-            guard let plane = try? OriginFit.fit(values, rows: height, columns: width, model: .plane) else { return nil }
-            for (i, fitted) in plane.enumerated() { out[2 * i + channel] = Float(values[i] - fitted) }
-        }
-        return out
-    }
-
     // MARK: - Workflow
 
     /// Out-of-core origin calibration: tiled statistics establish the probe

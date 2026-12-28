@@ -377,17 +377,15 @@ extension AppState {
         let d = descriptor
         do {
             let epoch = datasetSession.epoch
-            let measuredAboutOneCentre = !calibrationSession.calibration.hasFittedOrigin
-            guard let com = try await computeCoMField(cancellation: cancellation) else {
+            guard let com = try await computeCoMField(
+                lessFittedPlane: !calibrationSession.calibration.hasFittedOrigin, cancellation: cancellation) else {
                 if cancellation.isCancelled { statusText = "R–Q rotation cancelled" }
                 return
             }
             let result = await Task.detached(priority: .userInitiated) {
-                let com = measuredAboutOneCentre
-                    ? OriginCalibration.lessFittedPlane(com: com, width: d.rx, height: d.ry) ?? com : com
-                return RotationCalibration.solve(com: com, width: d.rx, height: d.ry,
-                                                 maximizeDivergence: maximizeDivergence,
-                                                 cancellation: cancellation)
+                RotationCalibration.solve(com: com, width: d.rx, height: d.ry,
+                                          maximizeDivergence: maximizeDivergence,
+                                          cancellation: cancellation)
             }.value
             guard epoch == datasetSession.epoch else { return }
             if cancellation.isCancelled {
@@ -424,7 +422,9 @@ extension AppState {
 
     /// Measure the CoM shift field on the GPU, against calibrated origins when
     /// available. Shared by rotation calibration and (later) DPC.
+    /// `lessFittedPlane`: see `VirtualDetector.tiledCenterOfMass`; the rotation's alone, so DPC keeps the centre it was given.
     func computeCoMField(
+        lessFittedPlane: Bool = false,
         cancellation: AnalysisCancellationToken? = nil
     ) async throws -> [Float]? {
         guard cancellation?.isCancelled != true else { return nil }
@@ -433,7 +433,7 @@ extension AppState {
         let center = beamPositionGuess(descriptor: descriptor)
         let d = descriptor
         let result = try await VirtualDetector.tiledCenterOfMass(
-            data: fourD, descriptor: d, center: center, origins: origins,
+            data: fourD, descriptor: d, center: center, origins: origins, lessFittedPlane: lessFittedPlane,
             cancellation: cancellation
         ) { [weak self] fraction in
             Task { @MainActor [weak self] in

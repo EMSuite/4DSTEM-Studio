@@ -4,6 +4,7 @@ Some results change:
 • EDS: quantification now fits the background with exSpy's sixth-order polynomial. Saved results stay as they are; quantifying again uses the new background unless you choose Al K edge.
 • A result is called Quantitative only when its calibration supports it. Orientation angle maps now read Exploratory.
 • Ptychography starts from the calibrated probe radius, no longer from the virtual detector's outer radius.
+• Measure R–Q Rotation keeps an origin that you set by hand, so its angle can differ.
 • Fit Distortion from Spots and Find Matrix Zone Axis use improved methods and can give slightly different results.
 
 New:

@@ -422,11 +422,17 @@ package nonisolated enum VirtualDetector {
     /// column), else the one `center`; the shift is `measured - reference` in both. CPU path: the kit advises it for
     /// dark-subtracted cubes, whose small sums the Metal kernel does not resolve. Returns interleaved [x, y], as before.
     /// C2 (2026-10-15): the Metal kernel clamped each pixel at 0 and answered a non-positive sum with the reference.
+    ///
+    /// `lessFittedPlane` (the R-Q rotation about ONE centre, #584): the reference is the plane fitted to each component, as in
+    /// py4DSTEM's phase methods (`_calculate_intensities_center_of_mass`: `fit_origin`, "plane"). The constant is the centre, the
+    /// slope the descan, which has a curl of its own. A pattern without a centre of mass (blank) is left out of the fit and is 0
+    /// after it. Where no plane can be fitted the one centre stays the reference.
     package static func tiledCenterOfMass(
         data: FourDArray,
         descriptor d: DatasetDescriptor,
         center: (x: Float, y: Float),
         origins: [Float]? = nil,
+        lessFittedPlane: Bool = false,
         maximumTileRows: Int? = nil,
         cancellation: AnalysisCancellationToken? = nil,
         progress: (@Sendable (Double) -> Void)? = nil
@@ -450,7 +456,8 @@ package nonisolated enum VirtualDetector {
                                             row: [Double](repeating: Double(center.y), count: count),
                                             column: [Double](repeating: Double(center.x), count: count))
         }
-        let shift = try CenterOfMassReference.normalize(measured, reference: .given(reference)).normalized
+        let lessPlane = lessFittedPlane ? try? CenterOfMassReference.normalize(measured, reference: .planeFit).normalized : nil
+        let shift = try lessPlane ?? CenterOfMassReference.normalize(measured, reference: .given(reference)).normalized
         guard cancellation?.isCancelled != true else { throw CancellationError() }
         var output = [Float](repeating: 0, count: count * 2)
         for i in 0..<count {

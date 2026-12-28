@@ -126,6 +126,7 @@ final class UnsavedResultsQuestionTests: XCTestCase {
                       first.interruptionQuestion(.quit).message)
         first.openFile(url: next)
         XCTAssertEqual(first.pendingRunInterruption, .quit, "an open under the question does not take its place: the quit waits for its answer")
+        XCTAssertTrue(first.statusText.hasPrefix("Answer this window's question first"), first.statusText)
         first.dismissRunInterruption()
         XCTAssertEqual(replies, [false], "Cancel keeps the app")
         XCTAssertNotNil(first.strain.map)
@@ -133,6 +134,22 @@ final class UnsavedResultsQuestionTests: XCTestCase {
         _ = RunGuard.shouldTerminate { replies.append($0) }
         first.confirmRunInterruption()
         XCTAssertEqual(replies, [false, true])
+    }
+
+    /// A quit that takes the place of the close question in the moment of the click: the close that was read is what happens, and the
+    /// quit is answered with Cancel. Mutation: the answer going to whatever stands - red (the app quits on "Discard and Close").
+    func testAnAnswerGoesToTheQuestionThatWasRead() throws {
+        let state = try withStrain()
+        RunGuard.enroll(state)
+        defer { RunGuard.withdraw(state) }
+        var closed = 0, replies: [Bool] = []
+        state.closeWindowWithoutAsking = { closed += 1 }
+        XCTAssertFalse(state.windowShouldClose())
+        XCTAssertEqual(RunGuard.shouldTerminate { replies.append($0) }, .terminateLater)
+        state.confirmRunInterruption(.close)
+        XCTAssertEqual(replies, [false])
+        XCTAssertEqual(closed, 1)
+        XCTAssertNil(state.pendingRunInterruption)
     }
 
     /// The confirmed "Reopen Without the Saved Session" was asked about by its own dialog.

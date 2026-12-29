@@ -272,7 +272,8 @@ extension AppState {
         panel.canChooseFiles = true
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = false
-        panel.directoryURL = expected.deletingLastPathComponent()
+        // The file, not its folder: an Open panel given a file shows its folder with that file selected (#592).
+        panel.directoryURL = expected
         panel.allowedContentTypes = [UTType(filenameExtension: "h5") ?? .data]
         guard panel.runModal() == .OK, let url = panel.url else {
             statusText = "Session file not read — no file chosen"

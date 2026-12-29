@@ -14,7 +14,7 @@
 //  reference to a sibling owner's state, so a function or computed property
 //  that reads another owner's state cannot become a pure member here:
 //  - `dpcMilliradiansPerDetectorPixel` reads only `calibrationSession` (a
-//    sibling owner) and stays in `AppState.swift`, unchanged.
+//    sibling owner) and stays on `AppState` (`App/AppState+DPCCalibration.swift`).
 //  - `runDPC`, `flipRotation180`, `applyDPCDisplay` read `comField`,
 //    `descriptor`, `calibrationSession`, `aperture`, `navigation`,
 //    `phaseContrast`, `strain`, and call
@@ -66,6 +66,9 @@ package final class DPCProduct {
     /// What was wrong with the origin the cached CoM field was measured against, as it stood when DPC ran (#414): empty when
     /// nothing, nil until a run recorded it. Read only beside `comField`, whose lifetime it shares.
     @ObservationIgnored package var originReasons: [String]?
+
+    /// What the cached CoM field was measured about; nil until a run recorded it. Read only beside `comField`, as `originReasons`.
+    @ObservationIgnored package var reference: DPCReference?
 
     package var dpcDisplay: DPCDisplayMode = .magnitude {
         didSet { onDisplayChange?() }

@@ -124,7 +124,7 @@ extension AppState {
     /// point the 1.2 pt rings of the detected disks blur into the disks' own colour, and an agent can miss them (#185).
     static let agentPatternMinimumScale = 2
 
-    /// What the diffraction pane strokes over the pattern, under the pane's own conditions (`UI/ImagePanes.swift`).
+    /// What the diffraction pane strokes over the pattern, under the pane's own conditions (`UI/DiffractionPane.swift`).
     var agentPatternOverlays: [FigureOverlay] {
         var overlays = patternExportOverlays
         if navigation.analysisMode == .disks, !currentPeaks.isEmpty {
@@ -194,6 +194,7 @@ extension AppState {
         if let pending = promotionRun.pendingLoad, pending.preprocess == nil {
             var open = Mac4DSTEMAgentDoor.reductionSummary(pending.configuration)
             open["file"] = pending.url.lastPathComponent
+            open["opening_note"] = AgentJSON.orNull(pending.source.openingNote)
             open["preview_ready"] = pending.preview != nil
             open["refusal"] = AgentJSON.orNull(pending.directBeamRefusal ?? pending.refusalReason)
             snapshot["pending_open"] = open
@@ -228,6 +229,7 @@ extension AppState {
             "source_shape": descriptor.shape,
             "source_shape_order": descriptor.is4D ? "scan rows, scan columns, detector rows, detector columns" : "as stored",
             "dtype": descriptor.dtypeDescription,
+            "opening_note": AgentJSON.orNull(descriptor.openingNote),
             "loaded_view": loadedView.summary ?? "whole file",
             "binning_notice": AgentJSON.orNull(loadedView.binningNotice),
         ] as [String: Any]
@@ -256,6 +258,8 @@ extension AppState {
             "qr_rotation_deg": AgentJSON.number(calibration.rotationRad.map { RQRotationConvention.displayDegrees(fromApp: $0) }),   // py4DSTEM's sign, as the screen and the log (ADR 040)
             "qr_flip": calibration.rotationRad == nil ? NSNull() : (calibration.transposeQR ?? false) as Any,   // py4DSTEM's QR_flip (#275)
             "probe_radius_px": AgentJSON.number(calibration.probeRadius),
+            // The beam's radius at half maximum (#611); the Origin & probe item is flagged when the two disagree.
+            "probe_radius_half_maximum_px": AgentJSON.number(calibrationSession.provenance.probeHalfMaximum),
             "accelerating_voltage_kv": AgentJSON.number(calibrationSession.acceleratingVoltage),
             "convergence_semiangle_mrad": AgentJSON.number(calibrationSession.convergenceSemiAngleMrad),
             // The probe radius the optics imply (#511); null until the convergence angle, voltage and Q scale are all known.
@@ -272,6 +276,10 @@ extension AppState {
         // How the origin in force was measured and how well its per-position fit holds (#330): the status line's "fit RMS"
         // as a number, so a script reads it without parsing text.
         out["origin_fit_rms_px"] = AgentJSON.number(calibration.origin?.rmsResidual)
+        if let region = calibration.origin?.regionFit {
+            out["origin_fit_region_positions"] = region.positions
+            out["origin_fit_region_largest_error_px"] = AgentJSON.number(region.largestError)
+        }
         out["origin_method"] = agentOriginMethod
         return out
     }

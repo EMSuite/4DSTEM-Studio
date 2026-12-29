@@ -61,6 +61,7 @@ package nonisolated struct HDF5HelperDataset: Codable, Equatable, Sendable {
     package var dtypeDescription: String
     package var chunkShape: [Int]?
     package var storedRank: Int
+    package var openingNote: String?
 
     package init(_ descriptor: DatasetDescriptor) {
         datasetPath = descriptor.datasetPath
@@ -68,10 +69,11 @@ package nonisolated struct HDF5HelperDataset: Codable, Equatable, Sendable {
         dtypeDescription = descriptor.dtypeDescription
         chunkShape = descriptor.chunkShape
         storedRank = descriptor.storedRank
+        openingNote = descriptor.openingNote
     }
 
     package func descriptor(filePath: String) -> DatasetDescriptor {
         DatasetDescriptor(filePath: filePath, datasetPath: datasetPath, shape: shape, dtypeDescription: dtypeDescription,
-                          chunkShape: chunkShape, storedRank: storedRank)
+                          chunkShape: chunkShape, storedRank: storedRank, openingNote: openingNote)
     }
 }

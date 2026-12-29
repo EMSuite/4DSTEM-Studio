@@ -7,7 +7,8 @@ import SpectroCore
 package enum H5Error: LocalizedError {
     case libraryUnavailable(String)
     case symbolMissing(String)
-    case cannotOpenFile(String)
+    /// The file, and why in HDF5's words where it gave a reason.
+    case cannotOpenFile(String, reason: String? = nil)
     case noDatasetFound([String])
     /// The opened file is one of this app's own session sidecars — recognised
     /// by its root schema attribute. Hit twice in one afternoon (2026-08-19):
@@ -25,8 +26,10 @@ package enum H5Error: LocalizedError {
             return "Could not load the bundled HDF5 library: \(detail)"
         case .symbolMissing(let name):
             return "The HDF5 library is missing required symbol \(name)."
-        case .cannotOpenFile(let path):
-            return "Could not open \(displayFileName(path)). Is it a valid .h5 file?"
+        case .cannotOpenFile(let path, let reason):
+            // HDF5's own words can name the file by its whole path.
+            let why = reason.map { " (" + $0.replacingOccurrences(of: path, with: displayFileName(path)) + ")" } ?? ""
+            return "\(displayFileName(path)) cannot be opened as an HDF5 file\(why). If it was copied, copy it again."
         case .noDatasetFound(let paths):
             // Capped: the full wall (30+ probed paths on a real sidecar) buries
             // the one sentence that matters. The first few say what was tried;
@@ -87,6 +90,8 @@ package actor H5Reader: FourDDataSource {
             reader = try HDF5Reader(url: URL(fileURLWithPath: path))
         } catch HDF5FileError.library(let detail) {
             throw H5Error.libraryUnavailable(detail)
+        } catch HDF5FileError.cannotOpen(let detail), HDF5FileError.notPermitted(let detail) {
+            throw H5Error.cannotOpenFile(path, reason: detail)
         } catch {
             throw H5Error.cannotOpenFile(path)
         }
@@ -234,7 +239,11 @@ package actor H5Reader: FourDDataSource {
         lastDatasetPath = chosen.datasetPath
         lastDatasetShape = chosen.shape
         lastStoredRank = chosen.storedRank
-        return chosen
+        // A few sentences at most: the file can hold anything under this name.
+        guard let note = stringAttribute(DatasetDescriptor.openingNoteAttribute, onPath: "/"), !note.isEmpty else { return chosen }
+        return DatasetDescriptor(filePath: chosen.filePath, datasetPath: chosen.datasetPath, shape: chosen.shape,
+                                 dtypeDescription: chosen.dtypeDescription, chunkShape: chosen.chunkShape, storedRank: chosen.storedRank,
+                                 openingNote: String(note.prefix(1000)))
     }
 
     /// Every link of the file below the root, as absolute paths, in the order `HDF5Reader.walk` gives them: parents before members, a
@@ -644,20 +653,13 @@ package actor H5Reader: FourDDataSource {
         if out.rSize == nil || out.qSize == nil {
             let parent = "/" + components.dropLast().joined(separator: "/")
             let (rIndex, qIndex) = lastStoredRank == 3 ? (0, 2) : (1, 3)
-            func axis(_ i: Int) -> (size: Double, units: String)? {
+            func axis(_ i: Int, isScan: Bool) -> (size: Double, units: String)? {
                 let path = parent + "/axis-\(i)"
-                guard let scale = readDoubleAttribute("scale", onObjectPath: path), scale.isFinite, scale > 0,
-                      let units = stringAttribute("units", onPath: path) else { return nil }
-                return (scale, Self.hyperSpyUnit(units))
+                guard let scale = readDoubleAttribute("scale", onObjectPath: path), let units = stringAttribute("units", onPath: path) else { return nil }
+                return Self.hyperSpyPixel(scale: scale, units: units, isScan: isScan)
             }
-            if out.rSize == nil, let a = axis(rIndex),
-               CalibrationUnitConversion.canonicalEditableRealUnit(a.units) != nil
-                || ["µm", "um", "micron"].contains(a.units.lowercased()) {
-                out.rSize = a.size; out.rUnits = a.units
-            }
-            if out.qSize == nil, let a = axis(qIndex), CalibrationUnitConversion.canonicalEditableReciprocalUnit(a.units) != nil {
-                out.qSize = a.size; out.qUnits = a.units
-            }
+            if out.rSize == nil, let a = axis(rIndex, isScan: true) { out.rSize = a.size; out.rUnits = a.units }
+            if out.qSize == nil, let a = axis(qIndex, isScan: false) { out.qSize = a.size; out.qUnits = a.units }
         }
 
         let hasCalibration = out.rSize != nil || out.qSize != nil
@@ -666,6 +668,15 @@ package actor H5Reader: FourDDataSource {
             || out.qrRotationRad != nil || out.probeSemiangle != nil
             || out.originMaps != nil
         return hasCalibration ? out : nil
+    }
+
+    /// The pixel size a HyperSpy axis states, for an axis of the scan or of the detector; nil with a unit this app does not know. A
+    /// negative scale is an axis that counts backwards (HyperSpy writes it for a flipped scan): its size is as good.
+    package nonisolated static func hyperSpyPixel(scale: Double, units: String, isScan: Bool) -> (size: Double, units: String)? {
+        let units = hyperSpyUnit(units)
+        let isKnown = isScan ? CalibrationUnitConversion.canonicalEditableRealUnit(units) != nil || ["µm", "um", "micron"].contains(units.lowercased())
+            : CalibrationUnitConversion.canonicalEditableReciprocalUnit(units) != nil
+        return isKnown && scale.isFinite && scale != 0 ? (abs(scale), units) : nil
     }
 
     /// A HyperSpy axis unit without its LaTeX markup: "$A^{-1}$" is "A^-1". Nothing else changes.

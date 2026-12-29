@@ -27,13 +27,15 @@ version behind; the DMG updates itself.
 
 ## What it does
 
-Open a 4D-STEM dataset (py4DSTEM and other EMD/HDF5 files, Gatan DM3/DM4, and, less tested, Merlin MIB and EMPAD RAW)
-and work through the workspaces in the sidebar. Detector, calibration and fit settings change against a live view, so
-you see what a choice does while you make it.
+Open a 4D-STEM dataset (py4DSTEM and other EMD/HDF5 files, HyperSpy `.hspy` and `.zspy`, Gatan DM3/DM4, DECTRIS ARINA master
+files, NanoMEGAS ASTAR blockfiles, NumPy `.npy` arrays, and, less tested, Merlin MIB, EMPAD RAW and Direct Electron movies)
+and work through the workspaces in the sidebar. Detector, calibration and fit settings change against a live view, so you see
+what a choice does while you make it.
 
 - **Prepare**: inspect the dataset, crop, bin or filter hot pixels without touching the source file, and calibrate:
   probe and origin, elliptical distortion, the rotation between real and reciprocal space, and the reciprocal pixel
-  size from a known crystal, by its rings or by the spots of a zone axis you state.
+  size from a known crystal, by its rings or by the spots of a zone axis you state. The origin can be fitted over a part of the
+  scan, such as the vacuum around a particle.
 - **Imaging**: bright field, ADF and HAADF, and annular, rectangular or point detectors you place by hand.
 - **Bragg Disks**: find the disks by cross-correlation with subpixel refinement, with diagnostics to judge the result.
   A learned disk detector runs on the Neural Engine.

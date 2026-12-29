@@ -200,6 +200,45 @@ final class ObjectJoinsTests: XCTestCase {
         XCTAssertEqual(result.reasons[id.c], "no strain fit under the object")
     }
 
+    /// #591: the strain per object is in the axes the strain map is shown in, so a change of the R–Q rotation joins it again. At 90°
+    /// the row and column strains change places and the shear changes sign. Before, the table kept the old axes beside the turned map.
+    /// The window has no spectrum image: the watch must not wait for one.
+    /// Mutation: the watch does not read the frame - red.
+    @MainActor
+    func testTheTableFollowsAChangeOfTheRotation() async throws {
+        let id = try ids()
+        let state = AppState()
+        state.recoveryRecord = nil   // never touch the host's real recovery record
+        state.precipitateClassification.publish(try objects())
+        state.strain.publish(strainMap(dropB: 1))
+        state.refreshPrecipitateJoins()
+        await state.precipitateJoinTask?.value
+        let before = try XCTUnwrap(state.precipitateJoins.strain?.perObject[id.a])
+        XCTAssertEqual(before.cc, 0.01, accuracy: 1e-6, "precondition")
+
+        /// The strain of A once the watch has joined it again (it answers on the next turns of the main actor).
+        func strainOfA(afterRotation radians: Float?) async throws -> ObjectStrain {
+            let generation = state.precipitateJoinGeneration
+            state.calibrationSession.calibration.rotationRad = radians
+            for _ in 0..<1000 where state.precipitateJoinGeneration == generation { await Task.yield() }
+            XCTAssertGreaterThan(state.precipitateJoinGeneration, generation, "the rotation joined the objects again")
+            await state.precipitateJoinTask?.value
+            return try XCTUnwrap(state.precipitateJoins.strain?.perObject[id.a])
+        }
+        let turned = try await strainOfA(afterRotation: .pi / 2)
+        XCTAssertEqual(turned.rr, before.cc, accuracy: 1e-6)
+        XCTAssertEqual(turned.cc, before.rr, accuracy: 1e-6)
+        XCTAssertEqual(turned.rc, -before.rc, accuracy: 1e-6)
+        let cleared = try await strainOfA(afterRotation: nil)
+        XCTAssertEqual(cleared.cc, before.cc, accuracy: 1e-6, "Clear Calibration gives the detector axes back")
+
+        // Another calibration value leaves the joins alone.
+        let generation = state.precipitateJoinGeneration
+        state.calibrationSession.calibration.probeRadius = 7
+        for _ in 0..<100 { await Task.yield() }
+        XCTAssertEqual(state.precipitateJoinGeneration, generation)
+    }
+
     func testNoStrainAndWrongScanSayWhy() {
         XCTAssertEqual(ObjectStrainJoin.run(objects: try objects(), strain: nil).unavailable, ObjectStrainJoin.noStrainSentence)
         var other = strainMap(dropB: 0)

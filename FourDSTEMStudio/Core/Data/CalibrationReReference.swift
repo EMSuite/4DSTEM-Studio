@@ -142,6 +142,17 @@ package nonisolated enum CalibrationReReference {
         }
     }
 
+    /// A detector position recorded in one frame, in the pixels of another: out of the bin and crop it was recorded in, into the
+    /// other's. The same frame returns it untouched.
+    package static func point(_ point: DetectorPoint, from: (bin: Int, crop: AxisCrop?), to: (bin: Int, crop: AxisCrop?)) -> DetectorPoint {
+        guard from != to else { return point }
+        func moved(_ value: Float, _ offset: (AxisCrop) -> Int) -> Float {
+            let source = FrameTransform.sourceCoordinate(value, bin: from.bin) + Float(from.crop.map(offset) ?? 0)
+            return FrameTransform.binnedCoordinate(source - Float(to.crop.map(offset) ?? 0), bin: to.bin)
+        }
+        return DetectorPoint(x: moved(point.x, \.xOffset), y: moved(point.y, \.yOffset))
+    }
+
     /// Move `calibration` into `view`'s frame.
     ///
     /// A full-extent view returns its input untouched — the identity that makes
@@ -385,7 +396,9 @@ package nonisolated enum CalibrationReReference {
             // The stop and the fallback's scatter describe the detector, not which scan positions are kept.
             beamStopCoversBeam: origin.beamStopCoversBeam,
             friedelFallbackResidualPixels: origin.friedelFallbackResidualPixels,
-            measuredByFriedel: origin.measuredByFriedel
+            measuredByFriedel: origin.measuredByFriedel,
+            // How good the surface is does not change with the crop: cropped to the particle, it still rests on the vacuum beside it.
+            regionFit: origin.regionFit
         )
     }
 
@@ -411,7 +424,8 @@ package nonisolated enum CalibrationReReference {
             // The stop is still over the beam after a crop or a bin; the fallback's residual is a length, as the pull.
             beamStopCoversBeam: origin.beamStopCoversBeam,
             friedelFallbackResidualPixels: origin.friedelFallbackResidualPixels.map { $0 / Float(bin) },
-            measuredByFriedel: origin.measuredByFriedel
+            measuredByFriedel: origin.measuredByFriedel,
+            regionFit: origin.regionFit?.binned(by: Float(bin))
         )
         let outside = fitted.firstOutside.map { ($0, fitted.columns[$0], fitted.rows[$0]) }
         return (result, outside)

@@ -10,7 +10,7 @@ import DSTEMSession
 final class FitOverlayPresentationTests: XCTestCase {
 
     /// A 3-wide, 2-high scan on a 128 px detector: the shape of
-    /// `StrainFrameTests.syntheticStrainMap()` (origin 64, 64).
+    /// `SyntheticStrain.map()` (origin 64, 64).
     private let descriptor = DatasetDescriptor(
         filePath: "/tmp/fit.h5", datasetPath: "/data",
         shape: [2, 3, 128, 128], dtypeDescription: "float32", chunkShape: nil
@@ -43,7 +43,7 @@ final class FitOverlayPresentationTests: XCTestCase {
     // MARK: Strain — the value hands Core the same call AppState made
 
     func testTheStrainOverlayIsCoresOverlayForTheSelectedPosition() throws {
-        let map = try XCTUnwrap(StrainFrameTests.syntheticStrainMap())
+        let map = try XCTUnwrap(SyntheticStrain.map())
         let fit = try XCTUnwrap(snapshot(analysis: .strain, strainMap: map).strain,
                                 "the tension position must draw a local lattice")
         let direct = try XCTUnwrap(FitOverlays.strainOverlay(
@@ -59,7 +59,7 @@ final class FitOverlayPresentationTests: XCTestCase {
     }
 
     func testAnOverlayOnlyDrawsOnTheSinglePatternItWasMeasuredFrom() throws {
-        let map = try XCTUnwrap(StrainFrameTests.syntheticStrainMap())
+        let map = try XCTUnwrap(SyntheticStrain.map())
         XCTAssertNotNil(snapshot(analysis: .strain, strainMap: map).strain)
         XCTAssertNil(snapshot(analysis: .strain, current: false, strainMap: map).strain,
                      "the mean/max pattern is described by no per-position vector")

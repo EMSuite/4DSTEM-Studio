@@ -50,9 +50,11 @@ FormatoKit (a Swift package the app is built with)
 
 The app links FormatoKit (https://github.com/EMSuite/FormatoKit, branch integration, commit
 22d0aa38e4df3ca0c85d9ff614931e716b909f4a), Copyright (C) 2026 Paul Lobpreis, GPL-3.0-only,
-for its file readers (HDF5 and EMD, DM3/DM4, Velox EMD, Merlin MIB, EMPAD RAW), its HDF5 layer and lock (`HDF5Serial`),
-and the HDF5, libaec and libsz frameworks listed under Bundled third-party libraries below. Its own third-party notices
-(eXSpy and RosettaSciIO, whose rules its readers port, among them) are in its NOTICE.
+for its file readers (HDF5 and EMD, DM3/DM4, Velox EMD, Merlin MIB, EMPAD RAW, DECTRIS ARINA, NanoMEGAS blockfiles,
+NumPy arrays, HyperSpy's .hspy and .zspy, Direct Electron movies),
+its HDF5 layer and lock (`HDF5Serial`), and the HDF5, libaec and libsz frameworks listed under Bundled third-party
+libraries below. Its own third-party notices (eXSpy and RosettaSciIO, whose rules its readers port, among them) are in
+its NOTICE.
 
 ================================================================================
 ImagoKit (a Swift package the app is built with)
@@ -225,6 +227,26 @@ h5py LZF filter
     https://github.com/h5py/h5py, version 3.16.0
     Copyright (c) 2008-2009 Andrew Collette. BSD 3-Clause license.
     License text: `Licenses/h5py-lzf-LICENSE.txt`.
+
+Rules that FormatoKit's readers follow, compiled into the app: those of NanoMEGAS blockfiles in part LiberTEM's
+(libertem/io/dataset/blo.py, the 16-bit blockfiles); the .npy reader the file format and the header checks of NumPy's
+numpy/lib/format.py; the .zspy reader the layout of a Blosc block as c-blosc reads it. No code of the last two is copied.
+Their license texts ship in the same folder.
+
+LiberTEM
+    https://github.com/LiberTEM/LiberTEM, version 0.16.0
+    Copyright (c) 2024 LiberTEM creators. MIT license.
+    License text: `Licenses/LiberTEM-LICENSE.txt`.
+
+NumPy
+    https://github.com/numpy/numpy, version 2.5.5
+    Copyright (c) 2005-2026, NumPy Developers. BSD 3-Clause license.
+    License text: `Licenses/NumPy-LICENSE.txt`.
+
+c-blosc
+    https://github.com/Blosc/c-blosc
+    BSD 3-Clause license.
+    License text: `Licenses/c-blosc-LICENSE.txt`.
 
 Identity of the three binaries (FormatoKit's since 2026-10-15; the repo does not commit them, and
 `tools/run-tests.sh inventory` checks the vendored originals in the pinned FormatoKit checkout against these hashes), so that

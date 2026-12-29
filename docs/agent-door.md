@@ -62,11 +62,12 @@ gave stands in those lines in quotes (#310).
 ### The Agent folder (batches)
 
 The person chooses one folder in Settings > Agents > Agent folder. Nothing outside it is listed, opened or written; paths
-that lead out (`..`, links) are refused.
+that lead out (`..`, links) are refused, a `.zspy` folder with a symbolic link in it, and a file when another file of its scan or
+its saved session is a link that leads out.
 
 | Tool | Does |
 |---|---|
-| `list_agent_folder` | the files in the folder and its subfolders (looks only) |
+| `list_agent_folder` | the files in the folder and its subfolders (looks only); a HyperSpy `.zspy` that is a folder is one entry, its `bytes` null |
 | `open_file` | opens one in the window, as File > Open does (needs "Let agents run analyses"); as there, a spectrum image opened in a window that holds a 4D scan, or a 4D file in a window that holds only a spectrum image, opens in a new window, which `list_windows` then names (#323) |
 | `save_result_image` | saves the displayed result there as File > Export > Result Image does, with its provenance; needs "Let agents save results there" too, off by default; a name that exists is refused, so no file is ever replaced |
 
@@ -172,7 +173,7 @@ Behind "Let agents run analyses", like every tool that acts:
 | Tool | What it does |
 |---|---|
 | `set_calibration` | types the Q pixel size, the R pixel size (each with its unit) and the voltage, as Prepare's fields do; recorded as manual |
-| `run_calibration` | starts Calibrate Origin, Origin from Bragg Peaks, Fit Ellipse (in the fit annulus given), Measure R–Q Rotation, Calibrate from Selected Material or, with `zone_axis` and `hidden_radius_px`, Calibrate from Zone Axis (#517), whose answer repeats the axis, the hidden radius and the position used |
+| `run_calibration` | starts Calibrate Origin, Origin from Bragg Peaks, Fit Ellipse (in the fit annulus given), Measure R–Q Rotation, Calibrate from Selected Material or, with `zone_axis` and `hidden_radius_px`, Calibrate from Zone Axis (#517), whose answer repeats the axis, the hidden radius and the position used; `fit_over` `selected_region` fits either origin over the scan region instead of the whole scan (#452) |
 
 Each answers with the calibration as `get_window` shows it, or says the step started. Clear Calibration stays with the person.
 
@@ -251,11 +252,16 @@ result's display `orientation` (0, 90, 180, 270) and `mirrored` (display only, n
   `get_detected_disks` and `get_window`'s `pattern` carry `ready`: true once the pattern on screen is the selected position's
   and, in the Disks task with a kernel, its live detection has finished on it; `pattern_scan_position` names the position the
   disks were found on.
-- **Origin and result numbers (#330).** `get_window`'s calibration gives `origin_fit_rms_px` (the status line's fit RMS) and
-  `origin_method`: `centre_of_mass`, `friedel`, `bragg_peaks` or `manual` from the run in force, else `file`, `session` or null
-  for the detector's middle. The displayed result carries `quantitative_status` and, in `quantitative_status_reason`,
+- **Origin and result numbers (#330).** `get_window`'s calibration gives `origin_fit_rms_px` (the status line's fit RMS),
+  `origin_fit_region_positions` (how many positions a fit over a region stands on, absent for the whole scan) with
+  `origin_fit_region_largest_error_px` (the surface's largest standard error anywhere in the scan, true only if the chosen fit holds outside the region) and `origin_method`:
+  `centre_of_mass`, `friedel`, `bragg_peaks` or `manual` from the run in force, else `file`, `session` or null for the detector's middle. The displayed result carries `quantitative_status` and, in `quantitative_status_reason`,
   why (the badge's own words, null when there is nothing to say), and `statistics` over its valid finite pixels: `count_finite`, `mean`,
   `std` (population, numpy's default ddof 0), `min` and `max`; null for a colour result.
+- **How the file was read (#581).** `dataset.opening_note`, and `pending_open.opening_note` before anything is loaded, say what the
+  file did not state or hold: a scan taken as a square, patterns that were never recorded, pixel sizes that were not taken over; null
+  when there is nothing to say. A result on a scan with an assumed shape is checked against the picture first. A copy that Preprocess
+  writes keeps the note, with the name of the file it was made from (#586).
 - **A fresh start on a file (#330).** `open_file` with `without_session` true opens the file with its saved session left aside,
   as Reopen Without Session does: the session file is neither read nor changed.
 - **Numbers as numbers (#515).** `get_result_values` gives the displayed result's fields (those `export_result` data writes,
@@ -266,6 +272,10 @@ result's display `orientation` (0, 90, 180, 270) and `mirrored` (display only, n
 - **Side effects in the answer (#515).** `set_probe_radius` answers `changed_disk_settings` (each setting the radius moved, with
   `from` and `to`), and a synthetic kernel's rebuild is a run with its own `run_id`; `build_probe_kernel`'s changes are in
   `operation.last_run`, as every run's are.
+- **A second probe radius (#611).** `calibration.probe_radius_half_maximum_px` in `get_window` is the beam's radius at half
+  maximum around the origin in force, null until a mean pattern and an origin exist. The Origin & probe item is flagged where it and a
+  `probe_radius_px` that was not typed disagree by more than 20 % and one pixel, as long as the origin's own fit holds;
+  `set_probe_radius` takes it, as the row's button does.
 - **A deeper Agent folder (#515).** `list_agent_folder` names the folder's `absolute_path` and takes `path` (one subfolder),
   `pattern` (a shell glob on the file name, or on the whole path when it holds a `/`), `offset` and `limit`; `total` counts
   every match and `more` says a next page exists. Every save name may hold sub-folders (`maps/run 1/strain`): each part follows

@@ -69,6 +69,19 @@ final class SaveOverSourceSafetyTests: XCTestCase {
             directory.appendingPathComponent("elsewhere.mac4dstem.h5"), sourcePath: source.path))
     }
 
+    /// The patterns of an ARINA scan are in the files that its master names, and the panel saves .h5 files too.
+    /// Mutation: ask for the opened file alone -> red (Change Session File would replace the patterns).
+    func testTheSidecarPanelRefusesTheDataFilesOfAScan() throws {
+        let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Fixtures/DetectorScan")
+        let master = directory.appendingPathComponent("wide_master.h5"), data = directory.appendingPathComponent("wide_data_000001.h5")
+        try FileManager.default.copyItem(at: fixtures.appendingPathComponent("wide_master.h5"), to: master)
+        try Data("patterns".utf8).write(to: data)
+        XCTAssertEqual(SessionSidecarLocator.sidecarDestinationRefusal(data, sourcePath: master.path),
+                       "Choose a different file: wide_data_000001.h5 belongs to wide_master.h5, and the dataset is never changed.")
+        XCTAssertNil(SessionSidecarLocator.sidecarDestinationRefusal(
+            BraggVectorEMDWriter.sessionSidecarURL(forSourcePath: master.path), sourcePath: master.path))
+    }
+
     /// Change Session Sidecar… with an unreadable current sidecar: the copy fails and the file already at the chosen
     /// destination is untouched. Mutation: restore remove-before-copy -> red (the destination is gone).
     func testAFailedSidecarCopyNeverRemovesTheDestination() throws {

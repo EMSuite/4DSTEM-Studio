@@ -50,10 +50,11 @@ extension AppState {
         case .rgba(let rgba):
             return (rgba.rgba, rgba.width, rgba.height)
         case .scalar(let image):
-            let norm = image.normalized(symmetric: resultPresentation.resultColormap.isDiverging)
-            let bytes = Self.applyColormap(norm, colormap: resultPresentation.resultColormap,
-                                           lo: resultPresentation.displayRangeLo, hi: resultPresentation.displayRangeHi,
-                                           gamma: resultPresentation.resultGamma)
+            // The displayed product's colours, not the kept result's: the two differ while the ACOM region reference is shown.
+            let norm = image.normalized(symmetric: displayedResultColormap.isDiverging)
+            let bytes = Self.applyColormap(norm, colormap: displayedResultColormap,
+                                           lo: displayedResultRangeLo, hi: displayedResultRangeHi,
+                                           gamma: displayedResultGamma)
             return (bytes, image.width, image.height)
         }
     }

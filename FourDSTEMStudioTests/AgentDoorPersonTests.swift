@@ -52,7 +52,7 @@ final class AgentDoorPersonTests: XCTestCase {
     }
 
     private func window() -> AppState {
-        let state = AppState(); keep.append(state)
+        let state = AppState(preferences: AppPreferences(defaults: MemoryDefaults())); keep.append(state)
         door.enroll(state) { [weak state] in state?.agentSummary() ?? [:] }
         return state
     }

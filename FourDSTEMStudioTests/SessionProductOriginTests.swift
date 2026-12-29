@@ -92,7 +92,7 @@ final class SessionProductOriginTests: XCTestCase {
         let vectors = try XCTUnwrap(state.resultPresentation.braggVectors, state.statusText)
         XCTAssertNotNil(state.completedDiskSummary, "a detection run writes the summary")
 
-        // What a session restore does (AppState+Open): sets the peaks, not the summary.
+        // What a session restore does (AppState+OpenSession): sets the peaks, not the summary.
         let restored = AppState()
         restored.resultPresentation.setBraggVectors(vectors)
         restored.resultPresentation.setBraggPeakCount(vectors.totalPeakCount)

@@ -10,8 +10,8 @@ MARKETING_VERSION = 5.5.0
 // container and defaults, so nobody's settings are touched (#122). The HDF5 helper keeps its fixed identifier
 // (HDF5HelperClient.serviceName); HDF5HelperTests calls it from the tests' app, which has another.
 // Debug, the Test action's configuration (Run is Develop, a release is Release), has an identifier of its own: the unit tests run
-// inside the app, and under the app's own they read and changed the settings, windows and files of the copy installed on that Mac
-// (#580). The conditional line stays below the plain one: the last match wins.
+// inside the app, and under the app's own they read and changed the settings and windows that every unsigned build on that Mac shares
+// (#580; the installed app is sandboxed and keeps its own). The conditional line stays below the plain one: the last match wins.
 MACEM_APP_ID = com.mac4dstem.mac4DSTEM
 MACEM_APP_ID[config=Debug] = com.mac4dstem.mac4DSTEM.testhost
 

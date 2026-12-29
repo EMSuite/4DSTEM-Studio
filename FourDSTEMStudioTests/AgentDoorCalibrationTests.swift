@@ -183,6 +183,22 @@ final class AgentDoorCalibrationTests: XCTestCase {
         XCTAssertTrue(state.calibrationSession.calibration.hasFittedOrigin, "Calibrate Origin ran: \(state.statusText)")
         XCTAssertNotNil(state.calibrationSession.calibration.probeRadius)
 
+        // fit_over (#452): a point is refused and leaves the panel as it was; a region starts the step and is what it is fitted over.
+        state.realSpaceShape = .point
+        let point = try await call("run_calibration", ["step": "origin", "fit_over": "selected_region"])
+        XCTAssertTrue(point.refused, point.text)
+        XCTAssertTrue(point.text.contains("region_shape"), point.text)
+        XCTAssertEqual(state.calibrationSession.originFitScope, .wholeScan)
+        state.realSpaceShape = .rectangle
+        state.realSpaceRadius = 1
+        state.selectedScan = ScanPos(x: 1, y: 1)
+        let region = try await call("run_calibration", ["step": "origin", "fit_over": "selected_region"])
+        XCTAssertFalse(region.refused, region.text)
+        for _ in 0..<500 where state.calibrationSession.calibration.origin?.regionFit == nil || state.isBusy {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertEqual(state.agentCalibration["origin_fit_region_positions"] as? Int, 9, state.statusText)
+
         // Flip 180° turns the measured rotation by half a turn and says both angles.
         state.calibrationSession.calibration.rotationRad = nil
         let noRotation = try await call("run_calibration", ["step": "flip_rotation_180"])

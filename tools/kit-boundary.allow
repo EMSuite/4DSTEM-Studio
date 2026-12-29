@@ -24,7 +24,7 @@ FourDSTEMStudio/Session/GrainsPhaseRun.swift	simd	orientation matrices in simd_d
 FourDSTEMStudio/Session/SystemMonitor.swift	Metal	reads the GPU name and memory for the status line
 FourDSTEMStudio/Training/DetectorGraph.swift	MetalPerformanceShadersGraph,+symbols	learned detector (training + refine), stays in the app by decision (D13, ADR 071)
 FourDSTEMStudio/Training/DetectorTrainer.swift	Metal,MetalPerformanceShadersGraph,+symbols	learned detector (training + refine), stays in the app by decision (D13, ADR 071)
-FourDSTEMStudio/UI/PaneOverlays.swift	simd	view / overlay geometry in simd, no science
+FourDSTEMStudio/UI/MapLegends.swift	simd	view / overlay geometry in simd, no science
 FourDSTEMStudio/UI/PhaseMappingSettings.swift	simd	view / overlay geometry in simd, no science
 FourDSTEMStudioTests/ACOMEulerFrameTests.swift	simd	test of the frame change on the kit orientation matrices (EulerAngles.py4DSTEMOrientationMatrix is simd_double3x3); no own numerics
 FourDSTEMStudioTests/ACOMKitCallSiteTests.swift	simd	test of display, residency or detector GPU path, or of simd-typed kit calls

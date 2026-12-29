@@ -49,6 +49,7 @@
 #     before every release. No other roster harness loads the learned model.
 #   * `tools/run-tests.sh inventory`   — the repo's own review (below).
 #   * `tools/run-tests.sh core`        — the package layers (below).
+#   * `tools/run-tests.sh ipad`        — the iPad app, built for the Simulator (#599).
 #
 #   * `tools/run-tests.sh unit`        — the fast XCTest suite. Paused
 #     2026-09-28 (ADR 040) while the app targeted macOS 27; back since the app
@@ -328,6 +329,9 @@ jobs:
       - name: Build the package layers standalone (core)
         if: needs.changes.outputs.light != 'true'
         run: tools/run-tests.sh core
+      - name: Build the iPad app for the Simulator
+        if: needs.changes.outputs.light != 'true'
+        run: tools/run-tests.sh ipad
       - name: Restore the compilation cache (GitHub's runners)
         # suite#205: GitHub's runners start empty, so the unit gate compiled the app and every kit from nothing on each run.
         # Xcode's compilation cache answers an unchanged compile by content; its store rides in actions/cache, newest first.

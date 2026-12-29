@@ -7,7 +7,9 @@
 import ShellControls
 import ShellLayout
 import SwiftUI
+#if canImport(DSTEMCore)   // absent when a tools/ harness compiles this file into one module
 import DSTEMCore
+#endif
 
 /// The text of a pane's header: a row that says what the picture is, and a line under it for the pointer's readout. The line is
 /// always there, and it asks for the width of `reserve` whatever it holds, so a readout that comes, goes or grows moves nothing and

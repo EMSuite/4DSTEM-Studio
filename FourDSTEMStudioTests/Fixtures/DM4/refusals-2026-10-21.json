@@ -12,7 +12,7 @@
     "kind" : "noDatacube"
   },
   "refusal-overflow.dm4" : {
-    "kind" : "noDatacube"
+    "kind" : "truncated"
   },
   "refusal-rgb.dm4" : {
     "kind" : "noDatacube"

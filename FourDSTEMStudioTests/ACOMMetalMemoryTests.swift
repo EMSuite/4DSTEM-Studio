@@ -14,6 +14,7 @@ import simd
 import DiffractoScattering
 import DSTEMCore
 import DiffractoCore
+import DiffractoOrientation
 @testable import ShellMetal
 
 final class ACOMMetalMemoryTests: XCTestCase {

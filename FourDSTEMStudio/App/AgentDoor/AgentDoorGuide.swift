@@ -61,6 +61,9 @@ extension Mac4DSTEMAgentDoor {
             flag (calibration.items), the kernel's candidates and warnings, the scan summary, any refusal. Never build a \
             step on a flagged result. A centre-of-mass origin flagged on a spot pattern means: detect the disks, run step \
             origin_from_bragg_peaks, then check that the Bragg vector map shows sharp spots, not smears.
+            - A probe radius flagged against the one at half maximum (probe_radius_half_maximum_px): one of the two does \
+            not fit the beam. `get_pattern_image` with probe true draws the one in force around the beam. Keep it if it \
+            fits; if the other one fits, set that with `set_probe_radius` before the disks.
             - Change one setting at a time and look at the picture after each change. Numbers alone mislead; the pictures \
             are drawn by the same code that draws the person's screen.
             - Every change shows in the person's Output as "An agent ...". When a tool moves a setting you did not name, \

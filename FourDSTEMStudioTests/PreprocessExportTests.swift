@@ -177,4 +177,37 @@ final class PreprocessExportTests: XCTestCase {
         XCTAssertNil(decoded.scanStride)
         XCTAssertNil(decoded.hotPixels)
     }
+
+    /// #586: the copy of a scan that was read as a square says so when it opens, and so does a copy of the copy; a file that stated
+    /// everything says nothing.
+    /// Mutation: leave the note out of the file, or out of what the reader gives back - red.
+    func testACopyKeepsTheNoteOnHowItsFileWasRead() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("opening-note-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        func copy(_ reader: any FourDDataSource, _ source: DatasetDescriptor, to name: String) async throws -> (H5Reader, DatasetDescriptor) {
+            let url = directory.appendingPathComponent(name)
+            _ = try await BraggVectorEMDWriter.writeCalibratedDataCube(
+                source: reader, view: LoadView(fullExtentOf: source), calibration: PixelCalibration(),
+                options: CalibratedDataCubeExportOptions(scanY: 0..<source.ry, scanX: 0..<source.rx), to: url)
+            let made = try H5Reader(path: url.path)
+            return (made, try await made.discoverPrimaryDataset())
+        }
+        let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Fixtures/DetectorScan")
+        let square = try DetectorScanReader(arinaMaster: fixtures.appendingPathComponent("square_master.h5").path)
+        let source = try await square.discoverPrimaryDataset()
+        let note = "The file does not state the scan's shape: its 9 patterns were read as a square of 3 x 3."
+        XCTAssertEqual(source.openingNote, note)
+
+        let (first, opened) = try await copy(square, source, to: "first.h5")
+        XCTAssertEqual(opened.shape, [3, 3, 16, 16])
+        XCTAssertEqual(opened.openingNote, "Copied from square_master.h5: \(note)")
+        XCTAssertEqual(HDF5HelperDataset(opened).descriptor(filePath: opened.filePath).openingNote, opened.openingNote, "through the helper too")
+        let (_, again) = try await copy(first, opened, to: "second.h5")
+        XCTAssertEqual(again.openingNote, "Copied from first.h5: Copied from square_master.h5: \(note)")
+
+        let plain = VoltageFixtureSource(voltage: nil)
+        let (_, silent) = try await copy(plain, try await plain.discoverPrimaryDataset(), to: "plain.h5")
+        XCTAssertNil(silent.openingNote)
+    }
 }

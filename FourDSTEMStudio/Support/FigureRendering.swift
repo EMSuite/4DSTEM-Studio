@@ -12,7 +12,8 @@
 //  there and Core Graphics here.
 //
 //  No AppKit: the strokes are Core Graphics, the text Core Text, the colours SwiftUI's (the one piece of text that is still drawn
-//  by AppKit, the result and pattern scale bar, lives with `burnScaleBar` in ResultExport+Rendering.swift, which pins it byte for byte).
+//  by AppKit, the result and pattern scale bar, lives with `burnScaleBar` in ResultExport+Rendering.swift, which pins it byte for byte;
+//  so do a panel's colorbar and legend, `FigurePanelKey`, which the single-image export draws too).
 //
 //  Units. A panel is laid out in POINTS: one data pixel is `magnification` points, and the export draws `deviceScale`
 //  pixels per point. So a figure at 2x is exactly the 1x figure with twice the pixels, line weights and text included.
@@ -52,6 +53,8 @@ struct FigurePanel {
     var image: CGImage
     var overlays: [FigureOverlay] = []
     var bar: FigureScaleBar?
+    /// What says which colour is which value (or phase), beside the image; nil for an image that is its own (the EDS maps).
+    var key: FigurePanelKey?
 }
 
 // MARK: - Layout
@@ -92,7 +95,9 @@ nonisolated enum FigureLayout {
         return max(1, Int(min(targetWidth / Double(width), targetHeight / Double(height)).rounded()))
     }
 
-    static func plan(_ panels: [(label: String, width: Int, height: Int)]) -> Plan {
+    /// `keys`: the points each panel's key needs beside its image, gap included, and its least height. The label band and the
+    /// image keep their size and place; the column grows by the key.
+    static func plan(_ panels: [(label: String, width: Int, height: Int)], keys: [CGSize] = []) -> Plan {
         let n = panels.count
         guard n > 0 else { return Plan(columns: 0, size: .zero, cells: []) }
         let columns = columns(for: n)
@@ -102,8 +107,9 @@ nonisolated enum FigureLayout {
         let heights = zip(panels, mags).map { CGFloat($0.height * $1) }
         var columnWidth = [CGFloat](repeating: 0, count: columns), rowHeight = [CGFloat](repeating: 0, count: rows)
         for i in 0..<n {
-            columnWidth[i % columns] = max(columnWidth[i % columns], widths[i])
-            rowHeight[i / columns] = max(rowHeight[i / columns], heights[i])
+            let key = keys.indices.contains(i) ? keys[i] : .zero
+            columnWidth[i % columns] = max(columnWidth[i % columns], widths[i] + key.width)
+            rowHeight[i / columns] = max(rowHeight[i / columns], heights[i], key.height)
         }
         var cells: [Cell] = []
         for i in 0..<n {
@@ -262,11 +268,16 @@ enum FigureRendering {
 
     // MARK: Figure
 
+    /// Where the panels of a figure go, their keys included.
+    static func plan(_ panels: [FigurePanel]) -> FigureLayout.Plan {
+        FigureLayout.plan(panels.map { ($0.label, $0.image.width, $0.image.height) }, keys: panels.map { $0.key?.size ?? .zero })
+    }
+
     /// The panels in one labelled image on black, laid out by `FigureLayout`, `scale` pixels per point. nil when there is nothing to
     /// draw, the figure would pass `FigureLayout.maximumPixels` on a side, or the context cannot be made.
     static func render(_ panels: [FigurePanel], scale: Int) -> CGImage? {
         let s = max(scale, 1)
-        let plan = FigureLayout.plan(panels.map { ($0.label, $0.image.width, $0.image.height) })
+        let plan = plan(panels)
         let size = FigureLayout.pixelSize(plan, scale: s)
         guard !panels.isEmpty, size.width > 0, size.height > 0,
               size.width <= FigureLayout.maximumPixels, size.height <= FigureLayout.maximumPixels,
@@ -280,7 +291,7 @@ enum FigureRendering {
     /// The same figure as a one-page PDF, its page the figure's size in points: the labels, outlines and scale bars are text and
     /// paths that stay sharp at any zoom; each map is an image enlarged to its laid-out size. nil with nothing to draw.
     static func renderPDF(_ panels: [FigurePanel]) -> Data? {
-        let plan = FigureLayout.plan(panels.map { ($0.label, $0.image.width, $0.image.height) })
+        let plan = plan(panels)
         guard !panels.isEmpty, plan.size.width > 0, plan.size.height > 0,
               plan.size.width <= CGFloat(FigureLayout.maximumPixels), plan.size.height <= CGFloat(FigureLayout.maximumPixels) else { return nil }
         let data = NSMutableData()
@@ -305,6 +316,13 @@ enum FigureRendering {
                  rect: CGRect(x: cell.imageRect.minX * device, y: height - cell.imageRect.maxY * device,
                               width: cell.imageRect.width * device, height: cell.imageRect.height * device),
                  magnification: cell.magnification, deviceScale: s, embedFactor: vector ? cell.magnification : 1)
+            if let key = panel.key {
+                ctx.saveGState()
+                ctx.scaleBy(x: device, y: device)   // points, y up
+                key.draw(beside: CGRect(x: cell.imageRect.minX, y: plan.size.height - cell.imageRect.maxY,
+                                        width: cell.imageRect.width, height: cell.imageRect.height), in: ctx)
+                ctx.restoreGState()
+            }
             drawLabel(cell.label, in: CGRect(x: cell.labelRect.minX * device, y: height - cell.labelRect.maxY * device,
                                              width: cell.labelRect.width * device, height: cell.labelRect.height * device),
                       scale: device, in: ctx)

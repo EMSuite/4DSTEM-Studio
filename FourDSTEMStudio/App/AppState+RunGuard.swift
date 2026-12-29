@@ -2,8 +2,8 @@
 //  AppState+RunGuard.swift
 //  Role: Ask before closing the window, opening another file in it or quitting stops a running analysis (#313) or loses results
 //        that took a run to get (#583; HIG, "unsaved work"). Nothing is asked when neither is there, and a dataset load in flight
-//        keeps its own refusal. The question is `RunInterruptionDialog` on the window; the close comes from `WindowCloseGuard`,
-//        the quit from `RunGuard` (the app delegate).
+//        keeps its own refusal. The question is `RunInterruptionDialog` on the window, or on its Open with Options sheet; the close
+//        comes from `WindowCloseGuard`, the quit from `RunGuard` (the app delegate).
 //
 
 import AppKit
@@ -15,7 +15,17 @@ import Foundation
 enum RunInterruption: Equatable {
     case close
     case open(URL, configure: Bool)
+    /// Load in the Open with Options sheet: what was agreed to when the sheet opened may have changed since (#606).
+    case load(URL)
     case quit
+}
+
+/// A look into a file that may hold spectra, before anything is asked (`AppState.askBeforeOpening`): the work, what the status line
+/// says meanwhile, and what it said before.
+struct OpenLook {
+    let task: Task<Void, Never>
+    let line: String
+    let statusBefore: String
 }
 
 extension AppState {
@@ -47,8 +57,7 @@ extension AppState {
     /// A file that another window holds loses nothing here: that open goes on and is refused with its own sentence.
     @discardableResult
     func askBeforeInterruptingRun(_ action: RunInterruption) -> Bool {
-        if case .open(let url, _) = action, OpenDatasetRegistry.refusal(opening: url, by: self) != nil { return false }
-        guard analysisIsRunning || !resultsLost(by: action).isEmpty else { return false }
+        guard needsQuestion(action) else { return false }
         if let standing = pendingRunInterruption {   // one question at a time: a quit that waits for its answer keeps it
             if case .open(let url, _) = action, action != standing {
                 statusText = "Answer this window's question first, then open \(url.lastPathComponent) again"
@@ -59,14 +68,78 @@ extension AppState {
         return true
     }
 
-    /// The results the action would lose now; for Quit, every window's. A single spectrum (.msa) opens beside the dataset and
-    /// loses none, so it asks about a run only.
+    private func needsQuestion(_ action: RunInterruption) -> Bool {
+        if case .open(let url, _) = action, OpenDatasetRegistry.refusal(opening: url, by: self) != nil { return false }
+        return analysisIsRunning || !resultsLost(by: action).isEmpty
+    }
+
+    /// The results the action would lose now; for Quit, every window's, and for Load those the sheet's opening did not ask about.
     private func resultsLost(by action: RunInterruption) -> [UnsavedWork.Item] {
         switch action {
         case .quit: RunGuard.unsavedResults
-        case .open(let url, _) where url.pathExtension.lowercased() == "msa": []
+        case .load: unsavedResults.filter { !unsavedWork.givenUp.contains($0) }
         case .open, .close: unsavedResults
         }
+    }
+
+    /// `askBeforeInterruptingRun` for an open: true when the open waits. Spectra open beside a 4D scan (a spectrum image in a window
+    /// of its own) and take nothing from it, neither its run nor its results, so where there is something to ask about, a file that
+    /// may hold spectra is looked into first and the question comes only when it turns out to be another dataset (#606). The
+    /// window's own file is known to be one.
+    func askBeforeOpening(_ url: URL, configure: Bool) -> Bool {
+        endOpenLook()   // the person chose another file meanwhile
+        let action = RunInterruption.open(url, configure: configure)
+        let own = descriptor.map { URL(fileURLWithPath: $0.filePath).standardizedFileURL } == url.standardizedFileURL
+        guard hasDataset, !own, Self.mayHoldSpectra(url), needsQuestion(action) else { return askBeforeInterruptingRun(action) }
+        let line = "Looking into \(url.lastPathComponent)…"
+        openLook = OpenLook(task: Task { await openSpectraOrAsk(url, configure: configure) }, line: line, statusBefore: statusText)
+        statusText = line
+        return true
+    }
+
+    /// The look is over or given up; its status line goes with it, unless something else has written there since.
+    func endOpenLook(cancelling: Bool = true) {
+        guard let look = openLook else { return }
+        if cancelling { look.task.cancel() }
+        if statusText == look.line { statusText = look.statusBefore }
+        openLook = nil
+    }
+
+    /// The look `askBeforeOpening` waits for, and what follows from it.
+    func openSpectraOrAsk(_ url: URL, configure: Bool) async {
+        let access = SpectrumOpenAccess()
+        let accessed = access.start(url)
+        defer { if accessed { access.stop(url) } }
+        let content = await Self.spectra(in: url, sniff: access.kind)
+        if Task.isCancelled { return }
+        endOpenLook(cancelling: false)
+        if case .none = content {
+            // Asked now, or nothing is left to ask about and the open goes ahead.
+            if askBeforeInterruptingRun(.open(url, configure: configure)) { return }
+            if configure { openFileForConfiguration(url: url) } else { openFile(url: url) }
+            return
+        }
+        guard claimOpen() else { return }
+        defer { releaseOpenClaim() }
+        _ = await openSpectra(content, of: url, access: access)
+    }
+
+    /// Load in the Open with Options sheet. The sheet's own opening asked already; a run or a result that came since is asked about.
+    func loadPending() {
+        guard let pending = promotionRun.pendingLoad, !refusesLoad(pending.url) else { return }
+        if askBeforeInterruptingRun(.load(pending.url)) { return }
+        commitPendingLoad()
+    }
+
+    /// Load waits for a session-file save and for another open, as every open does, and says so.
+    private func refusesLoad(_ url: URL) -> Bool {
+        if sessionSaveIsInFlight { statusText = Self.openWaitsForSave(url); return true }
+        return refusesSecondOpen()
+    }
+
+    /// The Open with Options sheet went (an agent can load or discard it too): a question about its Load goes with it.
+    func withdrawLoadQuestion() {
+        if case .load = pendingRunInterruption { pendingRunInterruption = nil }
     }
 
     /// The question's words for what the action would stop and lose now.
@@ -74,6 +147,10 @@ extension AppState {
         let runs = action == .quit && !analysisIsRunning ? RunGuard.runningWindow : analysisIsRunning ? self : nil
         return RunInterruptionWording.question(action, running: runs != nil, operation: runs?.activeOperation,
                                                unsaved: resultsLost(by: action))
+    }
+
+    static func openWaitsForSave(_ url: URL) -> String {
+        "Still saving the session file — open \(url.lastPathComponent) when the save finishes"
     }
 
     /// A session-file save is in flight: closing or quitting would cancel it unwritten, so both wait for it, as an open does.
@@ -109,7 +186,13 @@ extension AppState {
             closeWindowWithoutAsking?()
         case .open(let url, let configure):
             if analysisIsRunning { operationCenter.reset() }
+            let agreed = unsavedResults
             unsavedWork.withoutAsking { if configure { openFileForConfiguration(url: url) } else { openFile(url: url) } }
+            if configure { unsavedWork.giveUp(agreed) }
+        case .load(let url):
+            guard promotionRun.pendingLoad?.url == url, !refusesLoad(url) else { return }
+            if analysisIsRunning { operationCenter.reset() }
+            commitPendingLoad()
         case .quit:
             RunGuard.answerQuit(stopRuns: true)
         }
@@ -153,6 +236,7 @@ enum RunInterruptionWording {
         return switch action {
         case .close: Question(title: "Close the Window?", message: message, goAhead: "Close")
         case .open(let url, _): Question(title: "Open \(url.lastPathComponent)?", message: message, goAhead: "Open")
+        case .load(let url): Question(title: "Load \(url.lastPathComponent)?", message: message, goAhead: "Load")
         case .quit: Question(title: "Quit \(AppName.display)?", message: message, goAhead: "Quit")
         }
     }
@@ -161,6 +245,7 @@ enum RunInterruptionWording {
         switch action {
         case .close: "Discard and Close"
         case .open: "Discard and Open"
+        case .load: "Discard and Load"
         case .quit: "Discard and Quit"
         }
     }
@@ -169,6 +254,7 @@ enum RunInterruptionWording {
         switch action {
         case .close: "Closing the window"
         case .open(let url, _): "Opening \(url.lastPathComponent)"
+        case .load(let url): "Loading \(url.lastPathComponent)"
         case .quit: "Quitting \(AppName.display)"
         }
     }
@@ -181,6 +267,7 @@ enum RunInterruptionWording {
         switch action {
         case .close: "Stop and Close"
         case .open: "Stop and Open"
+        case .load: "Stop and Load"
         case .quit: "Stop and Quit"
         }
     }

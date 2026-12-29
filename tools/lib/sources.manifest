@@ -276,6 +276,10 @@ mac4dstem_sources() {
         mac4dstem_sources "$repo" data
         want+=(
           "${MAC4DSTEM_SOURCES[@]}"
+          "$core/Data/CalibrationProvenance.swift"
+          "$core/Data/CalibrationUnitConversion.swift"
+          "$core/Data/CalibrationReadiness.swift"
+          "$core/Data/OriginMaps.swift"
           "$core/Data/Calibration.swift"
           "$core/Data/CalibrationReReference.swift"
         )
@@ -324,6 +328,8 @@ mac4dstem_sources() {
         want+=(
           "${MAC4DSTEM_SOURCES[@]}"
           "$core/Analysis/ProbeKernel.swift"
+          "$core/Analysis/DiskDetectionParameters.swift"
+          "$core/Analysis/DiskDetectionResults.swift"
           "$core/Analysis/DiskDetection.swift"
           "$core/Analysis/TiledDiskDetection.swift"
           "$core/Analysis/VirtualDetector.swift"
@@ -346,6 +352,8 @@ mac4dstem_sources() {
           "${MAC4DSTEM_SOURCES[@]}"
           "$core/Compute/AnalysisCancellationToken.swift"
           "$core/Analysis/ProbeKernel.swift"
+          "$core/Analysis/DiskDetectionParameters.swift"
+          "$core/Analysis/DiskDetectionResults.swift"
           "$core/Analysis/DiskDetection.swift"
           "$core/Analysis/OrientationResult.swift"
           "$core/Crystal/Crystal.swift"
@@ -388,6 +396,8 @@ mac4dstem_sources() {
           "${MAC4DSTEM_SOURCES[@]}"
           "$core/Compute/AnalysisCancellationToken.swift"
           "$core/Analysis/ProbeKernel.swift"
+          "$core/Analysis/DiskDetectionParameters.swift"
+          "$core/Analysis/DiskDetectionResults.swift"
           "$core/Analysis/DiskDetection.swift"
         )
         ;;
@@ -446,6 +456,9 @@ mac4dstem_sources() {
         # BraggVectors type lives there (the `detection` group).
         spectrokit_module "$repo"
         want+=("${SPECTROKIT_FLAGS[@]}")
+        # CompanionFolder: the writer replaces no file that the source is read from; it finds them with FormatoMIB and FormatoMRC.
+        kit_module "$repo" FormatoKit FormatoMIB FormatoMRC
+        want+=("${KIT_FLAGS[@]}")
         mac4dstem_sources "$repo" detection replay
         want+=(
           "${MAC4DSTEM_SOURCES[@]}"
@@ -454,6 +467,7 @@ mac4dstem_sources() {
           "$core/Data/H5Reader.swift"
           "$core/Data/BraggVectorEMDTypes.swift"
           "$core/Data/ForeignVolumeWrite.swift"
+          "$core/Data/CompanionFolder.swift"
           "$core/Data/BraggVectorEMDWriter.swift"
           "$core/Data/SessionSidecarReading.swift"
           "$core/Data/SessionSidecarWriting.swift"

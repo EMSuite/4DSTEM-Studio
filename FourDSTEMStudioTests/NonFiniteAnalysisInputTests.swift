@@ -42,7 +42,7 @@ final class NonFiniteAnalysisInputTests: XCTestCase {
 
     /// Mutation: the order clamp removed - `-maxOrder...maxOrder` traps on a negative order.
     func testANegativeStrainOverlayOrderDrawsNoReflections() throws {
-        let map = try XCTUnwrap(StrainFrameTests.syntheticStrainMap())
+        let map = try XCTUnwrap(SyntheticStrain.map())
         let overlay = try XCTUnwrap(FitOverlays.strainOverlay(map: map, scanIndex: 2, calibration: Calibration(),
                                                               referenceOrigin: (x: 64, y: 64), patternWidth: 128, patternHeight: 128,
                                                               maxOrder: -1))

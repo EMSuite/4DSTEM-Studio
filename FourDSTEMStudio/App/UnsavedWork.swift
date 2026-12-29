@@ -30,19 +30,25 @@ final class UnsavedWork {
 
     private var items: Set<Item> = []
 
+    /// What the person agreed to lose when they went on to Open with Options. It stands until Load, which asks only about what came
+    /// since (#606).
+    private(set) var givenUp: Set<Item> = []
+
     /// Set while an open that the person has already confirmed goes ahead, so that it is not asked about again.
     private(set) var isWaived = false
 
     func isUnsaved(_ item: Item) -> Bool { items.contains(item) }
 
     /// A run of this kind published its result.
-    func landed(_ item: Item) { items.insert(item) }
+    func landed(_ item: Item) { items.insert(item); givenUp.remove(item) }
+
+    func giveUp(_ agreed: [Item]) { givenUp = Set(agreed) }
 
     /// The session file now gives this result back.
     func saved(_ item: Item) { items.remove(item) }
 
     /// Another dataset, or the same one opened again.
-    func clear() { items = [] }
+    func clear() { items = []; givenUp = [] }
 
     func withoutAsking(_ action: () -> Void) {
         isWaived = true

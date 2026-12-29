@@ -6,8 +6,7 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/EMSuite/CuboKit",
       "state" : {
-        "revision" : "29eb4b29a0d23064c48faecb45d40c36ffff18e7",
-        "version" : "0.13.0"
+        "revision" : "6bc1a5b1548e6299bf562bae9fdc97952cce4228"
       }
     },
     {
@@ -24,8 +23,7 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/EMSuite/EMSuiteUI",
       "state" : {
-        "revision" : "eb91d06e932c6947d54996f5d463ca8f79cc0243",
-        "version" : "0.26.0"
+        "revision" : "c3761ddcf5aaf7b878a288fddc6c8c040b523b30"
       }
     },
     {

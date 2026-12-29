@@ -21,9 +21,7 @@ final class SessionWorkingMapsTests: XCTestCase {
     override func setUp() async throws {
         folder = FileManager.default.temporaryDirectory.appendingPathComponent("SessionWorkingMaps-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let suite = "mac4dstem.tests.\(UUID().uuidString)"
-        locator = SessionSidecarLocator(defaults: try XCTUnwrap(UserDefaults(suiteName: suite)))
-        addTeardownBlock { UserDefaults().removePersistentDomain(forName: suite) }
+        locator = SessionSidecarLocator(defaults: MemoryDefaults())
         locator.adopt(file, for: DemoFourDDataSource.descriptor)
     }
 

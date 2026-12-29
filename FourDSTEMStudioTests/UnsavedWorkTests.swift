@@ -25,9 +25,7 @@ final class UnsavedWorkTests: XCTestCase {
 
     /// A window with a strain map that no session file holds. `place` is where its session file goes.
     private func window(_ name: String, place: String? = nil, unsaved: Bool = true) throws -> AppState {
-        let suite = "mac4dstem.tests.\(UUID().uuidString)"
-        let locator = SessionSidecarLocator(defaults: try XCTUnwrap(UserDefaults(suiteName: suite)))
-        addTeardownBlock { UserDefaults().removePersistentDomain(forName: suite) }
+        let locator = SessionSidecarLocator(defaults: MemoryDefaults())
         let state = AppState(sessionSidecar: locator)
         state.recoveryRecord = nil
         let descriptor = DatasetDescriptor(filePath: folder.appendingPathComponent(name).path, datasetPath: "/data", shape: [2, 3, 16, 16],

@@ -13,15 +13,13 @@ import ShellAgentDoor
 @MainActor
 final class AgentDoorSaveSessionTests: XCTestCase {
     private var door: AgentDoor!
-    private var defaultsSuite = ""
     private var root: URL!
     private let session = URLSession(configuration: .ephemeral)
 
     override func setUp() async throws {
         root = FileManager.default.temporaryDirectory.appendingPathComponent("agent-session-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        defaultsSuite = "agent-door-session-tests-\(UUID().uuidString)"
-        door = AgentDoor(appName: "mac4DSTEM", appVersion: "test", preferredPort: 0, defaults: try XCTUnwrap(UserDefaults(suiteName: defaultsSuite)))
+        door = AgentDoor(appName: "mac4DSTEM", appVersion: "test", preferredPort: 0, defaults: MemoryDefaults())
         door.register(Mac4DSTEMAgentDoor.allTools)
         door.setEnabled(true)
         for _ in 0..<250 where door.status == .starting { try await Task.sleep(for: .milliseconds(20)) }
@@ -34,7 +32,6 @@ final class AgentDoorSaveSessionTests: XCTestCase {
         Mac4DSTEMAgentDoor.folder.use(folder: nil)
         door?.setEnabled(false)
         door = nil
-        UserDefaults().removePersistentDomain(forName: defaultsSuite)
         if let root { try? FileManager.default.removeItem(at: root) }
     }
 
@@ -56,9 +53,7 @@ final class AgentDoorSaveSessionTests: XCTestCase {
 
     /// A window with a strain map that no file holds; its session file goes to `place`.
     private func window(place: String) throws -> AppState {
-        let suite = "mac4dstem.tests.\(UUID().uuidString)"
-        let locator = SessionSidecarLocator(defaults: try XCTUnwrap(UserDefaults(suiteName: suite)))
-        addTeardownBlock { UserDefaults().removePersistentDomain(forName: suite) }
+        let locator = SessionSidecarLocator(defaults: MemoryDefaults())
         let state = AppState(sessionSidecar: locator)
         state.recoveryRecord = nil
         let descriptor = DatasetDescriptor(filePath: "/data/scan.h5", datasetPath: "/data", shape: [2, 3, 16, 16],

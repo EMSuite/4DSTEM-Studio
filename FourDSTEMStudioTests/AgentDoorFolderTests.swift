@@ -15,7 +15,6 @@ import ShellAgentDoor
 final class AgentDoorFolderTests: XCTestCase {
 
     private var door: AgentDoor!
-    private var defaultsSuite = ""
     private var root: URL!
     private var outside: URL!
     private let session = URLSession(configuration: .ephemeral)
@@ -33,8 +32,7 @@ final class AgentDoorFolderTests: XCTestCase {
         try FileManager.default.createSymbolicLink(at: root.appendingPathComponent("link.dm4"),
                                                    withDestinationURL: outside.appendingPathComponent("secret.dm4"))
 
-        defaultsSuite = "agent-door-folder-tests-\(UUID().uuidString)"
-        door = AgentDoor(appName: "mac4DSTEM", appVersion: "test", preferredPort: 0, defaults: try XCTUnwrap(UserDefaults(suiteName: defaultsSuite)))
+        door = AgentDoor(appName: "mac4DSTEM", appVersion: "test", preferredPort: 0, defaults: MemoryDefaults())
         door.register(Mac4DSTEMAgentDoor.tools + Mac4DSTEMAgentDoor.runTools + Mac4DSTEMAgentDoor.folderTools)
         door.setEnabled(true)
         for _ in 0..<250 where door.status == .starting { try await Task.sleep(for: .milliseconds(20)) }
@@ -46,7 +44,6 @@ final class AgentDoorFolderTests: XCTestCase {
         Mac4DSTEMAgentDoor.savesAllowed = false
         door?.setEnabled(false)
         door = nil
-        UserDefaults().removePersistentDomain(forName: defaultsSuite)
         if let root { try? FileManager.default.removeItem(at: root.deletingLastPathComponent()) }
     }
 

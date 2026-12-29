@@ -15,9 +15,7 @@ import DSTEMSession
 final class SessionReplayAppStateTests: XCTestCase {
 
     func testReopenReadsTheSourceAndAppliesTheSidecarSpecificationBeforeRecipeAdoption() async throws {
-        let suite = "mac4dstem.tests.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        addTeardownBlock { UserDefaults().removePersistentDomain(forName: suite) }
+        let defaults = MemoryDefaults()
         let locator = SessionSidecarLocator(defaults: defaults)
         let source = DemoFourDDataSource()
         let descriptor = try await source.discoverPrimaryDataset()
@@ -92,13 +90,11 @@ final class SessionReplayAppStateTests: XCTestCase {
         // kind of defaulted argument whose deletion no writer-level test can
         // see (F8).
         //
-        // A suite-private bookmark store (v2 S7): this save persists a grant
+        // A bookmark store of its own (v2 S7): this save persists a grant
         // keyed by the demo's constant path, and through the shared
         // `UserDefaults` it leaked the sidecar — recipe and all — into every
         // concurrently running demo-opening test (`AppState.init`'s note).
-        let suite = "mac4dstem.tests.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        addTeardownBlock { UserDefaults().removePersistentDomain(forName: suite) }
+        let defaults = MemoryDefaults()
         let state = AppState(sessionSidecar: SessionSidecarLocator(defaults: defaults))
         await state.openDemoFixture()
         await state.runVirtualDetector()
@@ -780,9 +776,7 @@ extension SessionReplayAppStateTests {
     /// off the path); the eye beside the file's current result whatever the
     /// picture shows, or beside what landed while the save was writing.
     func testLineageStepRidesTheSaveAndNamesItsNodeInTheRestoredLineage() async throws {
-        let suite = "mac4dstem.tests.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        addTeardownBlock { UserDefaults().removePersistentDomain(forName: suite) }
+        let defaults = MemoryDefaults()
         let workDirectory = FileManager.default.temporaryDirectory
             .appendingPathComponent("LineageStepReopen-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: workDirectory, withIntermediateDirectories: true)

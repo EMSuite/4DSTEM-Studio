@@ -8,8 +8,8 @@
 //        `.environment(preferences)`.
 //
 //  Injectable store, same shape as `SessionSidecarLocator`'s injectable bookmark store: a
-//  test must never touch the real `UserDefaults.standard` domain — construct
-//  with `UserDefaults(suiteName:)` and remove the suite afterward.
+//  test must never touch the real `UserDefaults.standard` domain, so it
+//  constructs with the tests' `MemoryDefaults`.
 //
 //  Keys are namespaced `prefs.` so they cannot collide with
 //  `WorkspaceRecoveryStore`'s keys in the same `UserDefaults.standard` domain.

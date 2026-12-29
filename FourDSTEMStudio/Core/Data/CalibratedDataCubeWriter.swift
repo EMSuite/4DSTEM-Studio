@@ -435,7 +435,7 @@ nonisolated extension BraggVectorEMDWriter {
         guard base >= 0, end <= pixels.count else { throw WriterError.hotPixelFilterNeedsFinitePixels }
         try pixels.withUnsafeMutableBufferPointer { buffer in
             for i in base..<end where !buffer[i].isFinite { throw WriterError.hotPixelFilterNeedsFinitePixels }
-            replacer.apply(to: buffer, base: base)
+            try replacer.apply(to: buffer, base: base)
         }
     }
 

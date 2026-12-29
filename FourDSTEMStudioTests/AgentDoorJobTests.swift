@@ -108,9 +108,7 @@ final class AgentDoorJobTests: XCTestCase {
     /// The list runs in order on the demo through the door: the origin is measured before the position is shown, and the pattern read
     /// after it is that position's. Mutation: the host not set, or select_scan_position done at its answer - red.
     func testAListOfStepsRunsOnTheDemo() async throws {
-        let suite = "agent-door-job-tests-\(UUID().uuidString)"
-        defer { UserDefaults().removePersistentDomain(forName: suite) }
-        let door = AgentDoor(appName: "mac4DSTEM", appVersion: "test", preferredPort: 0, defaults: try XCTUnwrap(UserDefaults(suiteName: suite)))
+        let door = AgentDoor(appName: "mac4DSTEM", appVersion: "test", preferredPort: 0, defaults: MemoryDefaults())
         door.register(Mac4DSTEMAgentDoor.allTools)
         door.jobHost = Mac4DSTEMAgentDoor.jobHost
         door.runsAllowed = true

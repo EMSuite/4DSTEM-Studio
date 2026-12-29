@@ -124,8 +124,7 @@ final class AppState {
         // way: by design (its own header) it decodes every key into a stored
         // `@Observable` property immediately, so it always has to read
         // something at construction. The mirror that fits here is instead
-        // `AppPreferencesTests.scratchDefaults()`'s shape — a private,
-        // uniquely named suite nothing else ever opens — applied
+        // a private, uniquely named suite nothing else ever opens, applied
         // automatically so none of the ~123 bare `AppState()`/
         // `AppState(recents:)` call sites in FourDSTEMStudioTests (this file is
         // hosted inside mac4DSTEM.app under the unit gate, so `.standard` IS
@@ -233,9 +232,8 @@ final class AppState {
     /// A private, uniquely named `UserDefaults` suite for `init`'s
     /// `preferences` fallback — see Finding C's note above. Nothing this
     /// initializer does ever WRITES through it (only `AppPreferences.init`'s
-    /// own reads, all misses against a fresh suite), so unlike
-    /// `AppPreferencesTests.scratchDefaults()` there is nothing to remove
-    /// afterward: an unwritten suite leaves no plist behind.
+    /// own reads, all misses against a fresh suite), so there is nothing to
+    /// remove afterward: an unwritten suite leaves no plist behind.
     private static func scratchPreferencesDefaults() -> UserDefaults {
         let suite = "mac4dstem.appstate-default-preferences.\(UUID().uuidString)"
         return UserDefaults(suiteName: suite) ?? .standard
@@ -337,9 +335,8 @@ final class AppState {
     /// `AppPreferences` from `.environment(preferences)` instead
     /// (`App/FourDSTEMStudioApp.swift`), never through this property. Injectable
     /// for the same reason `sessionSidecar` is — a test that wants to
-    /// assert on a CHOSEN preference must supply its own suite-private
-    /// `AppPreferences(defaults:)` (`AppPreferencesTests.scratchDefaults()`'s
-    /// shape) — but unlike `sessionSidecar`, the omitted
+    /// assert on a CHOSEN preference must supply its own
+    /// `AppPreferences(defaults:)` — but unlike `sessionSidecar`, the omitted
     /// case is ALSO safe: `init`'s fallback is a private scratch suite, never
     /// `.standard` (Finding C, adversarial review 2026-09-21; see `init`'s
     /// `scratchPreferencesDefaults()`), so a bare `AppState()` cannot read or

@@ -106,7 +106,7 @@ private actor FriedelFilledSource: CubeSource {
                 let range = (k * h * w)..<((k + 1) * h * w)
                 guard values[range].contains(where: { !$0.isFinite }) else { continue }
                 var pattern = Array(values[range])
-                _ = BraggDetector.fillNonFinite(&pattern, rows: h, columns: w)
+                try BraggDetector.fillNonFinite(&pattern, rows: h, columns: w)
                 values.replaceSubrange(range, with: pattern)
             }
             return try ScanTile(shape: shape, rows: rows, values: values)
@@ -176,9 +176,9 @@ package nonisolated enum OriginCalibration {
         var dpMax: Float = 0
         for v in dp where v.isFinite && v > dpMax { dpMax = v }
         guard dpMax > 0 else { return nil }
-        let pattern = DetectorImage(detectorRows: qy, detectorColumns: qx,
-                                    values: dp.map { $0.isFinite ? Double($0) : 0 }, path: .cpu)
-        guard let estimate = try? ProbeSize.estimate(pattern, lowerThreshold: threshLower,
+        guard let pattern = try? DetectorImage(detectorRows: qy, detectorColumns: qx,
+                                               values: dp.map { $0.isFinite ? Double($0) : 0 }, path: .cpu),
+              let estimate = try? ProbeSize.estimate(pattern, lowerThreshold: threshLower,
                                                      upperThreshold: threshUpper, count: n) else { return nil }
         return (Float(estimate.radius), Float(estimate.centerColumn), Float(estimate.centerRow))
     }
@@ -741,7 +741,7 @@ package nonisolated enum OriginCalibration {
     private nonisolated static func friedelPatternMask(meanDP: [Float], descriptor d: DatasetDescriptor) throws -> [Bool] {
         var meanDP = meanDP
         if meanDP.contains(where: { !$0.isFinite }) {
-            _ = BraggDetector.fillNonFinite(&meanDP, rows: d.qy, columns: d.qx)
+            try BraggDetector.fillNonFinite(&meanDP, rows: d.qy, columns: d.qx)
         }
         return try BeamstopMask.make(from: DetectorImage(
             detectorRows: d.qy, detectorColumns: d.qx, values: meanDP.map(Double.init), path: .cpu)).map { !$0 }
@@ -861,7 +861,7 @@ extension OriginCalibration {
     package nonisolated static func fromBraggPeaks(_ vectors: BraggVectors, qy: Int, qx: Int,
                                                    fitFunction: OriginFitFunction = .plane) throws -> OriginMaps {
         let rows = vectors.scanHeight, columns = vectors.scanWidth
-        let kit = CuboBragg.BraggVectors(
+        let kit = try CuboBragg.BraggVectors(
             scanRows: rows, scanColumns: columns,
             peaks: vectors.peaks.map { list in
                 list.map { CuboBragg.BraggPeak(row: Double($0.y), column: Double($0.x), intensity: Double($0.intensity)) }

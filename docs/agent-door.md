@@ -19,6 +19,8 @@ The door itself (listener, token, Settings section, window list, MCP endpoint) i
 | `get_detected_disks` | the detected disks of the pattern on screen |
 | `get_pattern_values` | the raw counts in a box around a detector pixel, its brightest pixel and the box edge's median (local background), to tell a weak disk from noise (#234) |
 | `get_lineage` | the recipe and its run graph |
+| `list_results` | every finished result of the session, one entry per run: in memory or saved, whole scan or a trial, and what changed since (calibration, disks, settings). A map without a recorded run (part of the scan, or run again by Reopen at Full Extent) and its saved pictures can be separate entries |
+| `get_result_thumbnail` | one result's small picture: the map alone, in its own colours |
 | `get_precipitate_objects` | the precipitate object table |
 | `get_log` | the Output lines |
 
@@ -41,6 +43,7 @@ before each call (MCP marks them as not read-only). One run at a time; Stop in t
 
 | Tool | Does |
 |---|---|
+| `open_result` | shows one entry of `list_results` large: a map in memory in its own room, a saved one as its saved picture; nothing is computed again |
 | `select_scan_position` | shows the pattern at scan position x, y, as a click on the scan map does |
 | `get_probe_kernel` | (looks) the probe radius and where it came from, the kernel built or null, the detector and threshold |
 | `set_probe_radius` | the Probe radius field; a synthetic kernel already built is rebuilt at it |
@@ -90,8 +93,12 @@ Notes from the first real-agent run (#237):
 - Pictures come back inside the tool's answer (PNG); the agent can keep them itself. The Agent folder is only for saving
   results beside the data, behind its own switch.
 - A copy of the app with another bundle id (a test or drive build) keeps its own settings, so both switches start off there.
+  Never have its door open together with the app's own: both ask for port 47811, and an app that finds its port answered by a
+  program it doesn't know shuts out every key it handed out, the connection command's and each named access. Settings says so,
+  and every agent must be connected again. (Two copies of the same app are exempt.)
   A build signed only ad hoc does not launch (library validation); sign it with the team.
 - An agent should call `get_workflow_guide` first (#236).
+- A tool refuses an input that it does not have and names it, instead of running without it.
 
 ## How it is kept local
 

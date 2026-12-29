@@ -185,7 +185,7 @@ final class BottomAreaSizingTests: XCTestCase {
         XCTAssertEqual(LayoutPolicy.processAreaSnapShutHeight, 70)
         let canvas = LayoutPolicy.datasetWindowMinimumSize.height - LayoutPolicy.statusStripHeight
             - LayoutPolicy.processAreaMinimumHeight
-        XCTAssertGreaterThanOrEqual(canvas, LayoutPolicy.imagePaneMinimum + LayoutPolicy.paneHeaderHeight + 52 + 100)
+        XCTAssertGreaterThanOrEqual(canvas, LayoutPolicy.imagePaneMinimum + LayoutPolicy.touchTarget + 52 + 100)
     }
 
     // MARK: - P6c + P6d-2: the imaging verb

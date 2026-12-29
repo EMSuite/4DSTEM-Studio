@@ -27,6 +27,23 @@ final class HyperSpyAxesCalibrationTests: XCTestCase {
         XCTAssertEqual(CalibrationUnitConversion.reciprocalInvAngstromPerPixel(value: try XCTUnwrap(read.qSize), units: read.qUnits), 0.026)
     }
 
+    /// A flipped scan counts backwards: HyperSpy writes a negative scale, whose size is the pixel's. Red before: no step was read.
+    func testAnAxisThatCountsBackwardsGivesItsSize() async throws {
+        func bytes(_ scale: Double) -> Data { withUnsafeBytes(of: scale.bitPattern.littleEndian) { Data($0) } }
+        var file = try Data(contentsOf: Self.fixtures.appendingPathComponent("angstrom-titled.hdf5")), changed = 0
+        while let at = file.range(of: bytes(1.536)) { file.replaceSubrange(at, with: bytes(-1.536)); changed += 1 }
+        XCTAssertEqual(changed, 2, "the scan's two axes")
+        let copy = FileManager.default.temporaryDirectory.appendingPathComponent("backwards-\(UUID().uuidString).hdf5")
+        try file.write(to: copy)
+        defer { try? FileManager.default.removeItem(at: copy) }
+        let reader = try H5Reader(path: copy.path)
+        _ = try await reader.discoverPrimaryDataset()
+        let read = await reader.pixelCalibration()
+        XCTAssertEqual(read?.rSize, 1.536)
+        XCTAssertEqual(read?.rUnits, "nm")
+        XCTAssertEqual(read?.qSize, 0.026)
+    }
+
     func testLaTeXUnitsAreReadAsTheUnitTheyName() async throws {
         let found = try await calibration(of: "latex-untitled.hspy")
         let read = try XCTUnwrap(found)

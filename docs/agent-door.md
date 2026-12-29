@@ -62,8 +62,8 @@ gave stands in those lines in quotes (#310).
 ### The Agent folder (batches)
 
 The person chooses one folder in Settings > Agents > Agent folder. Nothing outside it is listed, opened or written; paths
-that lead out (`..`, links) are refused, a `.zspy` folder with a symbolic link in it, and a file when another file of its scan or
-its saved session is a link that leads out.
+that lead out (`..`, links) are refused. So are a `.zspy` folder that holds a symbolic link, and a file when another file of its
+scan or its saved session is a link that leads out.
 
 | Tool | Does |
 |---|---|

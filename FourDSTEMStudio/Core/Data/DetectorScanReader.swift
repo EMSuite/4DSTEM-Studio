@@ -40,11 +40,11 @@ package actor DetectorScanReader: FourDDataSource {
     package init(arinaMaster path: String, liveness injected: MappingLiveness? = nil) throws {
         let watch = try injected ?? vendorLiveness(path: path)
         let scan: ArinaReader
-        // A stopped scan may never have written the last files its master names. They read as 0 and the note names them.
-        do { scan = try ArinaReader(path: path, opensWithoutLastFiles: true) } catch { throw Self.refusal(error, path: path) }
+        do { scan = try Self.arinaScan(master: path) } catch { throw Self.refusal(error, path: path) }
         let shape = scan.signal.array.shape, positions = shape[0] * shape[1]
         var notes: [String] = []
         switch scan.scanSource {
+        case .assumedSquare where positions == 1: break                 // one pattern is no guess
         case .assumedSquare:
             notes.append("The file does not state the scan's shape: its \(positions) patterns were read as a square of \(shape[0]) x \(shape[1]).")
         case .triggers:
@@ -70,6 +70,18 @@ package actor DetectorScanReader: FourDDataSource {
                   chunkShape: [1, 1, shape[2], shape[3]], maskedPixels: scan.maskedPixels, liveness: watch, notes: notes)
     }
 
+    /// The scan of the master file at `path`, read from the files that `CompanionFolder` knows and from no other. Throws the kit's errors.
+    package static func arinaScan(master path: String) throws -> ArinaReader {
+        // A stopped scan may never have written the last files its master names. They read as 0 and the note names them.
+        let scan = try ArinaReader(path: path, opensWithoutLastFiles: true)
+        let known = CompanionFolder.files(readWith: URL(fileURLWithPath: path)).map(\.lastPathComponent)
+        if let other = try ArinaReader.dataFileNames(path: path).first(where: { !known.contains($0) }) {
+            throw VendorRawError.refused("\(displayFileName(path)) names \(other) as a file of its scan. \(AppName.display) opens a scan whose data files "
+                + "have the names the detector gives them, such as scan_data_000001.h5.")
+        }
+        return scan
+    }
+
     package init(blockfile path: String, liveness injected: MappingLiveness? = nil) throws {
         let watch = try injected ?? vendorLiveness(path: path)
         let scan: BlockfileReader
@@ -93,8 +105,10 @@ package actor DetectorScanReader: FourDDataSource {
                 let patterns = scan.signal.array.shape[0], side = Int(Double(patterns).squareRoot().rounded())
                 let isSquare = side * side == patterns
                 scan = try NPYReader(path: path, scanShape: isSquare ? (side, side) : (1, patterns))
-                notes.append("The file does not state the scan's shape: its \(patterns) patterns were read as "
-                    + (isSquare ? "a square of \(side) x \(side)." : "one line."))
+                if patterns > 1 {
+                    notes.append("The file does not state the scan's shape: its \(patterns) patterns were read as "
+                        + (isSquare ? "a square of \(side) x \(side)." : "one line."))
+                }
             }
         } catch { throw Self.refusal(error, path: path) }
         let shape = scan.signal.array.shape

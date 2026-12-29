@@ -6,6 +6,7 @@ import DiffractoOrientation
 import DSTEMCore
 import DSTEMSession
 import DiffractoCore
+import DiffractoScattering
 
 final class ACOMInPlaneRefinementTests: XCTestCase {
 

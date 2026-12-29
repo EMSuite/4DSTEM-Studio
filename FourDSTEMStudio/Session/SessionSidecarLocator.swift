@@ -234,10 +234,10 @@ package final class SessionSidecarLocator {
             // volume otherwise blocks the UI ~30 s per attempt while the
             // system tries to mount it. A sidecar on an absent volume is
             // unreadable NOW — fast failure is the honest answer, and the
-            // catch below already clears the dead key.
+            // catch below decides whether the key stays.
             let url = try URL(
                 resolvingBookmarkData: data,
-                options: [.withSecurityScope, .withoutUI, .withoutMounting],
+                options: .grant,
                 relativeTo: nil,
                 bookmarkDataIsStale: &stale
             )
@@ -255,10 +255,13 @@ package final class SessionSidecarLocator {
             // read as "no session recorded": the exact silent-full-extent
             // class this type's header exists to prevent, re-armed through
             // a new trigger (Gate D second reader). Unmounted keeps the
-            // key; the grant simply is not available right now.
+            // key; the grant simply is not available right now. iPadOS does
+            // not say which of the two it is, so there the key always stays.
+            #if os(macOS)
             if WorkspaceRecoveryStore.unmountedVolumeName(forBookmark: data) == nil {
                 defaults.removeObject(forKey: Self.bookmarkKey(path))
             }
+            #endif
             return nil
         }
     }
@@ -293,7 +296,7 @@ package final class SessionSidecarLocator {
 
     package func remember(_ url: URL, forSourcePath path: String) throws {
         let data = try url.bookmarkData(
-            options: .withSecurityScope,
+            options: .readWriteGrant,
             includingResourceValuesForKeys: nil,
             relativeTo: nil
         )

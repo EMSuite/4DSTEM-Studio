@@ -73,7 +73,9 @@ final class DetectorTrainerTests: XCTestCase {
             guard case TrainingError.insufficientMemory(let a, let r)? = $0 as? TrainingError else { return XCTFail("\($0)") }
             XCTAssertEqual(a, bar - 1); XCTAssertEqual(r, bar)
         }
+        #if os(macOS)   // iPadOS answers 0 to a process that is no app, as the package's tests are; `admit` then refuses
         XCTAssertGreaterThan(DetectorTraining.availableMemoryBytes(), 0, "host_statistics64 answered")
+        #endif
     }
 
     func testTrainRefusesOnLowMemoryBeforeTouchingTheGPU() async throws {
@@ -107,7 +109,7 @@ final class DetectorTrainerTests: XCTestCase {
     // MARK: GPU
 
     private func requireMetal() throws {
-        guard MTLCreateSystemDefaultDevice() != nil else { throw XCTSkip("no Metal device") }
+        try XCTSkipUnless(DetectorTrainer.isSupported, "no GPU that runs MPSGraph (the iPad Simulator has none)")
     }
 
     func testTheFP32GraphMatchesTheBundledCoreMLHeatmap() async throws {

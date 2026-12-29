@@ -190,13 +190,13 @@ package nonisolated enum WorkspaceRecoveryStore {
     }
 
     /// The only options a dataset bookmark is made with.
-    package static let readOnlyOptions: URL.BookmarkCreationOptions = [.withSecurityScope, .securityScopeAllowOnlyReadAccess]
+    package static let readOnlyOptions: URL.BookmarkCreationOptions = .readOnlyGrant
 
     /// `.withoutMounting` is load-bearing: resolving a bookmark whose volume is an unreachable network share otherwise blocks while
     /// macOS tries to mount it, 30.03 s on a stored entry of a network drive (2026-08-25; `BookmarkResolutionTests`). Every caller
     /// runs on the main actor, so each try freezes the window for that long and queued clicks add up to minutes. A volume that is not
     /// mounted must fail fast, never start a silent mount.
-    package static let resolutionOptions: URL.BookmarkResolutionOptions = [.withSecurityScope, .withoutUI, .withoutMounting]
+    package static let resolutionOptions: URL.BookmarkResolutionOptions = .grant
 
     package static func resolve(_ bookmark: Data) throws -> (url: URL, stale: Bool) {
         var stale = false
@@ -237,4 +237,24 @@ package nonisolated enum WorkspaceRecoveryStore {
         guard let data = UserDefaults.standard.data(forKey: key) else { return nil }
         return try? JSONDecoder().decode(type, from: data)
     }
+}
+
+// The iPad has one kind of bookmark: it carries the grant when it is made while the file's scope is held, and has no read-only form.
+package nonisolated extension URL.BookmarkCreationOptions {
+    #if os(macOS)
+    static let readWriteGrant: Self = [.withSecurityScope]
+    static let readOnlyGrant: Self = [.withSecurityScope, .securityScopeAllowOnlyReadAccess]
+    #else
+    static let readWriteGrant: Self = []
+    static let readOnlyGrant: Self = []
+    #endif
+}
+
+package nonisolated extension URL.BookmarkResolutionOptions {
+    /// A stored grant, found without interface and without mounting its volume. The caller starts and stops the scope on both systems.
+    #if os(macOS)
+    static let grant: Self = [.withSecurityScope, .withoutUI, .withoutMounting]
+    #else
+    static let grant: Self = [.withoutImplicitStartAccessing, .withoutUI, .withoutMounting]
+    #endif
 }

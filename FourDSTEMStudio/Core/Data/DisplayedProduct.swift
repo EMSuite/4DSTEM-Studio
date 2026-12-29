@@ -54,6 +54,7 @@ package nonisolated struct ProductQuantitativeVerdict: Sendable {
                 + "calibration checked."])
         var provenance = provenance.merging(unchecked.reasonProvenance) { _, new in new }
         provenance["quantitative_status"] = unchecked.status.rawValue
+        if provenance["quantitative"] != nil { provenance["quantitative"] = "false" }   // an iDPC phase in rad says it a second time
         return (unchecked.status, provenance)
     }
 

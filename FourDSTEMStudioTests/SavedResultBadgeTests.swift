@@ -20,7 +20,11 @@ final class SavedResultBadgeTests: XCTestCase {
         XCTAssertEqual(unchecked.status, .exploratory)
         XCTAssertEqual(unchecked.provenance[status], "exploratory", "what is saved again says the same as the badge")
         XCTAssertEqual(unchecked.provenance["method"], "strain")
+        XCTAssertNil(unchecked.provenance["quantitative"], "only an iDPC phase has this key")
         XCTAssertEqual(unchecked.provenance[ProductQuantitativeVerdict.reasonKey]?.contains("without recording what it had checked"), true)
+
+        let phase = ProductQuantitativeVerdict.saved([status: "quantitative", "quantitative": "true"], otherwise: fallback)
+        XCTAssertEqual(phase.provenance["quantitative"], "false", "an iDPC phase in rad says it a second time, and must not contradict its badge")
 
         let checked = [status: "quantitative", ProductQuantitativeVerdict.ruleKey: ProductQuantitativeVerdict.checkedRule]
         XCTAssertEqual(ProductQuantitativeVerdict.saved(checked, otherwise: fallback).status, .quantitative)

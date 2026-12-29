@@ -252,7 +252,8 @@ result's display `orientation` (0, 90, 180, 270) and `mirrored` (display only, n
 - **The work stays with the dataset (#576).** `save_session` does what File > Save Session does: the calibration, the detected disks,
   the strain, orientation and phase maps as maps to work with after a reopen, and the recipe. (`save_to_session` keeps the displayed
   result for Results, and the maps with it.) `get_window`'s `session` names the maps the file holds (`kept_maps`), why any of them is
-  not in the window (`kept_maps_not_used`) and the finished results the file does not hold (`unsaved_results`). While there are any, whatever
+  not in the window (`kept_maps_not_used`) and the finished results the file does not hold (`unsaved_results`), each map by the same word
+  (`strain`, `orientation`, `phase`) in all three. While there are unsaved ones, whatever
   would lose them refuses: `open_file`, `open_file_with_options`, `set_open_options` with `load` for what landed since, `reopen_full_extent`,
   and `preprocess` with `open_after`. Call `save_session` first, or pass `discard_unsaved` true. Of a grain map, a parallax or a
   ptychography reconstruction the session file can only keep a picture (#604): `export_result` writes their numbers, and

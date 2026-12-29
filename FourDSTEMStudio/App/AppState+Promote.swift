@@ -135,8 +135,9 @@ extension AppState {
         // sidecar restore adopted in place. Registered after the guard: a
         // refused promote touched nothing and restates nothing.
         defer {
-            // The run behind each map that came back from the session file: `adopt` forgets which run made what (#576).
-            let producers = StoredWorkingMap.Kind.allCases.compactMap { lineageProducer(ofKind: $0.rawValue) }
+            // The run behind each map that came back from the session file, and behind the objects made from the phase map again:
+            // `adopt` forgets which run made what (#576).
+            let producers = (StoredWorkingMap.Kind.allCases.map(\.rawValue) + ["precipitate_objects"]).compactMap { lineageProducer(ofKind: $0) }
             replay.adopt(recipeBeforePromote.isEmpty ? nil : recipeBeforePromote,
                          lineage: lineageBeforePromote.isEmpty ? nil : lineageBeforePromote,
                          recordedOn: frameBeforePromote)

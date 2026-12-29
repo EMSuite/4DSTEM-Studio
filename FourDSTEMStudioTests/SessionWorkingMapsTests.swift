@@ -283,20 +283,29 @@ final class SessionWorkingMapsTests: XCTestCase {
     }
 
     /// Reopen at Full Extent puts the record of before back after the open has restored the whole file's maps: they keep their run, so the
-    /// window goes on saying whether they are current. Mutation: the runs not credited again, and the map is no longer part of the recipe.
+    /// window goes on saying whether they are current. Mutations: the runs not credited again, and the map is no longer part of the recipe;
+    /// the objects made from the phase map forgotten among them.
     func testAMapThatComesBackWithTheWholeFileKeepsItsRun() async throws {
         let first = try await opened(.fullExtent)
         try await detected(first)
         try await strained(first)
+        first.phaseMapping.add(try XCTUnwrap(CrystalModelLibrary.model(id: "al_fcc")))
+        first.phaseMapping.add(try XCTUnwrap(CrystalModelLibrary.model(id: "si_diamond")))
+        first.navigation.analysisMode = .phaseMapping
+        let phases = await first.runPhaseMapping()
+        XCTAssertEqual(phases, .published, first.statusText)
         let saved = await first.saveSession()
         XCTAssertTrue(saved, first.statusText)
-        let run = try XCTUnwrap(first.lineageProducer(ofKind: "strain"))
+        let kinds = ["strain", "phase_mapping", "precipitate_objects"]
+        let runs = kinds.map { first.lineageProducer(ofKind: $0)?.id }
+        XCTAssertFalse(runs.contains(nil), "precondition: each was made by a recorded run. \(runs)")
         let part = try await reopened(after: first)
         XCTAssertNil(part.strain.map, "precondition: the map is the whole file's")
         await part.promoteToFullExtent(runReestablishingAnalysis: false)
         XCTAssertTrue(part.loadedView.isFullExtent, part.statusText)
         XCTAssertNotNil(part.strain.map, "\(part.activityLog.messages.suffix(5))")
-        XCTAssertEqual(part.lineageProducer(ofKind: "strain")?.id, run.id)
+        XCTAssertNotNil(part.phaseMapping.map, "\(part.activityLog.messages.suffix(5))")
+        XCTAssertEqual(kinds.map { part.lineageProducer(ofKind: $0)?.id }, runs)
     }
 
     /// A record counts its steps from s1 again for a dataset opened without its session, so a step of the map's name can be another run.

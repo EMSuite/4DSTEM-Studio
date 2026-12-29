@@ -173,12 +173,15 @@ final class AgentDoorSaveSessionTests: XCTestCase {
         withExtendedLifetime(state) {}
     }
 
-    /// An agent learns which kept map the window could not use, and why. Mutation: the reason said in the Output only.
+    /// An agent learns which kept map the window could not use, and why, by the word `unsaved_results` has for it. Mutations: the
+    /// reason said in the Output only; the file's name for the run ("acom", "phase_mapping") given instead.
     func testGetWindowSaysWhyAKeptMapIsNotUsed() throws {
         let state = try window(place: "scan.mac4dstem.h5")
         state.unsavedWork.cannotUse(.phase, because: "its column verdict is damaged")
+        state.unsavedWork.cannotUse(.orientation, because: "its disks are gone")
         let part = try XCTUnwrap(state.agentSnapshot()["session"] as? [String: Any])
-        XCTAssertEqual(part["kept_maps_not_used"] as? [String: String], ["phase": "its column verdict is damaged"])
+        XCTAssertEqual(part["kept_maps_not_used"] as? [String: String],
+                       [UnsavedWork.Item.phase.rawValue: "its column verdict is damaged", "orientation": "its disks are gone"])
         withExtendedLifetime(state) {}
     }
 }

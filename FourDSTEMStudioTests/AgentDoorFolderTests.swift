@@ -184,6 +184,19 @@ final class AgentDoorFolderTests: XCTestCase {
         XCTAssertTrue(missing.text.contains("There is no file"), missing.text)
         let aFolder = try await call("open_file", ["path": "sub"])
         XCTAssertTrue(aFolder.refused)
+
+        // The settings and the positions of a Direct Electron movie are read with it. Mutation: only the named file looked at - red.
+        try Data("movie".utf8).write(to: root.appendingPathComponent("sub/scan_movie.mrc"))
+        try Data("info".utf8).write(to: root.appendingPathComponent("sub/scan_info.txt"))
+        let positions = root.appendingPathComponent("sub/scan_scan_coordinates.csv")
+        try FileManager.default.createSymbolicLink(at: positions, withDestinationURL: outside.appendingPathComponent("secret.dm4"))
+        let led = try await call("open_file", ["path": "sub/scan_movie.mrc"])
+        XCTAssertTrue(led.refused)
+        XCTAssertTrue(led.text.contains("scan_scan_coordinates.csv, which leads outside the Agent folder"), led.text)
+        try FileManager.default.removeItem(at: positions)
+        try Data("1,1".utf8).write(to: positions)
+        let whole = try await call("open_file", ["path": "sub/scan_movie.mrc"])
+        XCTAssertFalse(whole.refused, whole.text)
         withExtendedLifetime(state) {}
     }
 

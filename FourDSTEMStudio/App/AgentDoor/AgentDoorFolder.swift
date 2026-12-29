@@ -92,6 +92,13 @@ extension Mac4DSTEMAgentDoor {
                 return .refusal(status: 404, message: "\(folder.relativePath(of: file)) holds a symbolic link, which may lead outside the Agent folder, "
                                 + "or cannot be looked through; the person can open it with File > Open.")
             }
+            // A scan's other files (`CompanionFolder`) are read with the one named here: one that is a link leads out like a link named here.
+            if let outside = CompanionFolder.files(readWith: file).first(where: {
+                FileManager.default.fileExists(atPath: $0.path) && !folder.contains(AgentFolder.canonical($0))
+            }) {
+                return .refusal(status: 404, message: "\(folder.relativePath(of: file)) is read together with \(outside.lastPathComponent), which leads outside "
+                                + "the Agent folder; the person can open it with File > Open.")
+            }
             // Busy from this answer on, not from the moment the open's own loading stage begins (#266: about a second later): the
             // window's open is claimed now (`claimOpen`, the one-load guard of #303, which every open shares).
             guard state.claimOpen() else { return busyRefusal }

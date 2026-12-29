@@ -8,8 +8,10 @@
 
 import Foundation
 import Formato
+import FormatoArina
 import FormatoCore
 import FormatoEMD
+import FormatoHDF5
 import FormatoMRC
 import FormatoMSA
 import SpectroCore
@@ -105,13 +107,18 @@ package nonisolated enum FileRouting {
         return String(cString: strerror(errno))
     }
 
-    /// The master file's name when `path` is one of an ARINA scan's data files (`scan_data_000001.h5`) with the master beside it.
+    /// The master file's name when `path` is one of an ARINA scan's data files (`scan_data_000001.h5`) and the master beside it opens, or
+    /// would with the access that opening it asks for. A data file whose master opens no scan opens by itself, as a line of patterns.
     private static func arinaMaster(ofDataFile path: String) -> String? {
         let name = (path as NSString).lastPathComponent
         guard let part = name.range(of: #"_data_\d{6}\.h5$"#, options: [.regularExpression, .caseInsensitive]) else { return nil }
         let master = name[..<part.lowerBound] + "_master.h5"
         let beside = ((path as NSString).deletingLastPathComponent as NSString).appendingPathComponent(String(master))
-        return FileManager.default.fileExists(atPath: beside) ? String(master) : nil
+        guard FileManager.default.fileExists(atPath: beside) else { return nil }
+        do { _ = try ArinaReader(path: beside, opensWithoutLastFiles: true) } catch HDF5FileError.notPermitted {
+            return String(master)
+        } catch { return nil }
+        return String(master)
     }
 
     private static func hasHDF5Signature(_ path: String) -> Bool {

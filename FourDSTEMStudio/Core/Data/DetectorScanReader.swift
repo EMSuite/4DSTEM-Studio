@@ -197,10 +197,10 @@ package actor DetectorScanReader: FourDDataSource {
         case let error as VendorRawError: return error
         case ArinaError.unknownScan(let patterns):
             return .refused("\(name) does not state the scan's rows and columns, and its \(patterns) patterns make no square. "
-                + "\(AppName.display) cannot open such a scan yet.")
+                + "\(AppName.display) cannot open such a scan as a whole yet; each of its data files opens as one line of patterns.")
         case ArinaError.missingDataFiles(let names):
             return .refused("\(listed(names)) cannot be found beside \(name). Keep all files of the scan in one folder. "
-                + "A scan that was stopped opens without its last files only when the detector stored its rows and columns.")
+                + "A scan that was stopped opens without its last files when its rows and columns are known.")
         case HDF5FileError.library: return .refused(error.localizedDescription)
         case HDF5FileError.notPermitted:
             return .refused("\(AppName.display) may not read one of the files of \(name). Open it again and allow its folder when asked. "

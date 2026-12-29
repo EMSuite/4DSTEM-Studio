@@ -10,6 +10,7 @@
 //  - A DECTRIS ARINA master file: scan_master.h5 and scan_data_000001.h5 and on (Zenodo 24289982).
 //  - A Direct Electron movie: scan_movie.mrc, scan_info.txt and, of a scan that was no raster, scan_scan_coordinates.csv.
 //  Names are visible without a grant (file-read-metadata is broad), so the companions are found here; whether each opens is the test.
+//  The same files are a part of the scan: an export replaces none of them, and an agent follows none out of its folder (`files`).
 //
 
 import Foundation
@@ -44,15 +45,8 @@ package nonisolated enum CompanionFolder {
                   FileManager.default.fileExists(atPath: raw.path), !canOpen(raw.path) else { return nil }
             return Need(description: "the EMPAD header of \(raw.lastPathComponent)", folder: url.deletingLastPathComponent())
         case "h5", "hdf5":
-            // The detector names it scan_master.h5; renamed, it is known by its content, as the readers know it.
-            let name = url.lastPathComponent, end = "_master.h5", isNamedMaster = name.lowercased().hasSuffix(end)
-            let data = arinaDataFiles(named: url, ofAnyFile: isNamedMaster)
-            guard !data.isEmpty else { return nil }                      // it holds its own patterns, or is no such scan
-            // A scan step may be in `scan.h5` beside `scan_master.h5`.
-            let folder = url.deletingLastPathComponent()
-            let beside = (data + (isNamedMaster ? ["\(name.dropLast(end.count)).h5"] : [])).map { folder.appendingPathComponent($0).path }
-            guard beside.contains(where: { FileManager.default.fileExists(atPath: $0) && !canOpen($0) }) else { return nil }
-            return Need(description: "the master file of a DECTRIS ARINA scan (the patterns are in its _data_ files)", folder: folder)
+            guard files(readWith: url).contains(where: { FileManager.default.fileExists(atPath: $0.path) && !canOpen($0.path) }) else { return nil }
+            return Need(description: "the master file of a DECTRIS ARINA scan (the patterns are in its _data_ files)", folder: url.deletingLastPathComponent())
         case "mrc":
             let folder = url.deletingLastPathComponent(), info = DEMovieReader.infoFile(ofMovie: url.path)
             if let info {
@@ -66,6 +60,34 @@ package nonisolated enum CompanionFolder {
                         folder: folder)
         default:
             return nil
+        }
+    }
+
+    /// The files that the dataset at `url` is read from besides `url`, there or not. Of a Merlin acquisition `url` is among them.
+    package static func files(readWith url: URL) -> [URL] {
+        let folder = url.deletingLastPathComponent(), stem = url.deletingPathExtension()
+        switch url.pathExtension.lowercased() {
+        case "mib", "hdr":
+            guard let set = MerlinSet.containing(url.path) else { return ["hdr", "mib"].map(stem.appendingPathExtension) }
+            return ([set.header] + set.parts).map { URL(fileURLWithPath: $0) }
+        case "xml":
+            // A path in the name counts only without a scan in the header (`EMPADReader`): the file it leads to and the one beside it.
+            guard let raw = rawFileName(in: url) else { return [] }
+            return [folder.appendingPathComponent((raw as NSString).lastPathComponent), URL(fileURLWithPath: raw, relativeTo: folder).standardizedFileURL]
+        case "raw":
+            let xml = stem.appendingPathExtension("xml")
+            return [xml] + files(readWith: xml)
+        case "h5", "hdf5":
+            // The detector names it scan_master.h5; renamed, it is known by its content, as the readers know it.
+            let name = url.lastPathComponent, end = "_master.h5", isNamedMaster = name.lowercased().hasSuffix(end)
+            let data = arinaDataFiles(named: url, ofAnyFile: isNamedMaster)
+            guard !data.isEmpty else { return [] }                       // it holds its own patterns, or is no such scan
+            // A scan step may be in `scan.h5` beside `scan_master.h5`.
+            return (data + (isNamedMaster ? ["\(name.dropLast(end.count)).h5"] : [])).map(folder.appendingPathComponent)
+        case "mrc":
+            return [DEMovieReader.infoFile(ofMovie: url.path), DEMovieReader.positionsFile(ofMovie: url.path)].compactMap { $0 }.map { URL(fileURLWithPath: $0) }
+        default:
+            return []
         }
     }
 
@@ -92,13 +114,17 @@ package nonisolated enum CompanionFolder {
 
     /// The raw file an EMPAD XML names (`<raw_file filename="…">`), resolved against the XML's folder; nil when it names none.
     package static func empadRawFile(named xml: URL) -> URL? {
+        guard let name = rawFileName(in: xml), !name.contains("/") else { return nil }
+        return xml.deletingLastPathComponent().appendingPathComponent(name)
+    }
+
+    private static func rawFileName(in xml: URL) -> String? {
         guard let parser = XMLParser(contentsOf: xml) else { return nil }
         let finder = RawFileFinder()
         parser.delegate = finder
         parser.shouldResolveExternalEntities = false
         parser.parse()
-        guard let name = finder.filename, !name.isEmpty, !name.contains("/") else { return nil }
-        return xml.deletingLastPathComponent().appendingPathComponent(name)
+        return finder.filename.flatMap { $0.isEmpty ? nil : $0 }
     }
 
     /// Opens and closes the file: the sandbox answers EPERM here for a file it has not granted, where a metadata check says yes.

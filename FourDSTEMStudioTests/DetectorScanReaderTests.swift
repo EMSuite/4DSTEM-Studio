@@ -178,7 +178,7 @@ final class DetectorScanReaderTests: XCTestCase {
         try copy(["wide_master.h5", "wide_data_000002.h5"])
         XCTAssertEqual(refusal(ofMaster: directory.appendingPathComponent("wide_master.h5").path),
                        "wide_data_000001.h5 cannot be found beside wide_master.h5. Keep all files of the scan in one folder. "
-                           + "A scan that was stopped opens without its last files only when the detector stored its rows and columns.")
+                           + "A scan that was stopped opens without its last files when its rows and columns are known.")
     }
 
     /// The master of wide without the scan's rows and columns: its 12 patterns make no square. The names of the two values are changed in
@@ -194,7 +194,27 @@ final class DetectorScanReaderTests: XCTestCase {
         }
         try bytes.write(to: master)
         XCTAssertEqual(refusal(ofMaster: master.path), "wide_master.h5 does not state the scan's rows and columns, and its 12 patterns make no square. "
-            + "\(AppName.display) cannot open such a scan yet.")
+            + "\(AppName.display) cannot open such a scan as a whole yet; each of its data files opens as one line of patterns.")
+        XCTAssertEqual(FileRouting.route(path: directory.appendingPathComponent("wide_data_000001.h5").path), .hdf5, "the only way to its patterns")
+    }
+
+    /// The files an export may not replace and an agent may not follow out of its folder.
+    /// Mutation: leave out a kind, or the ones that are not there - red.
+    func testTheFilesAScanIsReadWithAreKnown() throws {
+        func names(_ file: String) -> [String] { CompanionFolder.files(readWith: directory.appendingPathComponent(file)).map(\.lastPathComponent) }
+        try copy(["wide_master.h5", "square_data_000001.h5"])
+        XCTAssertEqual(names("wide_master.h5"), ["wide_data_000001.h5", "wide_data_000002.h5", "wide.h5"])
+        XCTAssertEqual(names("square_data_000001.h5"), [])
+        for name in ["scan_movie.mrc", "scan_info.txt", "scan_scan_coordinates.csv", "set.hdr", "set1.mib", "set2.mib"] {
+            try Data([1]).write(to: directory.appendingPathComponent(name))
+        }
+        XCTAssertEqual(names("scan_movie.mrc"), ["scan_info.txt", "scan_scan_coordinates.csv"])
+        XCTAssertEqual(names("set2.mib"), ["set.hdr", "set1.mib", "set2.mib"])
+        XCTAssertEqual(names("alone.mib"), ["alone.hdr", "alone.mib"])
+        try Data(#"<root><raw_file filename="../elsewhere/scan_x4_y4.raw"/></root>"#.utf8).write(to: directory.appendingPathComponent("scan.xml"))
+        let named = CompanionFolder.files(readWith: directory.appendingPathComponent("scan.raw")).map { $0.path.replacingOccurrences(of: directory.deletingLastPathComponent().path, with: "") }
+        XCTAssertEqual(named, ["scan.xml", "scan_x4_y4.raw"].map { "/\(directory.lastPathComponent)/\($0)" } + ["/elsewhere/scan_x4_y4.raw"])
+        XCTAssertEqual(names("scan.dm4"), [])
     }
 
     /// What the HDF5 layer cannot read is said with the scan's name and what to do, without the folders above it.
@@ -216,6 +236,12 @@ final class DetectorScanReaderTests: XCTestCase {
         XCTAssertEqual(FileRouting.route(path: fixture("wide_master.h5")), .arina)
         guard case .refused(let why) = FileRouting.route(path: fixture("wide_data_000001.h5")) else { return XCTFail("a part of the scan is not a dataset") }
         XCTAssertTrue(why.contains("open wide_master.h5"), why)
+        // The sandbox hides the master of a data file that was opened alone.
+        try copy(["wide_master.h5", "wide_data_000001.h5", "wide_data_000002.h5"])
+        let hidden = directory.appendingPathComponent("wide_master.h5"), part = directory.appendingPathComponent("wide_data_000001.h5")
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: hidden.path)
+        guard case .refused = FileRouting.route(path: part.path) else { return XCTFail("the master opens once its folder is allowed") }
+        for name in ["wide_master.h5", "wide_data_000001.h5", "wide_data_000002.h5"] { try FileManager.default.removeItem(at: directory.appendingPathComponent(name)) }
         try copy(["wide_data_000001.h5"])
         XCTAssertEqual(FileRouting.route(path: directory.appendingPathComponent("wide_data_000001.h5").path), .hdf5, "no master beside it: any HDF5 file")
         let reader = try await AppState.makeReader(for: URL(fileURLWithPath: fixture("wide_master.h5")))

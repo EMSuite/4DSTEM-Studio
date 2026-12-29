@@ -302,6 +302,11 @@ nonisolated extension BraggVectorEMDWriter {
             header.attributes[AcceleratingVoltage.attributeName] = .real(acceleratingVoltageKV)
             header.attributes[AcceleratingVoltage.unitsAttributeName] = .text("kV")
         }
+        // How the original file was read stays true of the copy (#586): without it a scan taken as a square, or stopped before its last
+        // pattern, opens from the copy as if the file had stated all of it. py4DSTEM ignores this attribute too.
+        if let note = view.descriptor.openingNote {
+            header.attributes[DatasetDescriptor.openingNoteAttribute] = .text("Copied from \(displayFileName(sourcePath)): \(note)")
+        }
         // Provenance the reduced file carries about itself (v2 S10): where its
         // pixels came from, and the recipe of the analyses run on this data —
         // the recipe already re-expressed in THIS file's frame by the caller

@@ -234,7 +234,11 @@ package actor H5Reader: FourDDataSource {
         lastDatasetPath = chosen.datasetPath
         lastDatasetShape = chosen.shape
         lastStoredRank = chosen.storedRank
-        return chosen
+        // A few sentences at most: the file can hold anything under this name.
+        guard let note = stringAttribute(DatasetDescriptor.openingNoteAttribute, onPath: "/"), !note.isEmpty else { return chosen }
+        return DatasetDescriptor(filePath: chosen.filePath, datasetPath: chosen.datasetPath, shape: chosen.shape,
+                                 dtypeDescription: chosen.dtypeDescription, chunkShape: chosen.chunkShape, storedRank: chosen.storedRank,
+                                 openingNote: String(note.prefix(1000)))
     }
 
     /// Every link of the file below the root, as absolute paths, in the order `HDF5Reader.walk` gives them: parents before members, a

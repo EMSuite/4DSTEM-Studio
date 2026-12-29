@@ -251,7 +251,8 @@ result's display `orientation` (0, 90, 180, 270) and `mirrored` (display only, n
   `std` (population, numpy's default ddof 0), `min` and `max`; null for a colour result.
 - **How the file was read (#581).** `dataset.opening_note`, and `pending_open.opening_note` before anything is loaded, say what the
   file did not state or hold: a scan taken as a square, patterns that were never recorded, pixel sizes that were not taken over; null
-  when there is nothing to say. A result on a scan with an assumed shape is checked against the picture first.
+  when there is nothing to say. A result on a scan with an assumed shape is checked against the picture first. A copy that Preprocess
+  writes keeps the note, with the name of the file it was made from (#586).
 - **A fresh start on a file (#330).** `open_file` with `without_session` true opens the file with its saved session left aside,
   as Reopen Without Session does: the session file is neither read nor changed.
 - **Numbers as numbers (#515).** `get_result_values` gives the displayed result's fields (those `export_result` data writes,

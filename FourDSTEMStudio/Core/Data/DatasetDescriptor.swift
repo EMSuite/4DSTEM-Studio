@@ -26,6 +26,8 @@ package nonisolated struct DatasetDescriptor: Identifiable, Hashable {
     /// What the person has to know about how the file was read: a scan taken as a square, patterns that were never recorded,
     /// pixel sizes that were not taken over. Shown wherever the dataset is described; nil when there is nothing to say.
     package let openingNote: String?
+    /// The HDF5 root attribute ("/") under which a scan that Preprocess writes keeps the note of the file it was made from (#586).
+    package static let openingNoteAttribute = "opening_note"
 
     // Explicit so the memberwise initializer is `package` (synthesized ones are internal). // v2.5 step 2b
     package nonisolated init(filePath: String, datasetPath: String, shape: [Int], dtypeDescription: String, chunkShape: [Int]?, storedRank: Int? = nil,

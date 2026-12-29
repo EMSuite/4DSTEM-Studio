@@ -433,6 +433,9 @@ mac4dstem_sources() {
         # BraggVectors type lives there (the `detection` group).
         spectrokit_module "$repo"
         want+=("${SPECTROKIT_FLAGS[@]}")
+        # CompanionFolder: the writer replaces no file that the source is read from; it finds them with FormatoMIB and FormatoMRC.
+        kit_module "$repo" FormatoKit FormatoMIB FormatoMRC
+        want+=("${KIT_FLAGS[@]}")
         mac4dstem_sources "$repo" detection replay
         want+=(
           "${MAC4DSTEM_SOURCES[@]}"
@@ -441,6 +444,7 @@ mac4dstem_sources() {
           "$core/Data/H5Reader.swift"
           "$core/Data/BraggVectorEMDTypes.swift"
           "$core/Data/ForeignVolumeWrite.swift"
+          "$core/Data/CompanionFolder.swift"
           "$core/Data/BraggVectorEMDWriter.swift"
           "$core/Data/SessionSidecarReading.swift"
           "$core/Data/SessionSidecarWriting.swift"

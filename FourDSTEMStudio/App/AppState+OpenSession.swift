@@ -291,8 +291,9 @@ extension AppState {
     /// What the session's record says against the origin this sidecar saved (#568): set by hand, or a centre of mass that scattered
     /// over the limit the row flags. The node must describe THE saved origin, as in `savedEllipseIsFitAnyway`: a rewind keeps the
     /// origin in force while it moves the active node, so the newest node with the saved centre speaks, active or not. A manual
-    /// node older than 5.6.0 states no centre and speaks while it is the active one. `frame`: the view the session was saved on.
-    private func savedOriginConcern(_ saved: PixelCalibration, in frame: SessionLineage.Frame) -> CalibrationProvenance.RestoredOriginConcern? {
+    /// node older than 5.6.0 states no centre and speaks while it is the active one. `view`: the view the session was saved on.
+    private func savedOriginConcern(_ saved: PixelCalibration, on view: SessionViewRecord) -> CalibrationProvenance.RestoredOriginConcern? {
+        let frame = Self.frame(of: view)
         // py4DSTEM's qx0 is the app's y.
         guard let savedX = saved.qy0Mean, let savedY = saved.qx0Mean else { return nil }
         let origins = replay.lineage.nodes.filter { $0.kind == "calibration_origin" }
@@ -302,12 +303,28 @@ extension AppState {
         }
         let active = replay.lineage.activeNodes().last { $0.kind == "calibration_origin" }
         let olderManual = active.flatMap { $0.parameters["method"] == "manual" && $0.parameters["origin_x_px"] == nil ? $0 : nil }
-        guard let parameters = (olderManual ?? described)?.parameters else { return nil }
+        guard let parameters = (olderManual ?? described)?.parameters else {
+            // A session saved on a part of the scan holds the centre of that part, which no run states: its maps say themselves how
+            // far they scatter, and the newest fit in the record says by which method (#617). On the whole scan a centre no run
+            // states is another origin, the file's for one, and stays unjudged.
+            guard case .recorded(let specification) = view, specification.scanCrop != nil,
+                  let fit = origins.last(where: { $0.parameters["method"] != "restored" && $0.parameters["method"] != "manual" }),
+                  fit.parameters["method"] == OriginMethod.centreOfMass.rawValue, let maps = saved.originMaps, maps.shape.count == 2,
+                  let rms = maps.appOriginMaps(width: maps.shape[1], height: maps.shape[0])?.rmsResidual else { return nil }
+            // In pixels of the run, as `fit_rms_px` is: the saved maps are in the view's, which can be binned.
+            let runPixels = rms * Float(frame.bin) / Float((fit.frame ?? frame).bin)
+            return runPixels > DSTEMCore.Calibration.centreOfMassScatterHintPixels ? .scattered : nil
+        }
         if parameters["method"] == "manual" { return .setByHand }
         guard parameters["method"] == OriginMethod.centreOfMass.rawValue,
               let rms = parameters["fit_rms_px"].flatMap(Float.init),
               rms > DSTEMCore.Calibration.centreOfMassScatterHintPixels else { return nil }
         return .scattered
+    }
+
+    /// The frame a session's saved numbers are in: the whole detector for a sidecar that recorded no view, as the frame policy reads it.
+    private static func frame(of view: SessionViewRecord) -> SessionLineage.Frame {
+        if case .recorded(let specification) = view { SessionLineage.Frame(specification) } else { SessionLineage.Frame() }
     }
 
     private func applySessionCalibration(
@@ -348,8 +365,6 @@ extension AppState {
             assertionFailure("reReference policy with no active LoadView")
             return
         }
-        // The frame the saved numbers are in: the whole detector for a sidecar that recorded no view, as the policy reads it.
-        let savedFrame = if case .recorded(let specification) = sessionView { SessionLineage.Frame(specification) } else { SessionLineage.Frame() }
         let mapped = translated.calibration
         let mappedCenter = translated.center
         let restoredMaps = translated.restoredMaps
@@ -398,7 +413,7 @@ extension AppState {
             if saved.ellipseTheta != nil { calibrationSession.calibration.ellipseTheta = mapped.ellipseTheta }
             calibrationSession.provenance.ellipse = calibrationSession.calibration.hasEllipse
                 ? (savedEllipseCount == 3
-                    ? (savedEllipseIsFitAnyway(saved, in: savedFrame) ? .fitAnyway : .sessionSidecar)
+                    ? (savedEllipseIsFitAnyway(saved, in: Self.frame(of: sessionView)) ? .fitAnyway : .sessionSidecar)
                     : .mixed)
                 : nil
         }
@@ -410,7 +425,7 @@ extension AppState {
         if restoredMaps, mapped.origin != nil {
             calibrationSession.calibration.origin = mapped.origin
             calibrationSession.calibration.originProvenance = .sessionMaps
-            calibrationSession.provenance.recordedOriginConcern = savedOriginConcern(saved, in: savedFrame)
+            calibrationSession.provenance.recordedOriginConcern = savedOriginConcern(saved, on: sessionView)
             if let center = mappedCenter {
                 aperture.centerX = center.x
                 aperture.centerY = center.y
@@ -424,7 +439,7 @@ extension AppState {
             calibrationSession.calibration.recordedOriginX = mapped.recordedOriginX
             calibrationSession.calibration.recordedOriginY = mapped.recordedOriginY
             calibrationSession.calibration.originProvenance = .sessionMean
-            calibrationSession.provenance.recordedOriginConcern = savedOriginConcern(saved, in: savedFrame)
+            calibrationSession.provenance.recordedOriginConcern = savedOriginConcern(saved, on: sessionView)
             if let center = mappedCenter {
                 aperture.centerX = center.x
                 aperture.centerY = center.y

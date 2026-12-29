@@ -17,7 +17,6 @@ import ShellAgentDoor
 final class AgentDoorPhasesTests: XCTestCase {
 
     private var door: AgentDoor!
-    private var defaultsSuite = ""
     private var root: URL!
     private let session = URLSession(configuration: .ephemeral)
 
@@ -50,8 +49,7 @@ final class AgentDoorPhasesTests: XCTestCase {
             .write(to: root.appendingPathComponent("ortho.cif"), atomically: true, encoding: .utf8)
         try "not a cif".write(to: root.appendingPathComponent("broken.cif"), atomically: true, encoding: .utf8)
 
-        defaultsSuite = "agent-door-phases-tests-\(UUID().uuidString)"
-        door = AgentDoor(appName: "mac4DSTEM", appVersion: "test", preferredPort: 0, defaults: try XCTUnwrap(UserDefaults(suiteName: defaultsSuite)))
+        door = AgentDoor(appName: "mac4DSTEM", appVersion: "test", preferredPort: 0, defaults: MemoryDefaults())
         door.register(Mac4DSTEMAgentDoor.tools + Mac4DSTEMAgentDoor.taskTools + Mac4DSTEMAgentDoor.phaseTools)
         door.setEnabled(true)
         for _ in 0..<250 where door.status == .starting { try await Task.sleep(for: .milliseconds(20)) }
@@ -63,7 +61,6 @@ final class AgentDoorPhasesTests: XCTestCase {
         Mac4DSTEMAgentDoor.folder.use(folder: nil)
         door?.setEnabled(false)
         door = nil
-        UserDefaults().removePersistentDomain(forName: defaultsSuite)
         if let root { try? FileManager.default.removeItem(at: root.deletingLastPathComponent()) }
     }
 

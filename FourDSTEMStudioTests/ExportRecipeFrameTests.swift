@@ -68,9 +68,7 @@ final class ExportRecipeFrameTests: XCTestCase {
             .appendingPathComponent("export-recipe-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
-        let suite = "mac4dstem.tests.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        addTeardownBlock { UserDefaults().removePersistentDomain(forName: suite) }
+        let defaults = MemoryDefaults()
         let state = AppState(sessionSidecar: SessionSidecarLocator(defaults: defaults))
         let descriptor = VoltageFixtureSource.descriptor   // scan 2 × 3, detector 4 × 6
         let load = state.beginDatasetLoading("Opening…")

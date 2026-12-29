@@ -174,9 +174,7 @@ final class AnalysisSettingsPerDatasetTests: XCTestCase {
     /// The new dataset's own session file wins over the reset, and only for what it records.
     /// Mutation: the reset moved after `loadSessionSnapshot` in `activate`.
     func testTheSessionOfTheNewDatasetWinsOverTheReset() async throws {
-        let suite = "mac4dstem.tests.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        addTeardownBlock { UserDefaults().removePersistentDomain(forName: suite) }
+        let defaults = MemoryDefaults()
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("AnalysisSettingsPerDataset-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

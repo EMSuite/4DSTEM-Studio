@@ -267,8 +267,8 @@ final class UnsavedWorkTests: XCTestCase {
 
     /// "Ignore Session…" says that the session file stays as it is: this window's work goes into a file of its own, which is the
     /// dataset's session from then on. (That Save Session asks where, instead of writing into the old one, is seen through the door:
-    /// `AgentDoorSaveSessionTests`.) Mutations: the file not remembered; Reopen at Full Extent reading the session after all; Change
-    /// Session File copying the old results into the new file; the name of a file that is there.
+    /// `AgentDoorSaveSessionTests`.) Mutations: the file not remembered; a damaged one that keeps saving off; Reopen at Full Extent
+    /// reading the session after all; Change Session File copying the old results into the new file; the name of a file that is there.
     func testASessionLeftAsideStaysAsItIs() async throws {
         let first = try window("scan.h5"), old = folder.appendingPathComponent("scan.h5.mac4dstem.h5")
         let written = await first.saveSession()
@@ -277,6 +277,11 @@ final class UnsavedWorkTests: XCTestCase {
 
         let state = try window("scan.h5"), descriptor = try XCTUnwrap(state.descriptor), sidecar = state.sessionSidecar
         state.ignoreSessionForDatasetID = URL(fileURLWithPath: descriptor.filePath).standardizedFileURL.path
+        // A file that could not be read is a reason to leave it aside, and none to refuse a save that goes elsewhere.
+        sidecar.noteUnreadable("damaged")
+        state.gates.noteSidecarRestoreFailed(.unreadable, message: "damaged")
+        state.diskCentreLabels.noteSidecarLabelsNotRestored()
+        XCTAssertFalse(state.gates.mayWriteSidecar, "precondition")
         for open in ["the open", "Reopen at Full Extent"] {
             let snapshot = await state.loadSessionSnapshot(for: descriptor)
             XCTAssertNil(snapshot, open)
@@ -284,6 +289,9 @@ final class UnsavedWorkTests: XCTestCase {
             XCTAssertTrue(sidecar.isSetAside(sidecar.location(for: descriptor)), open)
         }
         XCTAssertFalse(sidecar.mayClaimNothingSaved(hasSidecar: false))
+        XCTAssertTrue(state.gates.mayWriteSidecar)
+        XCTAssertNil(sidecar.unreadableReason)
+        XCTAssertFalse(state.diskCentreLabels.sidecarHoldsUnrestoredLabels)
 
         let fresh = sidecar.freeLocation(forSourcePath: descriptor.filePath)
         XCTAssertEqual(fresh.lastPathComponent, "scan session 2.mac4dstem.h5")

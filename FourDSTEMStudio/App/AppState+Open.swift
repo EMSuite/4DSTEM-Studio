@@ -158,6 +158,7 @@ extension AppState {
         // `openFileAsync` drops the previous dataset's restore-failure
         // flag (v2 S7).
         gates.clearSidecarRestoreFailure()
+        sessionSidecar.endLeavingAside()
         let load = beginDatasetLoading("Opening demo dataset…")
         defer { finishDatasetLoading(owner: load) }
         do {

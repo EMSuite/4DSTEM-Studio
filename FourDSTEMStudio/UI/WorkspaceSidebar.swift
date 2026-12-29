@@ -435,7 +435,7 @@ struct SessionSection: View {
             Text("Saved session left aside")
                 .font(.caption)
                 .foregroundStyle(.secondary)
-                .help("\(aside.lastPathComponent) stays as it is. The next save asks where this window's work goes.")
+                .help("\(aside.lastPathComponent) stays as it is. This window's work is saved in a file of its own.")
                 .accessibilityIdentifier("sidebar.session.aside")
         } else if appState.sessionSidecar.mayClaimNothingSaved(hasSidecar: appState.sessionInventory.hasSidecar), appState.unsavedResults.isEmpty {
             // Not under "could not be read": a session IS saved there (review 2026-10-02 e10).

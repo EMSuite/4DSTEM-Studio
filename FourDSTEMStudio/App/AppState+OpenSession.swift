@@ -204,6 +204,12 @@ extension AppState {
         // Reopen at Full Extent comes here again without a new open (`release()`): a session left aside stays aside.
         if ignored || sessionSidecar.isSetAside(location) {
             sessionSidecar.leaveAside(location)
+            if sessionSidecar.setAside != nil {
+                // A file that could not be read, or whose view does not fit, refuses saves for the sake of what it holds; this window's go
+                // elsewhere. Nor are its labels this window's.
+                gates.clearSidecarRestoreFailure()
+                diskCentreLabels.reset(filePath: descriptor.filePath, datasetPath: descriptor.datasetPath)
+            }
             statusText = "Opened without the saved session, whose file is untouched"
             return nil
         }

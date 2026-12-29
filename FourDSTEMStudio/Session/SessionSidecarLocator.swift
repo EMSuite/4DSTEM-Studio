@@ -120,9 +120,10 @@ package final class SessionSidecarLocator {
     /// was no such file, and again once the window has written its own.
     package private(set) var setAside: URL?
 
-    /// The open dataset's session is left aside. A place without a file is nothing to protect.
+    /// The open dataset's session is left aside, also one that could not be read. A place without a file is nothing to protect.
     package func leaveAside(_ url: URL) {
         setAside = FileManager.default.fileExists(atPath: url.path) ? url : nil
+        if setAside != nil { unreadableReason = nil }
     }
 
     /// Another open of the dataset, which reads its session again.

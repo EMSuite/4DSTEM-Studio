@@ -9,7 +9,7 @@ import Foundation
 /// This is deliberately separate from `hasFittedOrigin`: a py4DSTEM file can
 /// provide a trustworthy fitted *mean* without carrying the per-position maps
 /// needed by analyses that require descan correction.
-package enum OriginProvenance: Equatable, Sendable {
+package nonisolated enum OriginProvenance: Equatable, Sendable {
     /// Detector geometry only; no calibration has supplied an origin.
     case geometricDefault
     /// py4DSTEM qx0_mean/qy0_mean metadata, converted to the app's axis frame.

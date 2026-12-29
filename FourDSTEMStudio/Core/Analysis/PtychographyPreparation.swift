@@ -99,7 +99,7 @@ extension PtychographyPreparer {
     /// stored as Float. `prepare` then scales it to the mean diffraction intensity, as py4DSTEM's `_initialize_probe` does
     /// (ptychographic_methods.py). The convention of every term (defocus sign, cartesian astigmatism, phi = atan2(second axis,
     /// first axis)) is documented at `PtychographyProbeAberrations`.
-    package static func initialProbe(
+    package nonisolated static func initialProbe(
         detectorHeight: Int, detectorWidth: Int,
         rowSamplingAngstrom: Double, columnSamplingAngstrom: Double,
         wavelengthAngstrom: Double, cutoffRad: Double, rolloffRad: Double,

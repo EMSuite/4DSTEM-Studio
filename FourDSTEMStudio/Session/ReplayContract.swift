@@ -64,7 +64,7 @@ package enum ReplayContract {
         /// Every key a recording site may write for this kind.
         package let keys: [String: Key]
         /// The step back as the typed plan its entry point takes, or a refusal.
-        package let parse: (SessionReplayRecord.Step) -> Result<ReplayStepPlan, ReplayRefusal>
+        package let parse: @MainActor (SessionReplayRecord.Step) -> Result<ReplayStepPlan, ReplayRefusal>
 
         /// The keys the staleness check compares.
         package var signatureKeys: Set<String> {

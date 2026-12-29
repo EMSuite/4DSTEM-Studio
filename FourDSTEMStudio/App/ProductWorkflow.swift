@@ -224,7 +224,7 @@ struct TaskFamilyGroup: Identifiable, Sendable {
 /// satisfies it.
 ///
 /// `allCases` order is the order groups are presented in.
-enum TaskPrerequisiteFamily: CaseIterable, Identifiable, Sendable {
+nonisolated enum TaskPrerequisiteFamily: CaseIterable, Identifiable, Sendable {
     case producesBraggVectors
     case requiresBraggVectors
     case phaseContrast
@@ -249,7 +249,7 @@ enum TaskPrerequisiteFamily: CaseIterable, Identifiable, Sendable {
 }
 
 extension AnalysisMode {
-    var prerequisiteFamily: TaskPrerequisiteFamily {
+    nonisolated var prerequisiteFamily: TaskPrerequisiteFamily {
         switch self {
         case .disks: .producesBraggVectors
         case .strain, .acom: .requiresBraggVectors

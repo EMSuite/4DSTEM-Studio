@@ -298,7 +298,7 @@ final class DetectorScanReaderTests: XCTestCase {
 
     /// The master of a scan of 3000 x 3000 can be 72 MB large, with the names of its files at the end. Here an HDF5 file with a user block of
     /// 64 MiB, which takes no room on the disk. Under another name it is too large to be known by its content.
-    /// Mutation: look for the names in the first 64 MiB only - red.
+    /// Mutation: look for the names in the first 64 MiB only, or open the data files before the names are asked about - red.
     func testTheNamesInAVeryLargeMasterAreFound() throws {
         try copy(["wide_data_000001.h5", "wide_data_000002.h5"])
         let master = directory.appendingPathComponent("wide_master.h5"), renamed = directory.appendingPathComponent("wide.h5")
@@ -313,6 +313,10 @@ final class DetectorScanReaderTests: XCTestCase {
             return XCTFail("a part of the scan is not a dataset")
         }
         XCTAssertTrue(why.contains("open wide_master.h5"), why)
+        // The sandbox hides the data files, and nothing asks for their folder.
+        let hidden = directory.appendingPathComponent("wide_data_000001.h5").path
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: hidden)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: hidden) }
         try FileManager.default.moveItem(at: master, to: renamed)
         XCTAssertEqual(refusal(ofMaster: renamed.path), "wide.h5 is the master file of an ARINA scan under another name. Give it a name that ends in "
             + "_master.h5, as the detector does, and open it again.")

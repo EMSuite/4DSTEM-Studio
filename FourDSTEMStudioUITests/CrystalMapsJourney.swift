@@ -48,10 +48,25 @@ final class CrystalMapsJourney: Journey {
         }
     }
 
-    /// The title says which strain component the picture shows, also while the value under the pointer shares its row (#589). The
-    /// window is as wide as a 13-inch laptop's, both side panels open.
+    /// Both side panels open, at laptop width (#589) and just above the sidebar's collapse point (#620).
     func testTheMapKeepsItsNameUnderThePointer() {
-        step("launch with the demo") { launch(arguments: ["--demo-fixture", "--ui-window-width", "1280"]) }
+        checkMapHeader(windowWidth: 1280)
+    }
+
+    func testTheNarrowMapOpensItsStatusByClick() {
+        checkMapHeader(windowWidth: 1100)
+        step("the status is available without a tooltip") {
+            let badge = wait(for: "result.statusBadge")
+            XCTAssertEqual(badge.elementType, .button)
+            badge.click()
+            wait(for: "result.statusDetails")
+            let detail = words(in: "result.statusDetails")
+            XCTAssertTrue(detail.contains("Quantitative"), detail)
+        }
+    }
+
+    private func checkMapHeader(windowWidth: Int) {
+        step("launch with the demo") { launch(arguments: ["--demo-fixture", "--ui-window-width", String(windowWidth)]) }
         step("detect all disks") {
             waitForLoadingToEnd()
             wait(for: "workspace.braggDisks").click()
@@ -66,10 +81,12 @@ final class CrystalMapsJourney: Journey {
             wait(for: "result.viewer", timeout: 30)
         }
         var whole: CGFloat = 0
+        var image = CGRect.zero
         step("the pointer is off the map") {
             wait(for: "workspace.map").hover()
             waitGone("result.cursorReadout", timeout: 10)
             whole = wait(for: "result.title").frame.width
+            image = element("result.viewer").frame
         }
         step("the pointer is on the map") {
             wait(for: "result.viewer").hover()
@@ -77,6 +94,7 @@ final class CrystalMapsJourney: Journey {
             let title = element("result.title").frame
             XCTAssertGreaterThanOrEqual(title.width, whole - 1, "the title is cut: \(title.width) of \(whole) points")
             XCTAssertFalse(title.intersects(value), "the value lies over the title")
+            XCTAssertEqual(element("result.viewer").frame, image, "sampling the map moved it")
         }
     }
 }

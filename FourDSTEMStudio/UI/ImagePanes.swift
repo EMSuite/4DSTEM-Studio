@@ -778,6 +778,7 @@ struct RealSpacePane: View {
     /// value it re-ran the whole pane body — overlays, caches, legend — on
     /// every pointer move (review 2026-10-07, F1).
     @State private var cursor = CursorSampleModel()
+    @State private var showingStatus = false
 
     /// Name of the image+overlay container's coordinate space. The scan-marker
     /// handle reads its drag here rather than in `.local`, which for a
@@ -797,11 +798,24 @@ struct RealSpacePane: View {
     }
 
     var body: some View {
-        VStack(spacing: 6) {
-            header
-            GeometryReader { geometry in
-                content(in: geometry.size)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+        GeometryReader { pane in
+            let below = isStrainMap && pane.size.width < LayoutPolicy.strainReadoutLine
+            VStack(spacing: 6) {
+                header(readoutBelow: below)
+                GeometryReader { geometry in
+                    content(in: geometry.size)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+                if below {
+                    // Reserve the line even off the map. Moving the pointer
+                    // must never move the image it is sampling.
+                    HStack(spacing: 4) {
+                        zoomModeBadge
+                        Spacer(minLength: 0)
+                        CursorReadout(model: cursor).minimumScaleFactor(0.8)
+                    }
+                    .frame(height: LayoutPolicy.paneHeaderHeight)
+                }
             }
         }
         .padding(8)
@@ -872,20 +886,19 @@ struct RealSpacePane: View {
 
     // MARK: Header
 
-    /// Single-line on purpose: a wrapping title or cursor readout changes the
-    /// header's height, which moves the image. What yields when the row is
-    /// short: the gap, then a strain map's long badge, then a long title. The
-    /// value under the pointer stands whole.
-    ///
-    /// Two layouts, the first that fits wins (`PaneSplit` residual (a)): the
-    /// full row, or — below the ~420 pt its `.fixedSize()` controls need —
-    /// title, badges, cursor readout and one overflow menu holding the
-    /// quality toggle and the view orientation. Neither layout announces a
-    /// minimum width upward (the constraint-loop rule).
-    private var header: some View {
+    private var isStrainMap: Bool {
+        appState.displayedResultKind.hasPrefix("strain") && appState.displayedQualityField == nil
+    }
+
+    /// The first row that fits wins. A strain map can trade the whole
+    /// status for a button, never the component name for half a status.
+    private func header(readoutBelow: Bool) -> some View {
         ViewThatFits(in: .horizontal) {
-            fullHeader
-            compactHeader
+            fullHeader(readoutBelow: readoutBelow)
+            compactHeader(readoutBelow: readoutBelow)
+            if isStrainMap {
+                compactHeader(readoutBelow: readoutBelow, statusButton: true)
+            }
         }
         // One constant height for both panes' headers: the diffraction
         // header's regular-size picker made it taller than the real-space
@@ -908,14 +921,14 @@ struct RealSpacePane: View {
             .layoutPriority(1)   // before the title, which comes before a long badge (-1) and the gap (-2)
     }
 
-    private var compactHeader: some View {
-        HStack {
-            title
-            statusBadge
+    private func compactHeader(readoutBelow: Bool, statusButton: Bool = false) -> some View {
+        HStack(spacing: statusButton ? 4 : nil) {
+            title.minimumScaleFactor(statusButton ? 0.8 : 1)
+            statusBadge(button: statusButton)
             staleBadge
-            zoomModeBadge
-            Spacer(minLength: 8).layoutPriority(-2)
-            cursorReadout
+            if !readoutBelow { zoomModeBadge }
+            Spacer(minLength: statusButton ? 0 : 8).layoutPriority(-2)
+            if !readoutBelow { cursorReadout }
             compactControls
         }
     }
@@ -956,14 +969,14 @@ struct RealSpacePane: View {
         }
     }
 
-    private var fullHeader: some View {
+    private func fullHeader(readoutBelow: Bool) -> some View {
         HStack {
             title
-            statusBadge
+            statusBadge()
             staleBadge
             qualityToggle
             orientationControl
-            zoomModeBadge
+            if !readoutBelow { zoomModeBadge }
 
             Spacer(minLength: 8).layoutPriority(-2)
 
@@ -988,7 +1001,7 @@ struct RealSpacePane: View {
                           + "Qx × Qy, shown elsewhere, is columns × rows.")
                     .accessibilityLabel("Detector axes: q y increases right, q x increases down")
             }
-            cursorReadout
+            if !readoutBelow { cursorReadout }
         }
     }
 
@@ -996,7 +1009,7 @@ struct RealSpacePane: View {
     /// status — or, while a quality field is being inspected, a neutral badge
     /// naming that field instead of relabeling the scientific result.
     @ViewBuilder
-    private var statusBadge: some View {
+    private func statusBadge(button: Bool = false) -> some View {
         if let field = appState.displayedQualityField {
             badge(text: "quality · \(field.name) (\(field.units))", color: .gray)
                 .help("Interpretation status of the displayed result")
@@ -1004,18 +1017,31 @@ struct RealSpacePane: View {
                 .accessibilityIdentifier("result.statusBadge")
         } else if let status = appState.displayedProduct?.quantitativeStatus {
             let note = appState.displayedStatusNote
-            // The strain notes make it long: in a narrow pane it cuts off, and its tooltip has all.
             let notes = appState.strainBadgeNotes
             let text = ([status.rawValue.capitalized] + notes).joined(separator: " · ")
-            Text(text)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(statusColor(status))
-                .lineLimit(1)
-                .fixedSize(horizontal: notes.isEmpty, vertical: false)
-                .layoutPriority(notes.isEmpty ? 0 : -1)   // sharing the row evenly, it cut "Strain · ε_xx" under the pointer
-                .help([text, note ?? "Interpretation status of the displayed result"].joined(separator: "\n"))
-                .accessibilityLabel("Interpretation status: \(text)" + (note.map { ". " + $0 } ?? ""))
-                .accessibilityIdentifier("result.statusBadge")
+            let detail = [text, note ?? "Interpretation status of the displayed result"].joined(separator: "\n")
+            Group {
+                if button {
+                    Button { showingStatus.toggle() } label: {
+                        Image(systemName: "info.circle.fill")
+                    }
+                    .buttonStyle(.plain)
+                    .popover(isPresented: $showingStatus) {
+                        Text(detail)
+                            .frame(width: LayoutPolicy.popoverWidth, alignment: .leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding()
+                            .accessibilityIdentifier("result.statusDetails")
+                    }
+                } else {
+                    Text(text).font(.caption.weight(.semibold))
+                }
+            }
+            .foregroundStyle(statusColor(status))
+            .fixedSize()
+            .help(detail)
+            .accessibilityLabel("Interpretation status: \(text)" + (note.map { ". " + $0 } ?? ""))
+            .accessibilityIdentifier("result.statusBadge")
         }
     }
 
@@ -1725,7 +1751,7 @@ final class CursorSampleModel {
     var sample: ProductSample?
 }
 
-/// The header's pointer readout: the only view (besides the accessibility
+/// The pointer readout: the only view (besides the accessibility
 /// value) that re-evaluates when the pointer moves.
 private struct CursorReadout: View {
     let model: CursorSampleModel

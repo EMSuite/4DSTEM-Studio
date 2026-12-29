@@ -11,6 +11,10 @@ import ShellLayout
 import DSTEMCore
 
 extension LayoutPolicy {
+    /// Under this much space inside a strain pane, the longest component
+    /// name, status button, pan badge, pointer value and menu crowd each other.
+    static let strainReadoutLine: CGFloat = 420
+
     /// Science: one panel of the A / B / A−B comparison row.
     static let comparisonPaneMinimum: CGFloat = 120
 

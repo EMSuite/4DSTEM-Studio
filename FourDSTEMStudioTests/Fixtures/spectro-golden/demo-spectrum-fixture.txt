@@ -172,11 +172,13 @@ whole.quantification.method.beamEnergyKeV = 4069000000000000 200
 whole.quantification.method.polynomialOrder = nil
 whole.quantification.method.lockEnergyAxis = nil
 whole.quantification.method.fitToKeV = nil
+whole.quantification.method.densityGPerCm3 = nil
 whole.quantification.rows: array 3
 whole.quantification.rows[0].element = "Al"
 whole.quantification.rows[0].groupID = "Al_Ka"
 whole.quantification.rows[0].net = 40ada72c41be340c 3795.5864390791448
-whole.quantification.rows[0].sigma = 4056d5bf686e60c4 91.339807613173491
+whole.quantification.rows[0].sigma = 407880cd0fc16f0a 392.0500638538366
+whole.quantification.rows[0].misfitFactor = 40112b3a53c4c55f 4.2922146881913639
 whole.quantification.rows[0].supported = true
 whole.quantification.rows[0].atBound = false
 whole.quantification.rows[0].isReference = true
@@ -197,12 +199,13 @@ whole.quantification.rows[0].lineNote = nil
 whole.quantification.rows[1].element = "Mg"
 whole.quantification.rows[1].groupID = "Mg_Ka"
 whole.quantification.rows[1].net = 0000000000000000 0
-whole.quantification.rows[1].sigma = 403752c486e9ebb9 23.323311264142578
+whole.quantification.rows[1].sigma = 404d49aef02344fb 58.575651185246862
+whole.quantification.rows[1].misfitFactor = 4004177a50dea8f9 2.5114637678099112
 whole.quantification.rows[1].supported = true
 whole.quantification.rows[1].atBound = true
 whole.quantification.rows[1].isReference = false
 whole.quantification.rows[1].kFreeRatio = 0000000000000000 0
-whole.quantification.rows[1].kFreeSigma = 3f792b57bfa2c902 0.0061448505095305101
+whole.quantification.rows[1].kFreeSigma = 3f8f9b1c6763046b 0.015432569413294147
 whole.quantification.rows[1].atomicPercent = nil
 whole.quantification.rows[1].atomicSigma = nil
 whole.quantification.rows[1].weightPercent = nil
@@ -219,6 +222,7 @@ whole.quantification.rows[2].element = "Si"
 whole.quantification.rows[2].groupID = "Si_Ka"
 whole.quantification.rows[2].net = 0000000000000000 0
 whole.quantification.rows[2].sigma = 401a5412bada563d 6.5821026988756417
+whole.quantification.rows[2].misfitFactor = 3ff0000000000000 1
 whole.quantification.rows[2].supported = true
 whole.quantification.rows[2].atBound = true
 whole.quantification.rows[2].isReference = false
@@ -339,22 +343,24 @@ whole.quantification.kSet.relativeSigma[2] = 3fc999999999999a 0.2000000000000000
 whole.quantification.kSet.reference = "Al"
 whole.quantification.abundanceRefusal = "Cliff-Lorimer needs at least two lines above the intensity floor; this spectrum has 1."
 whole.quantification.absorption.refused = "The stage tilt is not known, so the absorption geometry cannot be computed."
-whole.quantification.warnings: array 2
+whole.quantification.warnings: array 3
 whole.quantification.warnings[0] = "axis refinement stopped at its bound (gain +5.000 % (bound ±5 %)): the spectrum does not determine the energy axis; the file's axis is used"
 whole.quantification.warnings[1] = "a weak line next to Al Kα reads low by ≈ 300 counts per pooled spectrum on synthetic data (cause: the Al Kα incomplete-charge tail, unmodelled until a tail is measured on an Al matrix, `TailEstimate`); unmeasured on real data. Weak-line bias measured on synthetic data: Δ = −270 ± 31 counts at 900 planted Mg Kα (generator A, no tail: continuum–line projection) and −272 ± 23 at 882 (generator S); −325 ± 38 at 3000 (A) and −226 ± 22 at 2899 (S)"
+whole.quantification.warnings[2] = "the fit misses the spectrum by more than its noise, which concerns Al, Mg: the σ was enlarged for it, but the values can be off by more. Look for a missing element, or try the other background"
 whole.quantification.qualityLabel = "χ²ᵣ (Pearson)"
 whole.quantification.quality = 3fe3ab46c640c6c8 0.61465777131362476
-whole.quantification.footerLines: array 10
+whole.quantification.footerLines: array 11
 whole.quantification.footerLines[0] = "least squares, unweighted · continuum: Kramers×Bernstein(9,5), split at 1.5596 keV (step broadened by the detector resolution); orders chosen on synthetic data · escape peaks: none (no line above the Si K edge, 1.839 keV)"
 whole.quantification.footerLines[1] = "energy axis: file 0.000 keV + 0.0100 keV/ch → refined -73.0 eV, gain +5.000 %, FWHM(Mn Kα) 141 eV; NOT used (stopped at its bound: gain +5.000 % (bound ±5 %))"
 whole.quantification.footerLines[2] = "beam 200 kV · typed"
 whole.quantification.footerLines[3] = "fit range 0.2–10.23 keV (default; the axis end) · 1024 px pooled (Whole map)"
 whole.quantification.footerLines[4] = "sum peaks tested, not kept: Al_Ka + Al_Ka alone is c / σ_c = 0.0 (needs 3); the default fit (one Gaussian per line, no sum peaks)"
-whole.quantification.footerLines[5] = "σ: counting only; model choice can move a weak line by more"
-whole.quantification.footerLines[6] = "σ is counting statistics at χ²ᵣ = 1; this fit is at 0.61 (Pearson)"
-whole.quantification.footerLines[7] = "k: computed: Bote-Salvat 2008 (NIST EPQ tables, PRA 77 042701), edges DHS xionUis.csv; not Velox's Brown-Powell default; omega: Krause 1979 (NIST EPQ Krause1979.csv); epsilon: EPQ getDefaultSDDProperties (Au 0.0 nm, Al 10.0 nm, Si dead layer 0.0 µm, Si 450.0 µm); generic SDD model, not a measured calibration of this detector; FFAST MACs; relative to Al; beam 200.0 keV (EPQ 249dd3f8 + Krause 1979 + FFAST); σ_k 20 % flat, 0 on the reference (Al)"
-whole.quantification.footerLines[8] = "k-free ratio: net / net(Al)"
-whole.quantification.footerLines[9] = "absorption: not applied — The stage tilt is not known, so the absorption geometry cannot be computed."
+whole.quantification.footerLines[5] = "σ: counting and misfit; model choice can move a weak line by more"
+whole.quantification.footerLines[6] = "σ is counting statistics alone where χ²ᵣ is 1 or less and the line is not listed below; this fit is at 0.61 (Pearson)"
+whole.quantification.footerLines[7] = "σ enlarged where the fit is bad: Al ×4.3, Mg ×2.5 (√χ²ᵣ of the whole fit, as HyperSpy does, or √χ²ᵣ of the channels around the line where that is larger)"
+whole.quantification.footerLines[8] = "k: computed: Bote-Salvat 2008 (NIST EPQ tables, PRA 77 042701), edges DHS xionUis.csv; not Velox's Brown-Powell default; omega: Krause 1979 (NIST EPQ Krause1979.csv); epsilon: EPQ getDefaultSDDProperties (Au 0.0 nm, Al 10.0 nm, Si dead layer 0.0 µm, Si 450.0 µm); generic SDD model, not a measured calibration of this detector; FFAST MACs; relative to Al; beam 200.0 keV (EPQ 249dd3f8 + Krause 1979 + FFAST); σ_k 20 % flat, 0 on the reference (Al)"
+whole.quantification.footerLines[9] = "k-free ratio: net / net(Al)"
+whole.quantification.footerLines[10] = "absorption: not applied — The stage tilt is not known, so the absorption geometry cannot be computed."
 whole.quantification.fitSettings.elements: array 3
 whole.quantification.fitSettings.elements[0] = "Al"
 whole.quantification.fitSettings.elements[1] = "Mg"
@@ -389,7 +395,7 @@ whole.quantification.unlistedCheckPending = false
 whole.quantification.abundanceCaveat = nil
 whole.quantification.appliedSumEscape = nil
 whole.quantification.continuumDeadLayerMicrons = nil
-whole.csv-fnv = b9af1a4dadcb0b6c
+whole.csv-fnv = ba90bf7d07572d9f
 whole.rangeSensitivity = nil
 whole.unlistedProposal.candidates: array 16
 whole.unlistedProposal.candidates[0].element = "Tm"
@@ -718,4 +724,4 @@ whole.withholding[1][0] = 40ada72c41be340c 3795.5864390791448
 whole.withholding[1][1] = 0000000000000000 0
 whole.withholding[1][2] = 0000000000000000 0
 whole.withholding.caveat = nil
-whole.csv-withholding-fnv = 43e2f9ceb261dec1
+whole.csv-withholding-fnv = dfb448253df10152

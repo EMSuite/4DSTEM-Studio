@@ -34,6 +34,10 @@ extension AppState {
 
     var canCancelActiveOperation: Bool { operationCenter.canCancel }
 
+    /// Whether the status bar draws the live run. Never while a dataset opens: the loading column shows that work, the opening
+    /// pass included, with a bar and a Cancel of its own, and two bars beside each other told two numbers (#592).
+    var showsRunInStatusBar: Bool { isBusy && !datasetSession.isLoading }
+
     /// What macOS is told while an analysis runs. Always user-initiated work: without it a run in a covered or background window
     /// (an agent drives the app, or the user works elsewhere) is slowed by App Nap (#517). The setting adds "no idle sleep".
     nonisolated static func analysisActivityOptions(keepAwake: Bool) -> ProcessInfo.ActivityOptions {

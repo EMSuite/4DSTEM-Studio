@@ -72,7 +72,10 @@ scaling, per-view contrast/gamma, calibrated 1-2-5 scale bars.
 aperture, rectangle and point detectors, and the reciprocal operation:
 real-space ROIs drive selected-area diffraction.
 **Calibration.** Origin (py4DSTEM `get_probe_size` → `get_origin` →
-`fit_origin`, over the whole scan or, as its `mask`, over the real-space ROI), R–Q rotation via CoM-curl minimisation with explicit 180°
+`fit_origin`, over the whole scan or, as its `mask`, over the real-space ROI; an ROI
+that does not fix the surface is refused, and one whose surface may be off by more
+than the probe radius somewhere in the scan is flagged, two checks py4DSTEM does not
+make), R–Q rotation via CoM-curl minimisation with explicit 180°
 flip, elliptical distortion (conic and 11-parameter amorphous-ring), Q
 calibration against a known crystal. Every value
 carries provenance; a fit that fails its gate reports "not quantitative"

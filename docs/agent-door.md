@@ -253,8 +253,9 @@ result's display `orientation` (0, 90, 180, 270) and `mirrored` (display only, n
   and, in the Disks task with a kernel, its live detection has finished on it; `pattern_scan_position` names the position the
   disks were found on.
 - **Origin and result numbers (#330).** `get_window`'s calibration gives `origin_fit_rms_px` (the status line's fit RMS),
-  `origin_fit_region_positions` (how many positions a fit over a region stands on, absent for the whole scan) and `origin_method`: `centre_of_mass`, `friedel`, `bragg_peaks` or `manual` from the run in force, else `file`, `session` or null
-  for the detector's middle. The displayed result carries `quantitative_status` and, in `quantitative_status_reason`,
+  `origin_fit_region_positions` (how many positions a fit over a region stands on, absent for the whole scan) with
+  `origin_fit_region_largest_error_px` (the surface's largest standard error anywhere in the scan) and `origin_method`:
+  `centre_of_mass`, `friedel`, `bragg_peaks` or `manual` from the run in force, else `file`, `session` or null for the detector's middle. The displayed result carries `quantitative_status` and, in `quantitative_status_reason`,
   why (the badge's own words, null when there is nothing to say), and `statistics` over its valid finite pixels: `count_finite`, `mean`,
   `std` (population, numpy's default ddof 0), `min` and `max`; null for a colour result.
 - **How the file was read (#581).** `dataset.opening_note`, and `pending_open.opening_note` before anything is loaded, say what the

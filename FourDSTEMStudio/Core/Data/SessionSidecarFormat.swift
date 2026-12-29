@@ -103,10 +103,10 @@ package nonisolated enum SessionSidecarFormat {
     /// Additive: absent reads as unknown.
     package static let originMethodAttribute = "mac4dstem_origin_method"
 
-    /// Root attribute carrying the scan positions the same maps were fitted over when the user chose a region, as text: run lengths,
-    /// outside first (`PixelOriginMaps.runs`; `OriginMaps.fitRegion`, #452). Additive: absent reads as the whole scan. An older
-    /// reader ignores it and judges the residual over the whole scan, which can only be stricter.
-    package static let originFitRegionAttribute = "mac4dstem_origin_fit_region"
+    /// Root attribute beside the same maps when they were fitted over a region of the scan, as text: how many positions, their RMS
+    /// residual and the surface's largest standard error, both in detector pixels (`OriginRegionFit.text`, #452). Additive: absent
+    /// reads as the whole scan. An older reader ignores it and judges the residual over the whole scan, the stricter reading.
+    package static let originRegionFitAttribute = "mac4dstem_origin_region_fit"
     // (The min-reader VALUE for a given specification is computed by
     //  `BraggVectorEMDWriter.minimumReaderSchema(for:)` — this file stays
     //  constants-only so harnesses can compile it without `LoadSpecification`.)

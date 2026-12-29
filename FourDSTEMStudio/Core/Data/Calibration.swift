@@ -174,6 +174,13 @@ package nonisolated struct Calibration: Sendable {
         origin?.beamStopCoversBeam != true
     }
 
+    /// The reach test of a surface fitted over a region of the scan (#452): its standard error at the worst scan position at most the
+    /// probe radius, the scatter test's own limit, since the origin there is as wrong by that much. True for a fit over the whole scan.
+    package var originRegionReachIsAcceptable: Bool {
+        guard let error = origin?.regionFit?.largestError, let probeRadius else { return true }
+        return error.isFinite && error <= probeRadius
+    }
+
     /// The most the Friedel fallback's RMS residual may be for the refusal to
     /// offer the Friedel method, in detector pixels, and the most a Friedel
     /// run's own RMS residual may be for its origin to be trusted
@@ -212,13 +219,14 @@ package nonisolated struct Calibration: Sendable {
         return residual <= Self.friedelFallbackResidualLimitPixels
     }
 
-    /// All four tests: the residual (scatter, `originResidualIsAcceptable`),
+    /// All five tests: the residual (scatter, `originResidualIsAcceptable`),
     /// since 2026-10-31 the window pull (bias, `originWindowPullIsAcceptable`),
-    /// the beam stop (`originBeamStopIsAcceptable`) and, for a Friedel run,
-    /// the 1 px residual limit (`originFriedelResidualIsAcceptable`).
+    /// the beam stop (`originBeamStopIsAcceptable`), for a Friedel run the 1 px
+    /// residual limit (`originFriedelResidualIsAcceptable`) and, for a fit over
+    /// a region, how far it reaches (`originRegionReachIsAcceptable`).
     package var originFitIsSane: Bool {
         originResidualIsAcceptable && originWindowPullIsAcceptable && originBeamStopIsAcceptable
-            && originFriedelResidualIsAcceptable
+            && originFriedelResidualIsAcceptable && originRegionReachIsAcceptable
     }
 
     /// The residual `originFitIsSane` actually judged, so a caller quoting a
@@ -358,10 +366,16 @@ package nonisolated struct Calibration: Sendable {
                     + "vectors are re-centred on this origin, so a value measured from them could be wrong.",
                 Double(residual), Double(Self.friedelFallbackResidualLimitPixels))
         }
+        if originResidualIsAcceptable, !originRegionReachIsAcceptable, let fit = origin?.regionFit {
+            return String(
+                format: "The origin was fitted over %d positions and extended over the scan, where it is uncertain by up to %.3g px, "
+                    + "more than the %.4g px probe radius — Bragg vectors are re-centred on this origin, so a value measured from "
+                    + "them could be wrong.", fit.positions, Double(fit.largestError), Double(probeRadius ?? .nan))
+        }
         guard !originResidualIsAcceptable, let residual = judgedOriginResidual else { return nil }
         let excluded = origin?.excludedFraction
         let scope = (excluded ?? 0) > Self.excludedFractionDisclosureFloor
-            ? String(format: " over all scan positions\(origin?.fitRegion == nil ? "" : " of the chosen region"), %.0f%% of them left out of the fit as outliers,",
+            ? String(format: " over all scan positions\(origin?.regionFit == nil ? "" : " of the ROI"), %.0f%% of them left out of the fit as outliers,",
                      Double(excluded ?? 0) * 100)
             : ""
         return String(
@@ -404,6 +418,9 @@ package nonisolated struct Calibration: Sendable {
         }
         if originResidualIsAcceptable, !originFriedelResidualIsAcceptable {
             return judgement + " " + Self.friedelRunRemedy(manualQ: true)
+        }
+        if originResidualIsAcceptable, !originRegionReachIsAcceptable {
+            return judgement + " Make the ROI larger, choose a simpler Origin fit, or enter the reciprocal pixel size manually to proceed."
         }
         // The diagnosis says only what was OBSERVED. The first version drew an
         // inference from an excluded fraction of zero — "the origin measurement

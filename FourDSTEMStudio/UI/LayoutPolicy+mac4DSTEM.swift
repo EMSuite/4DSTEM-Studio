@@ -11,6 +11,10 @@ import ShellLayout
 import DSTEMCore
 
 extension LayoutPolicy {
+    /// The least side of a control a finger can hit (HIG, Layout: 44 by 44 pt), and the height of the image panes' headers. It takes
+    /// 4 pt more than the 26-pt header with the pane's 8-pt inset over it and the 6-pt gap under it did.
+    static let touchTarget: CGFloat = 44
+
     /// Science: one panel of the A / B / A−B comparison row.
     static let comparisonPaneMinimum: CGFloat = 120
 

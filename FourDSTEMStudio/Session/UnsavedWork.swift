@@ -20,7 +20,7 @@ package final class UnsavedWork {
 
     package nonisolated init() {}
 
-    package enum Item: String, CaseIterable, Sendable {
+    package nonisolated enum Item: String, CaseIterable, Sendable {
         case disks, strain, orientation, phase, grains, parallax, ptychography
 
         /// Whether the session file keeps the result itself, to work with after a reopen. Of the others it holds a picture with its
@@ -68,7 +68,7 @@ package final class UnsavedWork {
     }
 
     /// What a save carries, taken when it starts: a run that lands while the file is written stays unsaved.
-    package struct Stamp: Equatable, Sendable {
+    package nonisolated struct Stamp: Equatable, Sendable {
         fileprivate let runs: [Item: Int]
         package static let none = Stamp(runs: [:])
     }

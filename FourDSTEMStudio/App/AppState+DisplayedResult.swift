@@ -123,6 +123,15 @@ extension AppState {
         showsACOMRegionReference ? "intensity" : currentResultValueUnits
     }
 
+    /// What the map pane's colour popover says in place of its controls while the pane shows the region reference: that image has fixed
+    /// colours, and the controls would change those of the result kept behind it (#619). nil while the pane shows the result itself.
+    var regionReferenceColourNote: String? {
+        guard showsACOMRegionReference else { return nil }
+        let purpose = "This image only serves to choose the region."
+        guard resultPresentation.product != nil else { return purpose }
+        return purpose + " The map behind it keeps its colours; to change them, set Area to Full scan."
+    }
+
     var displayedResultColormap: ColormapKind {
         showsACOMRegionReference ? .viridis : resultPresentation.resultColormap
     }

@@ -72,14 +72,19 @@ package actor DetectorScanReader: FourDDataSource {
 
     /// The scan of the master file at `path`, read from the files that `CompanionFolder` knows and from no other. Throws the kit's errors.
     package static func arinaScan(master path: String) throws -> ArinaReader {
-        // A stopped scan may never have written the last files its master names. They read as 0 and the note names them.
-        let scan = try ArinaReader(path: path, opensWithoutLastFiles: true)
+        // Asked before the data files are opened: `CompanionFolder.need` does not know these either, and the sandbox hides them.
         let known = CompanionFolder.files(readWith: URL(fileURLWithPath: path)).map(\.lastPathComponent)
         if let other = try ArinaReader.dataFileNames(path: path).first(where: { !known.contains($0) }) {
+            if known.isEmpty, other.hasSuffix(".h5"), !path.lowercased().hasSuffix("_master.h5") {
+                // Too large to be told from any other HDF5 file by its content.
+                throw VendorRawError.refused("\(displayFileName(path)) is the master file of an ARINA scan under another name. Give it a name that ends in "
+                    + "_master.h5, as the detector does, and open it again.")
+            }
             throw VendorRawError.refused("\(displayFileName(path)) names \(other) as a file of its scan. \(AppName.display) opens a scan whose data files "
                 + "have the names the detector gives them, such as scan_data_000001.h5.")
         }
-        return scan
+        // A stopped scan may never have written the last files its master names. They read as 0 and the note names them.
+        return try ArinaReader(path: path, opensWithoutLastFiles: true)
     }
 
     package init(blockfile path: String, liveness injected: MappingLiveness? = nil) throws {

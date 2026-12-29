@@ -109,15 +109,15 @@ package nonisolated enum CompanionFolder {
     /// The data files an ARINA master names. HDF5 keeps the name of a linked file as plain text between two zero bytes: they are found
     /// by it, before the HDF5 library may open the file. Without `ofAnyFile` a file that is no master by its content names none.
     /// The detector's names end in .h5. A master that names a file not found here is not opened (`DetectorScanReader.arinaScan`), so that
-    /// no scan is read from a file which an export could replace or an agent could follow out of its folder.
+    /// no scan has a data file which an export could replace or an agent could follow out of its folder.
     package static func arinaDataFiles(named master: URL, ofAnyFile: Bool = true) -> [String] {
-        // The largest public master is 8 MB; a file far above that holds more than names.
-        let most = 64 << 20
-        guard let file = try? FileHandle(forReadingFrom: master) else { return [] }
-        defer { try? file.close() }
-        // Any other HDF5 file, mostly GB of patterns, is left alone by its size or by its first bytes.
-        guard ofAnyFile || ((try? master.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? .max) <= most,
-              let bytes = try? file.read(upToCount: most), ofAnyFile || bytes.range(of: Data("detectorSpecific".utf8)) != nil else { return [] }
+        // The names can be the last thing in a master, after 8 bytes for each pattern (detector software of 2022): 1 GiB is a scan of
+        // 11,500 x 11,500. Any other HDF5 file, mostly GB of patterns, is left alone by its size or by what it holds.
+        let most: off_t = ofAnyFile ? 1 << 30 : 64 << 20
+        var status = stat()
+        guard stat(master.path, &status) == 0, status.st_size <= most,
+              let bytes = try? Data(contentsOf: master, options: .mappedIfSafe),
+              ofAnyFile || bytes.range(of: Data("detectorSpecific".utf8)) != nil else { return [] }
         var names: [String] = [], from = bytes.startIndex
         while let end = bytes.range(of: Data(".h5\0".utf8), in: from..<bytes.endIndex) {
             from = end.upperBound

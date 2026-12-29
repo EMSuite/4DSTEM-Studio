@@ -164,6 +164,7 @@ struct DiffractionPane: View {
             .frame(minWidth: 8, idealWidth: 8, maxWidth: .infinity)
             .overlay(alignment: .trailing) { DiffractionCursorReadout(model: cursor) }
             .allowsHitTesting(false)
+            .layoutPriority(-2)   // after the title (-1): a flexible gap placed before it takes all the width, and the title vanishes
     }
 
     private var compactHeader: some View {

@@ -198,12 +198,30 @@ final class DetectorScanReaderTests: XCTestCase {
         XCTAssertEqual(FileRouting.route(path: directory.appendingPathComponent("wide_data_000001.h5").path), .hdf5, "the only way to its patterns")
     }
 
+    /// A data file points to its master only where that is the way to the whole scan. The master of wide states its shape, square's does not.
+    /// Mutation: point to any master beside it, or to one that is not asked which files it names - red.
+    func testADataFileOpensByItselfWhereItsMasterIsNoWayIn() throws {
+        func route(_ name: String) -> OpenRoute { FileRouting.route(path: directory.appendingPathComponent(name).path) }
+        func isRefused(_ name: String) -> Bool { if case .refused = route(name) { true } else { false } }
+        try copy(["wide_master.h5", "wide_data_000001.h5", "square_master.h5", "square_data_000001.h5"])
+        XCTAssertTrue(isRefused("wide_data_000001.h5"), "a scan without its last file opens by its master")
+        XCTAssertTrue(isRefused("square_data_000001.h5"))
+        // Left over from another scan of that name.
+        try FileManager.default.copyItem(at: fixtures.appendingPathComponent("square_data_000001.h5"), to: directory.appendingPathComponent("wide_data_000009.h5"))
+        XCTAssertEqual(route("wide_data_000009.h5"), .hdf5)
+        // The first file is missing: the master opens nothing.
+        try copy(["wide_data_000002.h5"])
+        try FileManager.default.removeItem(at: directory.appendingPathComponent("wide_data_000001.h5"))
+        XCTAssertEqual(route("wide_data_000002.h5"), .hdf5)
+    }
+
     /// The files an export may not replace and an agent may not follow out of its folder.
     /// Mutation: leave out a kind, or the ones that are not there - red.
     func testTheFilesAScanIsReadWithAreKnown() throws {
         func names(_ file: String) -> [String] { CompanionFolder.files(readWith: directory.appendingPathComponent(file)).map(\.lastPathComponent) }
-        try copy(["wide_master.h5", "square_data_000001.h5"])
-        XCTAssertEqual(names("wide_master.h5"), ["wide_data_000001.h5", "wide_data_000002.h5", "wide.h5"])
+        try copy(["wide_master.h5", "square_data_000001.h5", "square_master.h5", "square.h5"])
+        XCTAssertEqual(names("wide_master.h5"), ["wide_data_000001.h5", "wide_data_000002.h5"])
+        XCTAssertEqual(names("square_master.h5"), ["square_data_000001.h5", "square.h5"])
         XCTAssertEqual(names("square_data_000001.h5"), [])
         for name in ["scan_movie.mrc", "scan_info.txt", "scan_scan_coordinates.csv", "set.hdr", "set1.mib", "set2.mib"] {
             try Data([1]).write(to: directory.appendingPathComponent(name))

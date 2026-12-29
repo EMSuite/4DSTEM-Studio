@@ -63,7 +63,7 @@ package nonisolated enum CompanionFolder {
         }
     }
 
-    /// The files that the dataset at `url` is read from besides `url`, there or not. Of a Merlin acquisition `url` is among them.
+    /// The files that the dataset at `url` is read from besides `url`; those that a header names, there or not. Of a Merlin acquisition `url` is among them.
     package static func files(readWith url: URL) -> [URL] {
         let folder = url.deletingLastPathComponent(), stem = url.deletingPathExtension()
         switch url.pathExtension.lowercased() {
@@ -82,13 +82,29 @@ package nonisolated enum CompanionFolder {
             let name = url.lastPathComponent, end = "_master.h5", isNamedMaster = name.lowercased().hasSuffix(end)
             let data = arinaDataFiles(named: url, ofAnyFile: isNamedMaster)
             guard !data.isEmpty else { return [] }                       // it holds its own patterns, or is no such scan
-            // A scan step may be in `scan.h5` beside `scan_master.h5`.
-            return (data + (isNamedMaster ? ["\(name.dropLast(end.count)).h5"] : [])).map(folder.appendingPathComponent)
+            // A scan step may be in `scan.h5` beside `scan_master.h5`; no file names it, so without one the name is free for an export.
+            let step = isNamedMaster ? folder.appendingPathComponent("\(name.dropLast(end.count)).h5") : nil
+            return data.map(folder.appendingPathComponent) + [step].compactMap { $0 }.filter { FileManager.default.fileExists(atPath: $0.path) }
         case "mrc":
             return [DEMovieReader.infoFile(ofMovie: url.path), DEMovieReader.positionsFile(ofMovie: url.path)].compactMap { $0 }.map { URL(fileURLWithPath: $0) }
         default:
             return []
         }
+    }
+
+    /// Whether `url` is one of `files(readWith: source)`, by file identity, so that a link to one is too. One that is not there yet is known
+    /// by its path. One `stat` for each file: a scan can have a thousand.
+    package static func isRead(_ url: URL, with source: URL) -> Bool {
+        let identity = identity(url), path = url.standardizedFileURL.path
+        return files(readWith: source).contains { file in
+            if let identity, let other = Self.identity(file) { return identity == other }
+            return file.standardizedFileURL.path == path
+        }
+    }
+
+    private static func identity(_ url: URL) -> [UInt64]? {
+        var status = stat()
+        return stat(url.path, &status) == 0 ? [UInt64(bitPattern: Int64(status.st_dev)), UInt64(status.st_ino)] : nil
     }
 
     /// The data files an ARINA master names. HDF5 keeps the name of a linked file as plain text between two zero bytes: they are found

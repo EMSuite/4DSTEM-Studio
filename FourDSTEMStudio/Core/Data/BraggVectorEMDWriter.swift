@@ -271,7 +271,7 @@ package nonisolated enum BraggVectorEMDWriter {
             || isSameFile(destination, ownSessionSidecarURL(forSourcePath: sourcePath)) {
             return "Choose a different file: the source is never changed."
         }
-        if CompanionFolder.files(readWith: source).contains(where: { isSameFile(destination, $0) }) {
+        if CompanionFolder.isRead(destination, with: source) {
             return "Choose a different file: \(destination.lastPathComponent) belongs to \(source.lastPathComponent), and the source is never changed."
         }
         return nil

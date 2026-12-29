@@ -195,6 +195,14 @@ final class AgentDoorFolderTests: XCTestCase {
         XCTAssertTrue(led.text.contains("scan_scan_coordinates.csv, which leads outside the Agent folder"), led.text)
         try FileManager.default.removeItem(at: positions)
         try Data("1,1".utf8).write(to: positions)
+        // So is the session saved beside it, but for an open without it. Mutation: the session's file not looked at - red.
+        let saved = root.appendingPathComponent("sub/scan_movie.mac4dstem.h5")
+        try FileManager.default.createSymbolicLink(at: saved, withDestinationURL: outside.appendingPathComponent("secret.dm4"))
+        let restored = try await call("open_file", ["path": "sub/scan_movie.mrc"])
+        XCTAssertTrue(restored.refused)
+        XCTAssertTrue(restored.text.contains("scan_movie.mac4dstem.h5, which leads outside the Agent folder"), restored.text)
+        XCTAssertTrue(restored.text.contains("without_session"), restored.text)
+        try FileManager.default.removeItem(at: saved)
         let whole = try await call("open_file", ["path": "sub/scan_movie.mrc"])
         XCTAssertFalse(whole.refused, whole.text)
         withExtendedLifetime(state) {}

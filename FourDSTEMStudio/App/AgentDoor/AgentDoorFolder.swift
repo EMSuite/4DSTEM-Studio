@@ -92,18 +92,24 @@ extension Mac4DSTEMAgentDoor {
                 return .refusal(status: 404, message: "\(folder.relativePath(of: file)) holds a symbolic link, which may lead outside the Agent folder, "
                                 + "or cannot be looked through; the person can open it with File > Open.")
             }
-            // A scan's other files (`CompanionFolder`) are read with the one named here: one that is a link leads out like a link named here.
-            if let outside = CompanionFolder.files(readWith: file).first(where: {
+            let fresh = call.arguments["without_session"] == "true"
+            // A scan's other files (`CompanionFolder`) and the session saved beside it are read with the file named here: one that is a link
+            // leads out like a link named here.
+            let parts = CompanionFolder.files(readWith: file)
+            let sessions = fresh ? [] : ([file] + parts).flatMap {
+                [BraggVectorEMDWriter.sessionSidecarURL(forSourcePath: $0.path), BraggVectorEMDWriter.ownSessionSidecarURL(forSourcePath: $0.path)]
+            }
+            if let outside = (parts + sessions).first(where: {
                 FileManager.default.fileExists(atPath: $0.path) && !folder.contains(AgentFolder.canonical($0))
             }) {
                 return .refusal(status: 404, message: "\(folder.relativePath(of: file)) is read together with \(outside.lastPathComponent), which leads outside "
-                                + "the Agent folder; the person can open it with File > Open.")
+                                + "the Agent folder; the person can open it with File > Open."
+                                + (sessions.contains(outside) ? " With without_session true it opens without that file." : ""))
             }
             // Busy from this answer on, not from the moment the open's own loading stage begins (#266: about a second later): the
             // window's open is claimed now (`claimOpen`, the one-load guard of #303, which every open shares).
             guard state.claimOpen() else { return busyRefusal }
             state.statusText = "An agent opened \(quotedAgentText(file.lastPathComponent))."
-            let fresh = call.arguments["without_session"] == "true"
             if fresh { state.ignoreSessionForDatasetID = file.standardizedFileURL.path }
             let id = state.agentRun("open_file") { await state.openFileAsync(url: file, claimed: true) }
             return .json(["opening": folder.relativePath(of: file), "without_session": fresh, "run_id": id])

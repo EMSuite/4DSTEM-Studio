@@ -107,18 +107,26 @@ package nonisolated enum FileRouting {
         return String(cString: strerror(errno))
     }
 
-    /// The master file's name when `path` is one of an ARINA scan's data files (`scan_data_000001.h5`) and the master beside it opens, or
-    /// would with the access that opening it asks for. A data file whose master opens no scan opens by itself, as a line of patterns.
+    /// The master file's name when `path` is one of the data files (`scan_data_000001.h5`) that an ARINA master beside it names, and the
+    /// master opens the scan, or would with the access that opening it asks for. Any other data file opens by itself, as a line of patterns.
     private static func arinaMaster(ofDataFile path: String) -> String? {
         let name = (path as NSString).lastPathComponent
         guard let part = name.range(of: #"_data_\d{6}\.h5$"#, options: [.regularExpression, .caseInsensitive]) else { return nil }
         let master = name[..<part.lowerBound] + "_master.h5"
         let beside = ((path as NSString).deletingLastPathComponent as NSString).appendingPathComponent(String(master))
         guard FileManager.default.fileExists(atPath: beside) else { return nil }
-        do { _ = try ArinaReader(path: beside, opensWithoutLastFiles: true) } catch HDF5FileError.notPermitted {
+        guard CompanionFolder.canOpen(beside) else { return String(master) }                 // the sandbox hides it until it is opened
+        let names = CompanionFolder.arinaDataFiles(named: URL(fileURLWithPath: beside)).sorted(), folder = (beside as NSString).deletingLastPathComponent as NSString
+        guard names.contains(name) else { return nil }
+        // With its rows and columns stated a scan opens up to its last file that is there: a thousand data files are not opened to know it.
+        let there = names.map { FileManager.default.fileExists(atPath: folder.appendingPathComponent($0)) }
+        guard !there.drop(while: { $0 }).contains(true) else { return nil }
+        do {
+            if try !HDF5Reader(url: URL(fileURLWithPath: beside)).exists("/entry/instrument/scanning/n_slow") {
+                _ = try ArinaReader(path: beside, opensWithoutLastFiles: true)
+            }
             return String(master)
-        } catch { return nil }
-        return String(master)
+        } catch HDF5FileError.notPermitted { return String(master) } catch { return nil }
     }
 
     private static func hasHDF5Signature(_ path: String) -> Bool {

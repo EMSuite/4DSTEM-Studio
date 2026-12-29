@@ -77,7 +77,7 @@ extension MetalDisplayTransform {
 
 extension PrecipitateGlyphOverlay {
     /// The class's colour on the phase map, as the object table's swatch has it.
-    static func phaseColour(report: PrecipitateObjectReport?, label: Int32) -> Color {
+    nonisolated static func phaseColour(report: PrecipitateObjectReport?, label: Int32) -> Color {
         let c = report?.color(of: label) ?? PhaseMapPresentation.color(phaseIndex: Int(label), matrixPhaseIndex: -1)
         return Color(red: Double(c.r) / 255, green: Double(c.g) / 255, blue: Double(c.b) / 255)
     }

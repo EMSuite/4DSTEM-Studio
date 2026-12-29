@@ -109,7 +109,7 @@ final class DetectorTrainerTests: XCTestCase {
     // MARK: GPU
 
     private func requireMetal() throws {
-        try XCTSkipUnless(DetectorTrainer.isSupported, "no GPU that runs MPSGraph (the iPad Simulator has none)")
+        try XCTSkipUnless(DetectorTrainer.isSupported, "no GPU for training (the iPad Simulator has none)")
     }
 
     func testTheFP32GraphMatchesTheBundledCoreMLHeatmap() async throws {

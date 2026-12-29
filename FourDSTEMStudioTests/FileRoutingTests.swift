@@ -50,9 +50,6 @@ final class FileRoutingTests: XCTestCase {
             guard case .refused(let eds) = FileRouting.route(path: try file(name, bytes)) else { return XCTFail(name) }
             XCTAssertTrue(eds.contains(name) && eds.contains("SEM-EDS"), eds)
         }
-        // The kit reads NumPy arrays; the app does not yet, and says so instead of handing one to the HDF5 reader.
-        guard case .refused(let array) = FileRouting.route(path: try file("scan.npy", [0x93] + Array("NUMPY".utf8) + [1, 0, 0, 0])) else { return XCTFail() }
-        XCTAssertTrue(array.contains("scan.npy") && array.contains("NumPy"), array)
         guard case .refused(let other) = FileRouting.route(path: try file("notes.txt", Array("hello".utf8))) else { return XCTFail() }
         XCTAssertTrue(other.contains("notes.txt"), other)
         // The kit's dedicated-reader refusal: extension and bytes disagree (a .dm4 that is not DM) falls to the signature check.

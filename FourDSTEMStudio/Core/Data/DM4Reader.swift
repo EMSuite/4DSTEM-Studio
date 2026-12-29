@@ -153,7 +153,7 @@ package actor DM4Reader: FourDDataSource {
         let object = chosen.object
         descriptor = DatasetDescriptor(
             filePath: path, datasetPath: "ImageList.\(object.index).ImageData.Data", shape: chosen.shape,
-            dtypeDescription: Self.dtypeName(chosen.dataType), chunkShape: nil)
+            dtypeDescription: Self.dtypeName(chosen.dataType), chunkShape: nil, openingNote: chosen.note)
 
         // Calibration, from the object's own dimension tags: pixel sizes only when the unit domains named the pairs.
         let prefix = "ImageList.\(object.index).ImageData."

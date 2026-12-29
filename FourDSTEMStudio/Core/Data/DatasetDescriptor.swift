@@ -16,22 +16,29 @@ package nonisolated struct DatasetDescriptor: Identifiable, Hashable {
     package let shape: [Int]
     /// e.g. "float32", "float64", "uint16".
     package let dtypeDescription: String
-    /// Chunk dimensions if the dataset is chunked, else nil for contiguous data.
+    /// Chunk dimensions if the dataset is chunked, empty when its reader does not say them, nil for contiguous data.
     package let chunkShape: [Int]?
     /// Rank of the dataset AS STORED. `H5Reader.describe` promotes a rank-3
     /// dataset to one scan row, so `shape.count` is 4 either way; discovery
     /// needs the difference, because a stored rank-4 cube beats a promoted
     /// rank-3 array whatever their paths. Defaults to `shape.count`. // 2026-09-04
     package let storedRank: Int
+    /// What the person has to know about how the file was read: a scan taken as a square, patterns that were never recorded,
+    /// pixel sizes that were not taken over. Shown wherever the dataset is described; nil when there is nothing to say.
+    package let openingNote: String?
+    /// The HDF5 root attribute ("/") under which a scan that Preprocess writes keeps the note of the file it was made from (#586).
+    package static let openingNoteAttribute = "opening_note"
 
     // Explicit so the memberwise initializer is `package` (synthesized ones are internal). // v2.5 step 2b
-    package nonisolated init(filePath: String, datasetPath: String, shape: [Int], dtypeDescription: String, chunkShape: [Int]?, storedRank: Int? = nil) {
+    package nonisolated init(filePath: String, datasetPath: String, shape: [Int], dtypeDescription: String, chunkShape: [Int]?, storedRank: Int? = nil,
+                             openingNote: String? = nil) {
         self.filePath = filePath
         self.datasetPath = datasetPath
         self.shape = shape
         self.dtypeDescription = dtypeDescription
         self.chunkShape = chunkShape
         self.storedRank = storedRank ?? shape.count
+        self.openingNote = openingNote
     }
 
     package nonisolated var is4D: Bool { shape.count == 4 }

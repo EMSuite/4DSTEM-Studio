@@ -62,12 +62,14 @@ extension AppState {
                     if accessed { url.stopAccessingSecurityScopedResource() }
                     return
                 }
+                // The file with the data (an EMPAD .xml names its .raw), and every file of a scan that has several.
                 let size = (try? FileManager.default
-                    .attributesOfItem(atPath: url.path)[.size]) as? NSNumber
+                    .attributesOfItem(atPath: source.filePath)[.size]) as? NSNumber
+                let scan = reader as? DetectorScanReader
                 let pending = PendingLoad(
                     source: source, reader: reader, url: url,
                     accessedSecurityScope: accessed,
-                    fileByteCount: size?.intValue
+                    fileByteCount: scan == nil ? size?.intValue : scan?.fileByteCount
                 )
                 pending.heldElsewhere = residency.bytesHeldElsewhere()
                 let pendingEpoch = datasetSession.epoch
@@ -262,6 +264,11 @@ extension AppState {
         case .digitalMicrograph: return try await DM4Reader(path: url.path)
         case .merlinMIB: return try MIBReader(path: url.path)
         case .empad: return try EMPADReader(path: url.path)
+        case .arina: return try DetectorScanReader(arinaMaster: url.path)
+        case .blockfile: return try DetectorScanReader(blockfile: url.path)
+        case .numpy: return try DetectorScanReader(numpy: url.path)
+        case .hyperSpyStore: return try DetectorScanReader(hyperSpyStore: url.path)
+        case .directElectron: return try DetectorScanReader(directElectron: url.path)
         case .hdf5: return try H5Reader(path: url.path)
         case .singleSpectrum:
             throw SimpleError("\(url.lastPathComponent) is a single spectrum: it opens in the Spectroscopy room, not as a 4D dataset.")
@@ -342,6 +349,7 @@ extension AppState {
     /// session, so it escalates to the modal path regardless of which stage
     /// surfaced it.
     func presentComputeFailure(_ error: Error) {
+        if error is CompanionFolderAccess.Declined { present(error); return }   // the user's own Cancel is not a failure
         if SessionGates.isDataSourceFailure(error) {   // moved here, C7 session 4 (budget)
             present(error)
             return
@@ -584,12 +592,10 @@ extension AppState {
         // the map that produced it, not on its own later trigger.
         precipitateClassification.clear()
         clearCalibration()
-        // A DM4 whose axis units cannot be trusted opens WITHOUT its pixel
-        // sizes, and the reason goes to the log — the status line is what the
-        // log records — so the empty readiness rows are explained, not mute.
-        if let dm4 = reader as? DM4Reader, let note = await dm4.calibrationNote {
-            statusText = note
-        }
+        // How the file was read (a DM4 opened WITHOUT its pixel sizes because its axis units cannot be trusted, a scan taken
+        // as a square, a file cut short) goes to the log, and the status line is what the log records. The load's own stage
+        // lines replace it at once: `runOpeningAnalysis` puts it back, and the Dataset section keeps it.
+        if let note = sourceDescriptor.openingNote { statusText = note }
         // The aperture centre the FILE recorded, in SOURCE detector pixels — the only
         // aperture position `CalibrationReReference` may move. The default above is a
         // VIEW-frame value (already binned / cropped); re-referencing it a second time

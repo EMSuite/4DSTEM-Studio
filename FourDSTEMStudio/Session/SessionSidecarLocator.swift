@@ -486,10 +486,13 @@ extension SessionSidecarLocator {
     /// Why the sidecar save panel may not adopt `url`: it is the dataset itself (review 2026-10-02 a1 — a first save
     /// renamed a session file over the raw cube; Change… removed it). Only the SOURCE is refused: the sidecar's own
     /// default path is this panel's correct answer, so `BraggVectorEMDWriter.exportDestinationRefusal` (which also
-    /// refuses the sidecar) is the wrong test here. By file identity, so a symlink to the dataset is refused too.
+    /// refuses the sidecar) is the wrong test here. By file identity, so a symlink to the dataset is refused too. Nor
+    /// another file the dataset is read from: an ARINA master's patterns are in its data files.
     package nonisolated static func sidecarDestinationRefusal(_ url: URL, sourcePath: String) -> String? {
-        guard isSameFile(url, URL(fileURLWithPath: sourcePath)) else { return nil }
-        return "Choose a different file: \(url.lastPathComponent) is the dataset itself, which is never changed."
+        let source = URL(fileURLWithPath: sourcePath)
+        if isSameFile(url, source) { return "Choose a different file: \(url.lastPathComponent) is the dataset itself, which is never changed." }
+        guard CompanionFolder.isRead(url, with: source) else { return nil }
+        return "Choose a different file: \(url.lastPathComponent) belongs to \(source.lastPathComponent), and the dataset is never changed."
     }
 
     /// The cancellable operations (`AppState.beginCancellableOperation` names, `Support/ResultExport.swift`) that

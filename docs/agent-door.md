@@ -62,11 +62,12 @@ gave stands in those lines in quotes (#310).
 ### The Agent folder (batches)
 
 The person chooses one folder in Settings > Agents > Agent folder. Nothing outside it is listed, opened or written; paths
-that lead out (`..`, links) are refused.
+that lead out (`..`, links) are refused, a `.zspy` folder with a symbolic link in it, and a file when another file of its scan or
+its saved session is a link that leads out.
 
 | Tool | Does |
 |---|---|
-| `list_agent_folder` | the files in the folder and its subfolders (looks only) |
+| `list_agent_folder` | the files in the folder and its subfolders (looks only); a HyperSpy `.zspy` that is a folder is one entry, its `bytes` null |
 | `open_file` | opens one in the window, as File > Open does (needs "Let agents run analyses"); as there, a spectrum image opened in a window that holds a 4D scan, or a 4D file in a window that holds only a spectrum image, opens in a new window, which `list_windows` then names (#323) |
 | `save_result_image` | saves the displayed result there as File > Export > Result Image does, with its provenance; needs "Let agents save results there" too, off by default; a name that exists is refused, so no file is ever replaced |
 
@@ -256,6 +257,10 @@ result's display `orientation` (0, 90, 180, 270) and `mirrored` (display only, n
   for the detector's middle. The displayed result carries `quantitative_status` and, in `quantitative_status_reason`,
   why (the badge's own words, null when there is nothing to say), and `statistics` over its valid finite pixels: `count_finite`, `mean`,
   `std` (population, numpy's default ddof 0), `min` and `max`; null for a colour result.
+- **How the file was read (#581).** `dataset.opening_note`, and `pending_open.opening_note` before anything is loaded, say what the
+  file did not state or hold: a scan taken as a square, patterns that were never recorded, pixel sizes that were not taken over; null
+  when there is nothing to say. A result on a scan with an assumed shape is checked against the picture first. A copy that Preprocess
+  writes keeps the note, with the name of the file it was made from (#586).
 - **A fresh start on a file (#330).** `open_file` with `without_session` true opens the file with its saved session left aside,
   as Reopen Without Session does: the session file is neither read nor changed.
 - **Numbers as numbers (#515).** `get_result_values` gives the displayed result's fields (those `export_result` data writes,

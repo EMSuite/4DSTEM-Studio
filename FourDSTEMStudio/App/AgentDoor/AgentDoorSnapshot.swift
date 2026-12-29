@@ -194,6 +194,7 @@ extension AppState {
         if let pending = promotionRun.pendingLoad, pending.preprocess == nil {
             var open = Mac4DSTEMAgentDoor.reductionSummary(pending.configuration)
             open["file"] = pending.url.lastPathComponent
+            open["opening_note"] = AgentJSON.orNull(pending.source.openingNote)
             open["preview_ready"] = pending.preview != nil
             open["refusal"] = AgentJSON.orNull(pending.directBeamRefusal ?? pending.refusalReason)
             snapshot["pending_open"] = open
@@ -228,6 +229,7 @@ extension AppState {
             "source_shape": descriptor.shape,
             "source_shape_order": descriptor.is4D ? "scan rows, scan columns, detector rows, detector columns" : "as stored",
             "dtype": descriptor.dtypeDescription,
+            "opening_note": AgentJSON.orNull(descriptor.openingNote),
             "loaded_view": loadedView.summary ?? "whole file",
             "binning_notice": AgentJSON.orNull(loadedView.binningNotice),
         ] as [String: Any]

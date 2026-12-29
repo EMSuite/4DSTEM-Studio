@@ -42,13 +42,20 @@ package nonisolated enum FileRouting {
         case .merlinMIB: return .merlinMIB
         case .empad: return .empad
         // FormatoKit 0.19 names HyperSpy's .hspy (it sniffed as unknown and reached the HDF5 reader by its signature): the same route.
-        case .hdf5, .veloxEMD, .hyperSpy: return .hdf5
+        // An ARINA master file is HDF5 and went this way before the kit named it. HyperSpy's .zspy is no HDF5 file.
+        case .hdf5, .veloxEMD, .arina: return .hdf5
+        case .hyperSpy where ext != "zspy": return .hdf5
         case .msa: return .singleSpectrum
         case .tiff: return .refused("\(name) is a TIFF image, not a 4D dataset.")
         case .mrc: return .refused("\(name) is an MRC image or stack, not a 4D dataset.")
         case .tia: return .refused("\(name) is a TIA (.ser or .emi) file, which 4DSTEM Studio does not open; Electron Microscopy Studio does.")
         // FormatoKit 0.24 names the SEM-EDS files (Bruker, EDAX, JEOL).
         case .brukerEDS, .edaxEDS, .jeolEDS: return .refused("\(name) is a SEM-EDS file, not a 4D dataset.")
+        // The kit reads these since its integration branch of December 2026; the app does not yet.
+        case .blockfile: return .refused("\(name) is a NanoMEGAS blockfile, which 4DSTEM Studio does not open yet.")
+        case .tvips: return .refused("\(name) is a TVIPS recording, which 4DSTEM Studio does not open yet.")
+        case .npy: return .refused("\(name) is a NumPy array, which 4DSTEM Studio does not open yet.")
+        case .hyperSpy: return .refused("\(name) is a HyperSpy Zarr store, which 4DSTEM Studio does not open yet.")
         case .unknown:
             // A file the app may not read sniffs as unknown too: say it can't be read, not that its format is wrong (#356).
             if let reason = unreadableReason(path) {

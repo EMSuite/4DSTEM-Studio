@@ -1,5 +1,4 @@
-// ResultsJourney: the Results workspace on the demo (process/ui-testing-2026-10-21.md §3). Saving and exporting follow once the
-// demo has a place to write: `--export-dir` is not read by an export yet (the save panel is not driven).
+// ResultsJourney: the Results workspace on the demo (process/ui-testing-2026-10-21.md §3). Saving and exporting: SavingJourney.
 
 import XCTest
 

@@ -29,8 +29,8 @@ enum UITestingLaunch {
 
     static let windowHeight: CGFloat = 900
 
-    /// A launch starts from no saved window or split geometry and no saved application state. Before any window is made. (The unit
-    /// runner clears the same window keys from outside: `tools/run-tests.sh clear_test_host_geometry`.) No-op unless `isActive`.
+    /// A launch starts from no saved window or split geometry and no saved application state. Before any window is made. No-op
+    /// unless `isActive`. (The unit runner's host has settings of its own, emptied before each run: `tools/run-tests.sh`.)
     static func resetSavedState(defaults: UserDefaults = .standard, home: String = NSHomeDirectory(),
                                 bundleIdentifier: String? = Bundle.main.bundleIdentifier) {
         guard isActive else { return }

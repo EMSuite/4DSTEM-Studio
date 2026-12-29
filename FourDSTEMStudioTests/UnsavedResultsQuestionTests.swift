@@ -28,9 +28,7 @@ final class UnsavedResultsQuestionTests: XCTestCase {
 
     /// A window that holds a strain map its own run published.
     private func withStrain(recents: [RecentDataset] = []) throws -> AppState {
-        let suite = "mac4dstem.tests.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        addTeardownBlock { UserDefaults().removePersistentDomain(forName: suite) }
+        let defaults = MemoryDefaults()
         let state = AppState(sessionSidecar: SessionSidecarLocator(defaults: defaults),
                              recents: RecentDatasets(entries: recents, persist: { _ in }))
         state.recoveryRecord = nil   // never touch the host's real recovery record

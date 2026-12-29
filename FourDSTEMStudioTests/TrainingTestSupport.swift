@@ -47,7 +47,7 @@ enum TrainingTestSupport {
 }
 
 /// Core ML's on-disk cache of device-specialised models, `Caches/<bundle id>/com.apple.e5rt.e5bundlecache/<OS build>/`.
-/// The hosted tests run under the app's bundle identifier, so this is the folder of the app on the same Mac.
+/// The tests' host has a bundle identifier of its own (#580), so this is not the folder of the app on the same Mac.
 ///
 /// Measured 2026-11-12 (mac4DSTEM#178, #180): Core ML adds one entry for every freshly compiled model it loads, whatever
 /// the model's path, and never removes one. The app compiles a model once and keeps it (`CompiledModelCache`), so its

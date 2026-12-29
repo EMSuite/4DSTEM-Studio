@@ -45,26 +45,25 @@ require_free_space() {
   done
 }
 
-# The unit tests' host is the app, unsigned and so unsandboxed: it restores the
-# window and split geometry that whatever unsigned build ran last saved in
-# ~/Library/Preferences. On 2026-09-28 a saved 915-pt window with a 278-pt
-# sidebar made every launch abort in the constraint loop (window − sidebar
-# ≤ 639 pt crashes, ≥ 640 passes; `open-items.md`), turning the gate red on
-# unchanged code. The gate starts from the default geometry instead, and says
-# which keys it cleared. The app's own defect is recorded, not hidden, there.
-clear_test_host_geometry() {
-  local domain="$HOME/Library/Preferences/com.mac4dstem.mac4DSTEM.plist" key
-  [[ -f "$domain" ]] || return 0
-  defaults export "$domain" - | plutil -p - \
-    | sed -n 's/^  "\(NSWindow Frame [^"]*\)" =>.*/\1/p; s/^  "\(NSSplitView Subview Frames [^"]*\)" =>.*/\1/p' \
-    | while IFS= read -r key; do
-        echo "run-tests.sh: clearing the test host's saved geometry: $key"
-        defaults delete "$domain" "$key"
-      done
+# The unit tests' host is the app, unsigned and so unsandboxed, under a bundle id of its own (MACEM_APP_ID[config=Debug] in
+# Config/Version.xcconfig, #580), so its settings and windows are never those of the 4DSTEM Studio on this Mac. They are emptied before
+# each run: a window size saved by an earlier run once made every launch abort (2026-09-28).
+empty_test_host_settings() {
+  local host
+  host="$(sed -n 's/^MACEM_APP_ID\[config=Debug\] = //p' "$ROOT/Config/Version.xcconfig")"
+  if [[ "$host" != com.mac4dstem.mac4DSTEM.?* ]]; then
+    echo "unit: the test host has no bundle id of its own (MACEM_APP_ID[config=Debug] in Config/Version.xcconfig is '$host');" \
+         "a run would change the settings of the 4DSTEM Studio on this Mac" >&2
+    return 1
+  fi
+  # By name (a signed build's container, once there is one) and by file (the unsigned unit host's own); none yet on the first run.
+  defaults delete "$host" >/dev/null 2>&1 || true
+  defaults delete "$HOME/Library/Preferences/$host.plist" >/dev/null 2>&1 || true
+  rm -rf "$HOME/Library/Saved Application State/$host.savedState"
 }
 
 unit_tests() (
-  clear_test_host_geometry
+  empty_test_host_settings || return 1
   # Never let an unsigned test build replace the app that Xcode launches from
   # its normal DerivedData directory. HDF5 is loaded lazily, so overwriting a
   # running app can otherwise give the process and bundled dylib different code
@@ -243,6 +242,7 @@ inventory() {
   (( ${#macemui_sources} )) || echo "  NOTE  no EMSuiteUI sources ($ROOT/../EMSuiteUI/Sources, $ROOT/.build/checkouts/EMSuiteUI/Sources); run swift package resolve"
   for id in $(grep -rhoE '"[a-z][A-Za-z]*\.[A-Za-z][A-Za-z0-9.]*"' "$ROOT/FourDSTEMStudioUITests" 2>/dev/null | tr -d '"' | sort -u); do
     [[ "$id" == workspace.* || "$id" == task.* || "$id" == detector.preset.* || "$id" == edx.export.* || "$id" == *.xcresult ]] && continue   # built from an enum raw value in the source
+    [[ "$id" == *.h5 || "$id" == *.png || "$id" == *.csv ]] && continue   # a file SavingJourney writes
     # the window shell's identifiers (toolbar, sidebar, inspector frames) are EMSuiteUI's (MacEMUI until 2026-11) since 2026-10-22
     # EMSuiteUI: the sibling checkout on the developer's Mac, else the copy `swift package resolve` puts in .build/checkouts (CI).
     grep -rqF "\"$id\"" "$ROOT/FourDSTEMStudio" "${macemui_sources[@]}" 2>/dev/null || { echo "  MISSING identifier $id"; rc=1; }
@@ -452,8 +452,9 @@ core_build() (
   return "$rc"
 )
 
-# UI journeys (FourDSTEMStudioUITests): signed build, never part of `unit`. `tools/run-tests.sh ui [Journey ...]`; screenshots are exported
-# from the result bundle into the gate dir (tools/lib/ui-screenshots.sh). The first run asks for Accessibility permission for Xcode Helper.
+# UI journeys (FourDSTEMStudioUITests): signed build, never part of `unit`. CI runs the ones that save and export, nightly and by hand
+# (ci.yml, `saving`). `tools/run-tests.sh ui [Journey ...]`; screenshots are exported from the result bundle into the gate dir
+# (tools/lib/ui-screenshots.sh). The first run asks for Accessibility permission for Xcode Helper.
 ui_tests() (
   local gate="${MAC4DSTEM_GATE_DIR:-${TMPDIR:-/tmp}/mac4dstem-gate}" sha only=()
   sha="$(git -C "$ROOT" rev-parse --short HEAD)"
@@ -466,6 +467,19 @@ ui_tests() (
     for j in "$@"; do [[ "$j" == Performance ]] && j=PerformanceJourney; only+=(-only-testing:FourDSTEMStudioUITests/$j); done
   fi
   cd "$ROOT"
+  # SavingJourney saves beside the scan it opens and exports into that folder (#602): a copy of the scan, in a folder of its own under
+  # /private/tmp, which the app reads and its save panels reach. MAC4DSTEM_UI_SCAN names another scan than the committed one. What
+  # was saved is kept under $gate/ui-saved.
+  local scan="${MAC4DSTEM_UI_SCAN:-$ROOT/FourDSTEMStudioUITests/Fixtures/disk-scan.h5}" saved
+  saved="$(mktemp -d /private/tmp/4dstem-ui-saved.XXXXXX)"
+  trap 'rm -rf "${saved:?}"' EXIT
+  cp "$scan" "$saved/"
+  mkdir "$saved/origin"; cp "$scan" "$saved/origin/"   # the journey that saves an origin has a session of its own (#608)
+  scan="$saved/${scan:t}"
+  export TEST_RUNNER_MAC4DSTEM_UI_SCAN="$scan"
+  # GitHub's Macs hold no certificate: there the app, its helpers and the journeys are signed to run locally, with the same sandbox.
+  local -a signing=()
+  [[ "${GITHUB_ACTIONS:-}" == true ]] && signing=(CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM=)
   # The UI runner lives in a predictable DerivedData (`$gate/dd-ui`, or MAC4DSTEM_UI_DERIVED_DATA), not Xcode's per-project folder: macOS
   # grants Screen Recording to the runner by where it is, and a runner under ~/Library/Developer/Xcode/DerivedData got "Failed to create
   # screenshot" on 2026-10-22 while the same journeys under another location captured (macTEM's gate does the same).
@@ -474,9 +488,28 @@ ui_tests() (
   lockf -k -t 1200 "${TMPDIR:-/tmp}/macem-ui-tests.lock" \
     xcodebuild test -project "$ROOT/FourDSTEMStudio.xcodeproj" -scheme FourDSTEMStudioUI -configuration Debug \
     -destination 'platform=macOS' -derivedDataPath "${MAC4DSTEM_UI_DERIVED_DATA:-$gate/dd-ui}" -resultBundlePath "$gate/ui.xcresult" "${only[@]}" \
-    SWIFT_OPTIMIZATION_LEVEL=-O -quiet && rc=0 || rc=$?
+    SWIFT_OPTIMIZATION_LEVEL=-O "${signing[@]}" -quiet && rc=0 || rc=$?
+  # A journey name that matches no test passes with nothing run, and a red SavingJourney has said why itself.
+  local ran
+  ran="$(xcrun xcresulttool get test-results summary --path "$gate/ui.xcresult" --format json 2>/dev/null \
+    | /usr/bin/python3 -I -c 'import json, sys; print(json.load(sys.stdin).get("totalTestCount", 0))' 2>/dev/null)" || ran=0
+  if (( rc == 0 && ${ran:-0} == 0 )); then echo "ui: no journey ran (${*:-all})"; rc=1; fi
+  if (( rc == 0 )) && [[ $# -eq 0 || " $* " == *" all "* || " $* " == *" SavingJourney "* ]] && { [[ ! -f "$saved/after.h5" ]] || [[ -z "$(print -l "$saved"/origin/*.mac4dstem.h5(N))" ]]; }; then
+    echo "ui: SavingJourney passed and left no after.h5, or no session with an origin, in $saved"; rc=1
+  fi
+  if [[ -f "$saved/after.h5" || -n "$(print -l "$saved"/origin/*.mac4dstem.h5(N))" ]]; then
+    . "$ROOT/tools/lib/python.sh"
+    resolve_mac4dstem_python "$ROOT" && "$PYTHON_BIN" "$ROOT/tools/lib/check-saved-files.py" "$scan" "$saved" || rc=1
+  fi
+  rm -f "$scan" "$saved/origin/${scan:t}"   # the copies
+  rm -rf "$gate/ui-saved"; cp -R "$saved" "$gate/ui-saved"
   "$ROOT/tools/lib/ui-screenshots.sh" "$gate/ui.xcresult" "$gate/ui-screenshots/$sha" || true
   echo "ui: screenshots in $gate/ui-screenshots/$sha"
+  # A red run says why in its own log; `-quiet` leaves only the journeys' names there.
+  if (( rc != 0 )); then
+    xcrun xcresulttool get test-results summary --path "$gate/ui.xcresult" --format json \
+      | /usr/bin/python3 -I "$ROOT/tools/lib/ui-failures.py" "$gate/ui-screenshots/$sha" || true
+  fi
   return "$rc"
 )
 

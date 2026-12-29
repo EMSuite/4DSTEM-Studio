@@ -214,7 +214,8 @@ extension AppState {
 
     /// The panels for the chosen ids, in layout order, each at data resolution with its outlines and scale bar. An id the window no
     /// longer has is skipped. The detector outline follows the pane (`patternExportOverlays`); the regions follow the Spectroscopy
-    /// room's Export setting; every bar is drawn where a sampling exists.
+    /// room's Export setting; every bar is drawn where a sampling exists. The EDS maps are the room's own pictures, in its colours,
+    /// contrast and filter: made here from the per-pixel compositions they could show the main element reversed (EMSuiteUI#357).
     /// `detector` ticks the detector outline on the pattern; nil follows the pane (drawn in the Virtual Detector task only).
     func figurePanels(chosen ids: Set<String>, detector: Bool? = nil) -> [FigurePanel] {
         var panels: [FigurePanel] = []
@@ -227,7 +228,7 @@ extension AppState {
                                       bar: .ladder(unitsPerDataPixel: raster.sampling, unit: raster.unit)))
         }
         if hasSpectrumImage, ids.contains(FigureChoice.edsMapsID),
-           let content = edx.figureContent(scaleBar: edxRoom.exportScaleBar, regions: edxRoom.exportRegions),
+           let content = edxRoom.mapsContentNow(of: edx, mix: false),
            let image = EDXMapsFigure.cgImage(content) {
             panels.append(FigurePanel(label: "EDS maps", image: image))
         }

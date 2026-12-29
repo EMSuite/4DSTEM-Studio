@@ -229,6 +229,7 @@ if Context.environment["DSTEM_PACKAGE_TESTS"] != nil {
             "LearnedWindowedFixture.swift",
             "LoadConfigurationTests.swift",
             "MatrixDFTCorrelationTests.swift",
+            "MemoryDefaults.swift",
             "MerlinSetOpenTests.swift",
             "MetalViewAppliedStateTests.swift",
             "MethodTests.swift",

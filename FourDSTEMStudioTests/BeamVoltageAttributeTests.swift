@@ -35,9 +35,7 @@ final class BeamVoltageAttributeTests: XCTestCase {
     }
 
     private func makeState() throws -> AppState {
-        let suite = "mac4dstem.tests.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        addTeardownBlock { UserDefaults().removePersistentDomain(forName: suite) }
+        let defaults = MemoryDefaults()
         return AppState(sessionSidecar: SessionSidecarLocator(defaults: defaults))
     }
 

@@ -245,9 +245,7 @@ final class PhaseContrastBudgetTests: XCTestCase {
     /// resolved leaves nothing held. Mutation it catches: `prepareParallaxPreview` not calling the release (HEAD's
     /// `maxStackBytes = phaseContrastWorkingLimitBytes` with the old products alive).
     func testPrepareParallaxPreviewReleasesTheOldProductsBeforeItsRun() async throws {
-        let suite = "mac4dstem.tests.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        addTeardownBlock { UserDefaults().removePersistentDomain(forName: suite) }
+        let defaults = MemoryDefaults()
         let state = AppState(sessionSidecar: SessionSidecarLocator(defaults: defaults))
         let load = state.beginDatasetLoading("Opening…")
         await state.activate(descriptor: DemoFourDDataSource.descriptor, reader: ZeroSource(), runInitialAnalysis: false)

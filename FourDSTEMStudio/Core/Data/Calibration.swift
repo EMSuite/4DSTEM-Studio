@@ -904,16 +904,15 @@ package nonisolated struct Calibration: Sendable {
     /// **Why a second statistic.** The residual test below measures scatter
     /// about the fit, never its bias, and the radius it is compared with grows
     /// with the noise. Measured 2026-10-31 on the Poisson cubes of
-    /// `NoisyOriginTests` (4 px probe): at 3 counts per pixel the fit is 2.69 px
-    /// off with an RMS residual of 1.20 px against an 8.26 px radius, and the
-    /// residual test trusted it. The bias is the background inside the origin
+    /// `NoisyOriginTests` (4 px probe), with the search started at the brightest
+    /// square: at 3 counts per pixel the fit was 2.69 px off with an RMS residual
+    /// of 1.20 px against an 8.26 px radius, and the residual test trusted it. The bias is the background inside the origin
     /// window: each centre-of-mass pass moves the centre only the beam's share
     /// of the way to the beam, so a pattern whose window is mostly background
     /// stays near where its search started. The pull bound reads 6.5 px there,
-    /// 1.85 px at 5 counts (fit 0.29 px off), 0.07 px at 10 counts (fit 0.04 px
-    /// off) and below 0.001 px on the demo cubes. The 1 px limit therefore
-    /// refuses the 5-count cube too, whose fit is good to 0.3 px: the bound
-    /// over-states the bias (the fit error is 0.15 to 0.6 of it), so a refused
+    /// 1.84 px at 5 counts, 0.07 px at 10 counts and below 0.001 px on the demo
+    /// cubes. Since #608 the search starts near the beam and the fits are 0.4,
+    /// 0.16 and 0.03 px off: the bound over-states the bias, so a refused
     /// fit may be better than 1 px but cannot be shown to be. That is the
     /// chosen side: the gate exists to keep a wrong origin out of a measurement.
     package static let originWindowPullLimitPixels: Float = 1

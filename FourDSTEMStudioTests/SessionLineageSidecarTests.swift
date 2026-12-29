@@ -566,9 +566,7 @@ final class FitAnywayRestoresOnReopenTests: XCTestCase {
     /// Save `saved` (with `lineage`, or a lineage-less record) beside the demo
     /// cube and reopen it.
     private func reopen(saved: PixelCalibration, lineage: SessionLineage?) async throws -> AppState {
-        let suite = "mac4dstem.tests.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        addTeardownBlock { UserDefaults().removePersistentDomain(forName: suite) }
+        let defaults = MemoryDefaults()
         let locator = SessionSidecarLocator(defaults: defaults)
         let source = DemoFourDDataSource()
         let sourceDescriptor = try await source.discoverPrimaryDataset()

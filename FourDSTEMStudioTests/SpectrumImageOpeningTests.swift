@@ -167,6 +167,20 @@ final class SpectrumImageOpeningTests: XCTestCase {
         XCTAssertEqual(other.events, [], "a file the extension rules out is neither scoped nor sniffed")
     }
 
+    /// A read that ends after another open took the window leaves that open alone. Red before: its image replaced what was loading.
+    func testAReadThatLostTheWindowOpensNothing() async {
+        let state = AppState()
+        let access = AppState.SpectrumOpenAccess(start: { _ in false }, stop: { _ in }, kind: { _ in .veloxSpectrumImage }, read: { path, _, _, _ in
+            DispatchQueue.main.sync { MainActor.assumeIsolated { _ = state.datasetSession.beginLoading("Opening another dataset…") } }
+            return try SpectrumImageOpener.openVelox(path: path)
+        })
+        let handled = await state.openAsSpectrumImageIfApplicable(URL(fileURLWithPath: Self.velox), access: access)
+        XCTAssertTrue(handled)
+        XCTAssertFalse(state.hasSpectrumImage)
+        XCTAssertTrue(state.datasetSession.isLoading, "the other open goes on")
+        XCTAssertEqual(state.datasetSession.loadingStatus, "Opening another dataset…")
+    }
+
     /// #572: Cancel reaches the read while it runs. Red before: the read never asked, so a large file was read to its end first
     /// (this read would wait its whole ten seconds and hand back its error).
     func testCancellingTheOpenStopsTheRead() async {

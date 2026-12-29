@@ -74,7 +74,8 @@ package nonisolated struct ResultLook: Equatable, Sendable {
         // The map holds a logarithm, and its beam is one place among many: every value has its gray, as the pattern's log display has.
         // The probe is a small bright spot in a dark field: quantiles of the field would cut its middle off.
         if kind == "bragg_vector_map" || kind == "ptychography_probe_amplitude" { return ResultLook(family: .intensity) }
-        if ["strain_exx", "strain_eyy", "strain_exy", "strain_theta"].contains(kind) {
+        // "difference" is A − B of two saved results: a bad fit in either is one in it too.
+        if ["strain_exx", "strain_eyy", "strain_exy", "strain_theta", "difference"].contains(kind) {
             return ResultLook(family: .signed, opening: .limit(strainQuantile))
         }
         if kind.hasPrefix("idpc_") || ["parallax_corrected_phase", "parallax_depth"].contains(kind) { return ResultLook(family: .signed) }
@@ -148,13 +149,24 @@ package nonisolated struct ResultLook: Equatable, Sendable {
         }
         // Nearly every point has the same value: a window of no width would leave two colours.
         guard edges.high > edges.low else { return full }
-        func part(_ value: Double) -> Double { min(max((value - ends.low) / (ends.high - ends.low), 0), 1) }
-        let low = part(edges.low), high = part(edges.high), least = Double(Self.leastWindow)
-        if high - low >= least { return (Float(low), Float(high)) }
+        return Self.parts(from: max(edges.low, ends.low), to: min(edges.high, ends.high), of: ends)
+    }
+
+    /// The part of the scale between two values: 0 to 1 within its ends, past them for values past them.
+    package static func parts(from low: Double, to high: Double, of ends: (low: Double, high: Double)) -> (low: Float, high: Float) {
+        let span = ends.high - ends.low, from = (low - ends.low) / span, to = (high - ends.low) / span, least = Double(leastWindow)
+        if to - from >= least { return (Float(from), Float(to)) }
         // One value a million times the rest. Over the full range the picture would be black but for that point, so it is drawn on the
         // narrowest window about its values; the bar says which values that window spans.
-        let start = min(max((low + high - least) / 2, 0), 1 - least)
+        let start = min(max((from + to - least) / 2, 0), 1 - least)
         return (Float(start), Float(start + least))
+    }
+
+    /// The window a result opens with, in its own values; nil for an image without a finite value.
+    package func openingValues(of image: FloatImage, colormap: ColormapKind) -> (low: Double, high: Double)? {
+        guard let ends = Self.ends(Self.extremes(of: image), scale: scale(for: colormap)) else { return nil }
+        let window = window(of: image, colormap: colormap), span = ends.high - ends.low
+        return (ends.low + span * Double(window.low), ends.low + span * Double(window.high))
     }
 
     private static func limits(of image: FloatImage, quantile: Double) -> (low: Double, high: Double) {
@@ -198,12 +210,12 @@ package nonisolated struct ResultLook: Equatable, Sendable {
         return low + (high - low) * (place - Double(below))
     }
 
-    /// What the bar says of the points outside the window, nil for none.
-    package static func beyondText(_ share: Double) -> String? {
+    /// What the bar says of the points outside the window, nil for none. `short` is for a place without room for the sentence.
+    package static func beyondText(_ share: Double, short: Bool = false) -> String? {
         guard share > 0 else { return nil }
-        let percent = share * 100
-        if percent < 0.1 { return "Under \(0.1.formatted()) % of the points lie beyond" }
-        return "\(percent.formatted(.number.precision(.fractionLength(percent < 10 ? 1 : 0)))) % of the points lie beyond"
+        let percent = share * 100, words = short ? "beyond" : "of the points lie beyond"
+        if percent < 0.1 { return "Under \(0.1.formatted()) % \(words)" }
+        return "\(percent.formatted(.number.precision(.fractionLength(percent < 10 ? 1 : 0)))) % \(words)"
     }
 
     /// The longest line `beyondText` writes: its place beside the bar is kept, so the map does not move when a first point comes to lie beyond.

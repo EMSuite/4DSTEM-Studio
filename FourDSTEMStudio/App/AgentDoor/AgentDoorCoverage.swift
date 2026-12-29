@@ -222,6 +222,7 @@ enum AgentDoorCoverage {
         "result.beyondWindow": .seen,   // in numbers: fraction_beyond_range
         "result.compactControls": .tool("set_view"),   // its menu: quality field (show_quality_field), orientation, mirror
         "result.comparison": .tool("compare_results"),
+        "result.comparison.beyond.\\(rendered.id)": .seen,
         "result.comparison.clear": .tool("compare_results"),
         "result.comparison.colorbar.\\(rendered.id)": .seen,
         "result.comparison.rangeNote": .seen,

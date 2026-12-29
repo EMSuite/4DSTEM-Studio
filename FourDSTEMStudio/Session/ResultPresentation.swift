@@ -46,8 +46,15 @@ package final class ResultPresentation {
 
     /// What a person set by hand, one entry for each kind of product: a strain's window or a gamma never lands on the next image.
     private struct Adjustment {
+        enum Window {
+            /// Every value, whatever the next result holds.
+            case full
+            /// From one value to another, in the result's own unit and not as parts of the scale: the same colours then stand for the same
+            /// values on another colour map and in the next run.
+            case values(low: Double, high: Double)
+        }
         /// Nil while the window is the one the product opens with.
-        var window: (low: Float, high: Float)?
+        var window: Window?
         var gamma: Float = 1
     }
     private var adjustments: [String: Adjustment] = [:]
@@ -56,15 +63,10 @@ package final class ResultPresentation {
         set { adjustments[product?.kind ?? ""] = newValue }
     }
 
-    /// The contrast window's two ends as parts of the colour map's scale (0 to 1): a person's own, or the one the product opens with.
-    package var displayRangeLo: Float {
-        get { window.low }
-        set { adjustment.window = (newValue, window.high) }
-    }
-    package var displayRangeHi: Float {
-        get { window.high }
-        set { adjustment.window = (window.low, newValue) }
-    }
+    /// The contrast window's two ends as parts of the colour map's scale (0 to 1): a person's own, or the one the product opens with. A
+    /// person's can span more than the result holds; its ends then lie below 0 and above 1.
+    package var displayRangeLo: Float { window.low }
+    package var displayRangeHi: Float { window.high }
     /// 1 on a cyclic map: a gamma would take its two ends apart.
     package var resultGamma: Float {
         get { resultColormap.isCyclic ? 1 : adjustment.gamma }
@@ -213,7 +215,36 @@ package final class ResultPresentation {
     // MARK: The contrast window
 
     /// The window in use, as parts of the scale. A cyclic map always spans its whole turn: a window would take its two ends apart.
-    private var window: (low: Float, high: Float) { resultColormap.isCyclic ? (0, 1) : adjustment.window ?? openingWindow }
+    private var window: (low: Float, high: Float) {
+        if resultColormap.isCyclic { return (0, 1) }
+        switch adjustment.window {
+        case nil: return openingWindow
+        case .full: return (0, 1)
+        case .values(var low, var high):
+            if resultColormap.isDiverging {
+                // Set on a map from low to high: zero has the middle colour here all the same.
+                let reach = max(abs(low), abs(high))
+                (low, high) = (-reach, reach)
+            }
+            // Set for another detector's image, thousands of counts above this one: it would be one flat colour.
+            guard let ends = scaleEnds, high > ends.low, low < ends.high else { return openingWindow }
+            return ResultLook.parts(from: low, to: high, of: ends)
+        }
+    }
+
+    /// Keeps the window a person sets on the result on screen.
+    private func setWindow(_ parts: (low: Float, high: Float)) {
+        guard parts != (0, 1) else { adjustment.window = .full; return }
+        guard let ends = scaleEnds else { return }
+        let span = ends.high - ends.low
+        adjustment.window = .values(low: ends.low + span * Double(parts.low), high: ends.low + span * Double(parts.high))
+    }
+
+    /// The values the colour map's two ends stand for; nil for a result without a range of values.
+    private var scaleEnds: (low: Double, high: Double)? {
+        guard let ends = ResultLook.ends(resultExtremes, scale: look.scale(for: resultColormap)), ends.high > ends.low else { return nil }
+        return ends
+    }
 
     /// The window the product opens with. Quantiles of a bounded sample, taken once for each version and colour map.
     private var openingWindow: (low: Float, high: Float) {
@@ -229,15 +260,16 @@ package final class ResultPresentation {
     package var opensWithAPart: Bool { openingWindow != (0, 1) }
 
     package var contrast: ResultContrast {
-        guard !resultColormap.isCyclic, let window = adjustment.window, window != openingWindow else { return .automatic }
-        return window == (0, 1) ? .fullRange : .byHand
+        let shown = window
+        guard !resultColormap.isCyclic, adjustment.window != nil, shown != openingWindow else { return .automatic }
+        return shown == (0, 1) ? .fullRange : .byHand
     }
 
     /// Auto goes back to the window the product opens with, Full Range shows every value. By hand is what moving a handle makes of it.
     package func setContrast(_ contrast: ResultContrast) {
         switch contrast {
         case .automatic: adjustment.window = nil
-        case .fullRange: adjustment.window = (0, 1)
+        case .fullRange: adjustment.window = .full
         case .byHand: break
         }
     }
@@ -266,12 +298,11 @@ package final class ResultPresentation {
             let reach = max(abs(moved[keyPath: end] - 0.5), least)
             moved = (0.5 - reach, 0.5 + reach)
         }
-        adjustment.window = moved
+        setWindow(moved)
     }
 
     private var histogramAxis: (axis: (low: Double, high: Double), ends: (low: Double, high: Double))? {
-        guard let axis = resultExtremes, axis.high > axis.low,
-              let ends = ResultLook.ends(axis, scale: look.scale(for: resultColormap)), ends.high > ends.low else { return nil }
+        guard let axis = resultExtremes, axis.high > axis.low, let ends = scaleEnds else { return nil }
         return (axis, ends)
     }
 
@@ -319,8 +350,7 @@ package final class ResultPresentation {
     /// every value beyond them.
     package var shareBeyondWindow: Double {
         let (low, high) = window
-        guard (low, high) != (0, 1), let extremes = resultExtremes,
-              let ends = ResultLook.ends(extremes, scale: look.scale(for: resultColormap)) else { return 0 }
+        guard (low, high) != (0, 1), let extremes = resultExtremes, let ends = scaleEnds else { return 0 }
         let span = ends.high - ends.low
         return ResultLook.shareBeyond(sortedValues, extremes: extremes, low: ends.low + span * Double(low), high: ends.low + span * Double(high))
     }

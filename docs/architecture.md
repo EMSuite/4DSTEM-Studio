@@ -145,6 +145,12 @@ CSV, py4DSTEM `BraggVectors`, calibrated reduced `DataCube` with the recipe.
    owns the live one; how it opens on screen (colour map, the values the bar's
    ends stand for, contrast window) follows from its `kind` in
    `Session/ResultLook.swift`, display only, so a run site names no colour.
+   A window set by hand is kept as its two values in the result's unit, so it
+   is the same two values on another colour map and in the next run of that
+   analysis; a run that lies wholly outside it opens as if none were set.
+   The Results comparison draws A, B and A − B by the same rules: "Same
+   scale" is the range that holds both opening windows, and a difference
+   opens on plus and minus its 99.8th percentile, zero in the middle.
    A bar whose window leaves values out says how many beside it ("0.2 % of
    the points lie beyond"), and an exported one has "≥" and "≤" at its ends;
    its ends stay flat, because the bar is EMSuiteUI's, shared with Electron

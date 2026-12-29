@@ -437,7 +437,8 @@ final class FigureExportTests: XCTestCase {
         state.publishProduct(kind: "strain_xx", displayName: "Kept result", valueUnits: "strain",
                              payload: .scalar(FloatImage(width: 4, height: 2, pixels: (0..<8).map { Float($0) - 4 })))
         state.resultPresentation.resultColormap = .rdbu
-        state.resultPresentation.displayRangeLo = 0.4; state.resultPresentation.displayRangeHi = 0.6
+        state.resultPresentation.moveHandle(\.high, to: 0.6)
+        XCTAssertEqual(state.resultPresentation.contrast, .byHand)
         XCTAssertTrue(state.showsACOMRegionReference)
         let panel = try XCTUnwrap(state.figurePanels(chosen: [FigureChoice.resultID]).first)
         XCTAssertEqual(panel.label, state.displayedResultName)

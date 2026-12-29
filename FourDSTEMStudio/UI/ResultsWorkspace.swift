@@ -63,8 +63,8 @@ struct ResultsWorkspace: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    /// What the visible product is, and the ways out of the app. The units and the kind are shown as saved — the kind's
-    /// underscores are spaced for reading and nothing else is rewritten.
+    /// What the visible product is, and the ways out of the app. The units and the kind are the saved ones, their underscores spaced for
+    /// reading and nothing else rewritten.
     ///
     /// Two layouts, the first that fits wins (`ViewThatFits`): every export as its own button, or — when the window is too
     /// narrow for them — one Export menu holding the same items, Save to Results kept visible. Nothing clips either way.
@@ -88,7 +88,7 @@ struct ResultsWorkspace: View {
                     } else if let image = appState.resultPresentation.resultRGBA {
                         Text("\(image.width) × \(image.height)")
                     }
-                    Text(appState.currentResultValueUnits)
+                    Text(ResultWords.unit(appState.currentResultValueUnits))
                     Text(appState.currentResultKind.replacingOccurrences(of: "_", with: " "))
                 }
                 .font(.caption.monospacedDigit())
@@ -251,35 +251,35 @@ nonisolated enum ResultsActionReason {
     }
 }
 
-/// The colour range of the comparison's A and B panels. Each panel windows its own minimum to its own maximum, so the same
-/// colour in A and in B can mean different values; "Same scale" gives both one window. Pure and display-only: the saved
-/// products and their numbers are never touched, only which value the colours span.
+/// The colour range of the comparison's A and B panels. Each panel opens as the result pane opens its product (`ResultLook`), so the
+/// same colour in A and in B can mean different values; "Same scale" gives both one window. Pure and display-only: the saved products
+/// and their numbers are never touched, only which value the colours span.
 nonisolated enum ComparisonColourScale {
-    /// The lowest and highest finite value over both products, when a shared scale means something: both are scalar maps in the
-    /// same units. nil otherwise (a colour image has no range; different units cannot share one).
-    static func sharedRange(_ a: DisplayedProduct, _ b: DisplayedProduct) -> (low: Float, high: Float)? {
-        guard case .scalar(let imageA) = a.payload, case .scalar(let imageB) = b.payload,
-              a.valueUnits == b.valueUnits else { return nil }
-        let (loA, hiA) = imageA.minMax, (loB, hiB) = imageB.minMax
-        return (min(loA, loB), max(hiA, hiB))
+    typealias Window = (low: Double, high: Double)
+
+    /// The window that holds the two the panels open with, and whether those differ by a colour of the map or more, so that the header
+    /// says it. Not from the lowest to the highest value: one hot pixel in A would leave both panels black. Nil where one scale would mean
+    /// nothing: a colour image has no range, and different units cannot share one.
+    static func shared(_ a: DisplayedProduct, _ b: DisplayedProduct) -> (range: Window, differs: Bool)? {
+        guard a.valueUnits == b.valueUnits, let ownA = opening(a), let ownB = opening(b) else { return nil }
+        let range = (low: min(ownA.low, ownB.low), high: max(ownA.high, ownB.high)), colour = (range.high - range.low) / 256
+        // Two angles both span their whole turn: the same colour is the same angle already.
+        let differs = (a.look.family != .cyclic || b.look.family != .cyclic)
+            && (abs(ownA.low - ownB.low) > colour || abs(ownA.high - ownB.high) > colour)
+        return (range, differs)
     }
 
-    /// True when a shared scale is on offer and the panels' own ranges are not already the same (so the header says so).
-    static func rangesDiffer(_ a: DisplayedProduct, _ b: DisplayedProduct) -> Bool {
-        guard sharedRange(a, b) != nil,
-              case .scalar(let imageA) = a.payload, case .scalar(let imageB) = b.payload,
-              // Two angles both span their whole turn: the same colour is the same angle already.
-              a.look.family != .cyclic || b.look.family != .cyclic else { return false }
-        let (loA, hiA) = imageA.minMax, (loB, hiB) = imageB.minMax
-        return loA != loB || hiA != hiB
+    private static func opening(_ product: DisplayedProduct) -> Window? {
+        guard case .scalar(let image) = product.payload else { return nil }
+        return product.look.openingValues(of: image, colormap: product.look.family.colormap)
     }
 
-    /// `FloatImage.normalized()` on a given window instead of the image's own; non-finite pixels stay "no data".
-    static func normalized(_ image: FloatImage, low: Float, high: Float) -> [Float] {
+    /// The image on a given window: 0 to 1 between its ends, the end's own colour for a value past it; non-finite pixels stay "no data".
+    static func normalized(_ image: FloatImage, low: Double, high: Double) -> [Float] {
         let invalid = FloatImage.invalidDisplayValue
-        let span = high - low
+        let start = Float(low), span = Float(high - low)
         guard span > 0 else { return image.pixels.map { $0.isFinite ? 0 : invalid } }
-        return image.pixels.map { $0.isFinite ? ($0 - low) / span : invalid }
+        return image.pixels.map { $0.isFinite ? min(max(($0 - start) / span, 0), 1) : invalid }
     }
 
     /// A normalised value's place in a window of the scale; "no data" stays what it is.
@@ -325,15 +325,16 @@ struct ComparisonPanel: Identifiable {
     /// colorbar prints. A diverging map is symmetric about zero and an angle
     /// spans its turn, as in the result pane (`ResultLook`). nil for an RGBA
     /// payload, which has no scalar window.
-    let valueRange: (low: Double, high: Double)?
+    let valueRange: ComparisonColourScale.Window?
+    /// The share of the points whose value lies past the bar's ends, 0 to 1. As beside the result pane's bar, for a quantity only: nobody
+    /// reads an image's few hot pixels off.
+    let shareBeyond: Double
     /// True when the payload holds pixels the map cannot colour (no data).
     let hasMasked: Bool
 
-    /// `sharedRange`: when given, a scalar payload is windowed on it (lowest to highest value over BOTH A and B,
-    /// `ComparisonColourScale.sharedRange`) instead of on its own minimum and maximum. Display only: the product's
-    /// pixels are untouched, and the colorbar prints the window the colours really span.
-    init(_ product: DisplayedProduct, label: String, colormap: ColormapKind,
-         sharedRange: (low: Float, high: Float)? = nil) {
+    /// `sharedRange`: when given, a scalar payload is windowed on it (`ComparisonColourScale.shared`) instead of on the window the result
+    /// pane opens it with. Display only: the product's pixels are untouched, and the colorbar prints the window the colours really span.
+    init(_ product: DisplayedProduct, label: String, colormap: ColormapKind, sharedRange: ComparisonColourScale.Window? = nil) {
         self.id = label
         self.product = product
         self.label = label
@@ -345,31 +346,37 @@ struct ComparisonPanel: Identifiable {
             switch (sharedRange, scale) {
             case (let shared?, .extremes):
                 self.pixels = ComparisonColourScale.normalized(image, low: shared.low, high: shared.high)
-                self.valueRange = (Double(shared.low), Double(shared.high))
-            case (let shared?, .symmetric):
+                self.valueRange = shared
+            case (let shared?, .symmetric) where shared != (0, 0):
                 // One window for both, and zero keeps the middle colour in both.
                 let reach = max(abs(shared.low), abs(shared.high))
                 self.pixels = ComparisonColourScale.normalized(image, low: -reach, high: reach)
-                self.valueRange = (Double(-reach), Double(reach))
-            case (nil, _), (_, .turn):
+                self.valueRange = (-reach, reach)
+            case (_, .symmetric), (nil, _), (_, .turn):
                 // The window the result pane opens with: a strain map to 99.8 % of its points, an image without its few hot pixels.
                 let window = product.look.window(of: image, colormap: colormap)
                 self.pixels = ResultLook.normalized(image, scale: scale).map { ComparisonColourScale.part($0, in: window) }
-                self.valueRange = ResultLook.ends(ResultLook.extremes(of: image), scale: scale).map { ends in
-                    let span = ends.high - ends.low
-                    return (ends.low + span * Double(window.low), ends.low + span * Double(window.high))
-                }
+                self.valueRange = product.look.openingValues(of: image, colormap: colormap)
             }
+            self.shareBeyond = Self.shareBeyond(valueRange, of: image, look: product.look)
             self.hasMasked = product.validityMask.contains(false)
         case .rgba(let image):
             self.pixels = [Float](repeating: 0, count: image.width * image.height)
             self.rgba = image.rgba
             self.valueRange = nil
+            self.shareBeyond = 0
             self.hasMasked = false
         }
         self.contentVersion = MetalImageView.contentVersion(
             of: pixels, rgba: rgba, width: product.width, height: product.height
         )
+    }
+
+    private static func shareBeyond(_ range: ComparisonColourScale.Window?, of image: FloatImage, look: ResultLook) -> Double {
+        // An angle past the end of its turn is the same angle on the next one.
+        guard let range, look.family == .quantity || look.family == .signed, let extremes = ResultLook.extremes(of: image),
+              extremes.low < range.low || extremes.high > range.high else { return 0 }
+        return ResultLook.shareBeyond(ResultLook.sample(image), extremes: extremes, low: range.low, high: range.high)
     }
 }
 
@@ -454,16 +461,16 @@ struct ProductComparisonView: View {
         self.a = a
         self.b = b
         self._sameScale = sameScale
-        let common = ComparisonColourScale.sharedRange(a, b), shared = sameScale.wrappedValue ? common : nil
+        let common = ComparisonColourScale.shared(a, b), shared = sameScale.wrappedValue ? common?.range : nil
         self.canShareScale = common != nil
-        self.rangesDiffer = ComparisonColourScale.rangesDiffer(a, b)
+        self.rangesDiffer = common?.differs ?? false
         var built = [
             // The colours of the result's kind, as in the result pane: a strain map with its zero in the middle, an image in gray.
             ComparisonPanel(a, label: "A", colormap: a.look.family.colormap, sharedRange: shared),
             ComparisonPanel(b, label: "B", colormap: b.look.family.colormap, sharedRange: shared),
         ]
         if let difference = ProductComparison.difference(a, b) {
-            built.append(ComparisonPanel(difference, label: "A \u{2212} B", colormap: .rdbu))
+            built.append(ComparisonPanel(difference, label: "A \u{2212} B", colormap: difference.look.family.colormap))
         }
         self.panels = built
     }
@@ -550,7 +557,7 @@ struct ProductComparisonView: View {
                 .toggleStyle(.checkbox)
                 .controlSize(.small)
                 .fixedSize()
-                .help("Colour A and B with one range, from the lowest to the highest value in either")
+                .help("Colour A and B with one range, wide enough for both")
                 .accessibilityIdentifier("result.comparison.sameScale")
         }
     }
@@ -574,7 +581,7 @@ struct ProductComparisonView: View {
                let spoken = ZoomPan.badgeSpoken(zoom: state.effectiveZoom) {
                 Text(text)
                     .font(.caption.weight(.semibold).monospacedDigit())
-                    .foregroundStyle(Color.accentColor)
+                    .foregroundStyle(.secondary)
                     .fixedSize()
                     .help("\(spoken), all panels together. Drag to pan; double-click, or Reset, to see the whole image.")
                     .accessibilityLabel(spoken)
@@ -603,7 +610,22 @@ struct ProductComparisonView: View {
 
     /// The panel's static caption, shown when no sample is under the pointer.
     private func staticCaption(_ product: DisplayedProduct) -> String {
-        "\(product.domain.rawValue) · \(product.valueUnits)"
+        "\(product.domain.rawValue) · \(ResultWords.unit(product.valueUnits))"
+    }
+
+    /// How many points the bar's two ends stand for beside their own value. Where one panel says it, the others keep its place, so the
+    /// images stay the same size; a narrow panel says it shorter.
+    @ViewBuilder
+    private func beyondLine(_ rendered: ComparisonPanel) -> some View {
+        if panels.contains(where: { $0.shareBeyond > 0 }) {
+            ViewThatFits(in: .horizontal) {
+                Text(ResultLook.beyondText(rendered.shareBeyond) ?? " ").fixedSize()
+                Text(ResultLook.beyondText(rendered.shareBeyond, short: true) ?? " ").fixedSize()
+            }
+            .font(.caption2).foregroundStyle(.secondary)
+            .accessibilityHidden(rendered.shareBeyond == 0)
+            .accessibilityIdentifier("result.comparison.beyond.\(rendered.id)")
+        }
     }
 
     /// The VoiceOver value of a panel: the sample at its sample cursor, else the caption.
@@ -611,7 +633,7 @@ struct ProductComparisonView: View {
         let product = rendered.product
         let point = sampleCursors[rendered.id]
             ?? ComparisonSampleCursor.centre(width: product.width, height: product.height)
-        return product.sample(x: point.x, y: point.y)?.accessibilityText ?? staticCaption(product)
+        return product.sample(x: point.x, y: point.y)?.readout ?? staticCaption(product)
     }
 
     private func moveSampleCursor(_ rendered: ComparisonPanel, _ direction: ComparisonSampleCursor.Direction) {
@@ -724,6 +746,7 @@ struct ProductComparisonView: View {
                 Text(staticCaption(product))
                     .font(.caption2).foregroundStyle(.secondary)
             }
+            beyondLine(rendered)
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .contain)

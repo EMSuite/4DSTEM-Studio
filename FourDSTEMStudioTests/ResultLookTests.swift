@@ -23,8 +23,8 @@ final class ResultLookTests: XCTestCase {
             .viridis: ["strain_fit_residual", "strain_indexed", "dpc_magnitude", "dpc_magnitude_mrad", "acom_full_score", "acom_full_reliability",
                        "acom_full_Phi", "acom_full_cubic_fz_angle", "acom_full_mirrored", "disk_disagreement", "diffraction_groups",
                        "phase_match_distance", "precipitate_objects"],
-            .rdbu: ["strain_exx", "strain_eyy", "strain_exy", "strain_theta", "idpc_phase", "idpc_qualitative", "parallax_corrected_phase",
-                    "parallax_depth", "ptychography_object_phase"],
+            .rdbu: ["strain_exx", "strain_eyy", "strain_exy", "strain_theta", "difference", "idpc_phase", "idpc_qualitative",
+                    "parallax_corrected_phase", "parallax_depth", "ptychography_object_phase"],
             .twilight: ["dpc_angle", "ptychography_probe_phase", "acom_full_in_plane", "acom_preview_phi1", "acom_region_phi2"],
         ]
         for (colormap, kinds) in expected {
@@ -194,12 +194,14 @@ final class ResultWindowTests: XCTestCase {
         XCTAssertEqual(shown.contrast, .automatic)
         XCTAssertTrue(shown.opensWithAPart)
         let opened = (shown.displayRangeLo, shown.displayRangeHi)
-        shown.displayRangeLo = 0.4; shown.displayRangeHi = 0.6; shown.resultGamma = 2
+        // To 0.08, on an axis from −0.01 to 0.4: the scale's own part 0.6, and zero in the middle takes the other end to 0.4.
+        shown.moveHandle(\.high, to: 0.09 / 0.41); shown.resultGamma = 2
         XCTAssertEqual(shown.contrast, .byHand)
         shown.publish(product("acom_full_score", [0, 1, 2]))
         XCTAssertEqual(shown.displayRangeLo, 0); XCTAssertEqual(shown.displayRangeHi, 1); XCTAssertEqual(shown.resultGamma, 1)
         shown.publish(product("strain_exx", strain))
-        XCTAssertEqual(shown.displayRangeLo, 0.4); XCTAssertEqual(shown.displayRangeHi, 0.6); XCTAssertEqual(shown.resultGamma, 2)
+        XCTAssertEqual(shown.displayRangeLo, 0.4, accuracy: 1e-6); XCTAssertEqual(shown.displayRangeHi, 0.6, accuracy: 1e-6)
+        XCTAssertEqual(shown.resultGamma, 2)
         shown.setContrast(.automatic)
         XCTAssertEqual(shown.displayRangeLo, opened.0); XCTAssertEqual(shown.displayRangeHi, opened.1)
         shown.setContrast(.fullRange)
@@ -208,6 +210,59 @@ final class ResultWindowTests: XCTestCase {
         shown.resetDisplay()
         XCTAssertEqual(shown.contrast, .automatic); XCTAssertEqual(shown.resultGamma, 1)
         XCTAssertEqual(shown.shareBeyondWindow, 0.001, accuracy: 1e-9)
+    }
+
+    /// The values the two ends of the bar stand for.
+    private func bar(_ shown: ResultPresentation) throws -> (low: Double, high: Double) {
+        try XCTUnwrap(shown.displayedValueRange(
+            image: shown.resultImage, version: shown.resultVersion, regionReference: false, colormap: shown.resultColormap,
+            rangeLo: shown.displayRangeLo, rangeHi: shown.displayRangeHi))
+    }
+
+    /// A window a person sets is two values: the bar keeps its numbers on another colour map and in the next run, also where that one's
+    /// values do not reach them. Mutation: the window kept as parts of the scale - red.
+    func testAWindowSetByHandKeepsItsValues() throws {
+        let shown = ResultPresentation()
+        shown.publish(product("acom_full_score", [0, 1, 2, 4]))
+        shown.moveHandle(\.high, to: 0.5); shown.moveHandle(\.low, to: 0.25)
+        func expect(_ low: Double, _ high: Double, _ words: String) throws {
+            let ends = try bar(shown)
+            XCTAssertEqual(ends.low, low, accuracy: 1e-5, words); XCTAssertEqual(ends.high, high, accuracy: 1e-5, words)
+            XCTAssertEqual(shown.contrast, .byHand, words)
+        }
+        try expect(1, 2, "as set")
+        shown.publish(product("acom_full_score", [0, 3, 16]))
+        try expect(1, 2, "in a run with higher scores")
+        XCTAssertEqual(shown.shareBeyondWindow, 1, accuracy: 1e-9)
+        shown.publish(product("acom_full_score", [0.5, 1.25, 1.5]))
+        try expect(1, 2, "in a run that ends below the window")
+        XCTAssertEqual(Double(shown.handle(\.high)), 1, "the histogram ends at 1.5")
+        shown.chooseColormap(.rdbu)
+        try expect(-2, 2, "on a map with a middle: zero has it")
+        shown.chooseColormap(.viridis)
+        try expect(1, 2, "and back")
+    }
+
+    /// Where no value of the new result comes near the window it would be one flat colour, so it opens as it would without. Every value stays
+    /// every value. Mutation: the window kept whatever the values are, or the full range kept as two values - red.
+    func testAWindowThatMissesTheNextResultIsLeft() throws {
+        let shown = ResultPresentation()
+        shown.publish(product("acom_full_score", [1_000, 1_500, 2_000]))
+        shown.moveHandle(\.low, to: 0.5)
+        shown.publish(product("acom_full_score", [0, 1, 2]))
+        XCTAssertEqual(shown.contrast, .automatic)
+        XCTAssertEqual(try bar(shown).high, 2)
+        shown.publish(product("acom_full_score", [1_000, 1_500, 2_500]))
+        XCTAssertEqual(try bar(shown).low, 1_500, accuracy: 0.01, "it was not thrown away")
+        shown.publish(product("strain_exx", strain))
+        shown.setContrast(.fullRange)
+        shown.publish(product("strain_exx", strain.map { $0 == 0.4 ? 10 : $0 }))
+        XCTAssertEqual(shown.contrast, .fullRange)
+        XCTAssertEqual(try bar(shown).high, 10)
+        shown.publish(product("dpc_magnitude", [0, 1, 2]))
+        shown.moveHandle(\.high, to: 0.5); shown.moveHandle(\.high, to: 1)
+        shown.publish(product("dpc_magnitude", [0, 1, 8]))
+        XCTAssertEqual(try bar(shown).high, 8, "handles back at both ends are every value, in the next run too")
     }
 
     /// The histogram runs from the minimum to the maximum, a strain's colours from −max to max: the handles stand at the window's values,
@@ -245,7 +300,7 @@ final class ResultWindowTests: XCTestCase {
         XCTAssertEqual(shown.resultColormap, .twilight, "a map read from a session opens as the run that made it did")
         XCTAssertEqual(shown.resultVersion, version, "the caller owns the bump")
         // Its two ends are one colour, so no window and no gamma takes them apart.
-        shown.displayRangeLo = 0.2; shown.resultGamma = 2
+        shown.moveHandle(\.low, to: 0.2); shown.resultGamma = 2
         XCTAssertEqual(shown.displayRangeLo, 0); XCTAssertEqual(shown.displayRangeHi, 1); XCTAssertEqual(shown.resultGamma, 1)
     }
 
@@ -295,7 +350,7 @@ final class ResultWindowTests: XCTestCase {
         XCTAssertEqual(shown.contrast, .automatic)
         shown.publish(product("strain_exx", strain))
         XCTAssertEqual(shown.contrast, .byHand)
-        XCTAssertEqual(shown.displayRangeHi, byHand)
+        XCTAssertEqual(shown.displayRangeHi, byHand, accuracy: 1e-6)
     }
 
     /// Twilight picked for an object's phase is no pick for the strains, which are signed too but do not repeat. Mutation: one pick for

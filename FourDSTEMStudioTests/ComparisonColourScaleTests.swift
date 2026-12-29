@@ -17,6 +17,14 @@ final class ComparisonColourScaleTests: XCTestCase {
             valueUnits: units, quantitativeStatus: .relative)
     }
 
+    /// A 40 × 25 strain map from -`reach` to `reach`, one point of it a bad fit.
+    private func strain(_ reach: Float, badFit: Float) -> DisplayedProduct {
+        let pixels: [Float] = (0..<1_000).map { $0 == 7 ? badFit : $0 == 8 ? .nan : Float($0 % 21 - 10) / 10 * reach }
+        return DisplayedProduct(
+            kind: "strain_exx", displayName: "Strain", payload: .scalar(FloatImage(width: 40, height: 25, pixels: pixels)), domain: .scan,
+            sampling: ProductSampling(row: nil, column: nil, units: nil), valueUnits: "strain", quantitativeStatus: .relative)
+    }
+
     private func colour() -> DisplayedProduct {
         DisplayedProduct(
             kind: "test_rgba", displayName: "Colour",
@@ -27,27 +35,64 @@ final class ComparisonColourScaleTests: XCTestCase {
     }
 
     func testTheSharedRangeSpansBothProducts() throws {
-        let range = try XCTUnwrap(ComparisonColourScale.sharedRange(scalar([2, 4, 6, 8]), scalar([-1, 0, 1, 20])))
+        let range = try XCTUnwrap(ComparisonColourScale.shared(scalar([2, 4, 6, 8]), scalar([-1, 0, 1, 20]))).range
         XCTAssertEqual(range.low, -1)
         XCTAssertEqual(range.high, 20)
     }
 
     func testNoSharedRangeWhereItWouldMeanNothing() {
-        XCTAssertNil(ComparisonColourScale.sharedRange(scalar([0, 1, 2, 3]), scalar([0, 1, 2, 3], units: "nm")),
+        XCTAssertNil(ComparisonColourScale.shared(scalar([0, 1, 2, 3]), scalar([0, 1, 2, 3], units: "nm")),
                      "different units cannot share one colour range")
-        XCTAssertNil(ComparisonColourScale.sharedRange(scalar([0, 1, 2, 3]), colour()), "a colour image has no range")
+        XCTAssertNil(ComparisonColourScale.shared(scalar([0, 1, 2, 3]), colour()), "a colour image has no range")
     }
 
-    func testTheHeaderNoteIsForRangesThatDiffer() {
-        XCTAssertTrue(ComparisonColourScale.rangesDiffer(scalar([0, 1, 2, 3]), scalar([0, 1, 2, 30])))
-        XCTAssertFalse(ComparisonColourScale.rangesDiffer(scalar([0, 1, 2, 3]), scalar([3, 2, 1, 0])),
-                       "the same minimum and maximum: nothing to warn about")
-        XCTAssertFalse(ComparisonColourScale.rangesDiffer(scalar([0, 1, 2, 3]), scalar([0, 1, 2, 30], units: "nm")))
+    /// The note speaks of the colours on screen. Mutation: the minimum and maximum of the maps compared - red.
+    func testTheHeaderNoteIsForRangesThatDiffer() throws {
+        func differ(_ a: DisplayedProduct, _ b: DisplayedProduct) throws -> Bool { try XCTUnwrap(ComparisonColourScale.shared(a, b)).differs }
+        XCTAssertTrue(try differ(scalar([0, 1, 2, 3]), scalar([0, 1, 2, 30])))
+        XCTAssertFalse(try differ(scalar([0, 1, 2, 3]), scalar([3, 2, 1, 0])), "the same minimum and maximum: nothing to warn about")
+        XCTAssertFalse(try differ(strain(0.01, badFit: 0.4), strain(0.01, badFit: -0.7)), "both open from −1 % to 1 %, whatever their bad fits are")
+        XCTAssertTrue(try differ(strain(0.01, badFit: 0.4), strain(0.02, badFit: 0.4)))
+    }
+
+    /// "Same scale" takes the two windows the panels open with, so a bad fit in one map leaves both readable; a value past the window has the
+    /// end's colour, never the gray of a point without a value, and the panel says how many there are. Mutation: the lowest to the
+    /// highest value over both, or no clamp - red.
+    func testASharedScaleIsNotTakenByABadFit() throws {
+        let a = strain(0.01, badFit: -0.4), b = strain(0.02, badFit: 0.7)
+        let shared = try XCTUnwrap(ComparisonColourScale.shared(a, b)).range
+        XCTAssertEqual(shared.low, -0.02, accuracy: 1e-6); XCTAssertEqual(shared.high, 0.02, accuracy: 1e-6)
+        let panel = ComparisonPanel(a, label: "A", colormap: .rdbu, sharedRange: shared)
+        XCTAssertEqual(panel.pixels[10], 0.5, accuracy: 1e-4, "no strain is the middle colour")
+        XCTAssertEqual(panel.pixels[20], 0.75, accuracy: 1e-4, "1 % is halfway from the middle to 2 %")
+        XCTAssertEqual(panel.pixels[7], 0, "−40 % has the colour of −2 %")
+        XCTAssertEqual(panel.pixels[8], FloatImage.invalidDisplayValue)
+        XCTAssertEqual(panel.shareBeyond, 1.0 / 999, accuracy: 1e-9)
+        XCTAssertEqual(ComparisonPanel(scalar([0, 1, 2, 3]), label: "B", colormap: .viridis).shareBeyond, 0, "every value has its colour")
+    }
+
+    /// A − B opens as the strains it is made of do. Mutation: the difference with no look of its own - red.
+    func testTheDifferenceIsNotWashedOutByABadFit() throws {
+        let difference = try XCTUnwrap(ProductComparison.difference(strain(0.02, badFit: 0.7), strain(0.01, badFit: 0)))
+        XCTAssertEqual(difference.look.family.colormap, .rdbu)
+        let panel = ComparisonPanel(difference, label: "A − B", colormap: difference.look.family.colormap)
+        XCTAssertEqual(panel.valueRange?.low ?? 0, -0.01, accuracy: 1e-6); XCTAssertEqual(panel.valueRange?.high ?? 0, 0.01, accuracy: 1e-6)
+        XCTAssertEqual(panel.pixels[7], 1)
+        XCTAssertGreaterThan(panel.shareBeyond, 0)
+    }
+
+    /// Two results that are the same: their difference is zero everywhere, and zero is the middle colour, on a shared scale too.
+    /// Mutation: the window of no width drawn from its low end - red.
+    func testNoDifferenceIsTheMiddleColour() throws {
+        let flat = strain(0, badFit: 0), shared = try XCTUnwrap(ComparisonColourScale.shared(flat, flat)).range
+        for range in [nil, shared] {
+            XCTAssertEqual(ComparisonPanel(flat, label: "A", colormap: .rdbu, sharedRange: range).pixels[20], 0.5)
+        }
     }
 
     func testPanelsWindowOnTheSharedRangeAndTheColorbarPrintsIt() throws {
         let a = scalar([0, 1, 2, 4]), b = scalar([0, 5, 10, 20])
-        let shared = try XCTUnwrap(ComparisonColourScale.sharedRange(a, b))
+        let shared = try XCTUnwrap(ComparisonColourScale.shared(a, b)).range
         let own = ComparisonPanel(a, label: "A", colormap: .viridis)
         let same = ComparisonPanel(a, label: "A", colormap: .viridis, sharedRange: shared)
         XCTAssertEqual(own.pixels, [0, 0.25, 0.5, 1])
@@ -64,7 +109,7 @@ final class ComparisonColourScaleTests: XCTestCase {
     /// both were viridis over their minimum to maximum. Mutation: the shared minimum to maximum as it is - red.
     func testTwoSignedMapsShareOneReachAboutZero() throws {
         let a = scalar([-1, 0, 1, 2]), b = scalar([0, 1, 2, 4])
-        let shared = try XCTUnwrap(ComparisonColourScale.sharedRange(a, b))
+        let shared = try XCTUnwrap(ComparisonColourScale.shared(a, b)).range
         let panel = ComparisonPanel(a, label: "A", colormap: .rdbu, sharedRange: shared)
         XCTAssertEqual(panel.valueRange?.low, -4)
         XCTAssertEqual(panel.valueRange?.high, 4)
@@ -74,10 +119,8 @@ final class ComparisonColourScaleTests: XCTestCase {
     /// A, B and A - B open as the result pane opens the same map: one bad fit does not wash a strain map out, and the bar prints the window.
     /// Mutation: the panel over its own minimum to maximum - red.
     func testAPanelOpensWithTheWindowOfTheResultPane() {
-        let pixels: [Float] = (0..<1_000).map { $0 == 7 ? 0.4 : $0 == 8 ? .nan : Float($0 % 21 - 10) * 0.001 }
-        let strain = DisplayedProduct(kind: "strain_exx", displayName: "Strain", payload: .scalar(FloatImage(width: 40, height: 25, pixels: pixels)),
-                                      domain: .scan, sampling: ProductSampling(row: nil, column: nil, units: nil), valueUnits: "strain", quantitativeStatus: .relative)
-        let panel = ComparisonPanel(strain, label: "A", colormap: strain.look.family.colormap)
+        let map = strain(0.01, badFit: 0.4)
+        let panel = ComparisonPanel(map, label: "A", colormap: map.look.family.colormap)
         XCTAssertEqual(panel.valueRange?.low ?? 0, -0.01, accuracy: 1e-6)
         XCTAssertEqual(panel.valueRange?.high ?? 0, 0.01, accuracy: 1e-6)
         XCTAssertEqual(panel.pixels[10], 0.5, accuracy: 1e-4, "no strain is the middle colour")
@@ -88,7 +131,7 @@ final class ComparisonColourScaleTests: XCTestCase {
 
     func testNoDataStaysNoDataOnASharedScale() throws {
         let a = scalar([0, .nan, 2, 4]), b = scalar([0, 1, 2, 8])
-        let shared = try XCTUnwrap(ComparisonColourScale.sharedRange(a, b))
+        let shared = try XCTUnwrap(ComparisonColourScale.shared(a, b)).range
         let panel = ComparisonPanel(a, label: "A", colormap: .viridis, sharedRange: shared)
         XCTAssertEqual(panel.pixels[1], FloatImage.invalidDisplayValue)
         XCTAssertEqual(shared.high, 8, "a non-finite pixel does not blank the window")

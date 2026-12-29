@@ -514,6 +514,7 @@ extension AppState {
             let verdict = quantitativeVerdict(for: "strain", units: "strain")
             provenance["quantitative_status"] = verdict.status.rawValue
             provenance.merge(verdict.reasonProvenance) { current, _ in current }
+            provenance.merge(verdict.ruleProvenance) { current, _ in current }
             func field(_ kind: String, _ name: String, _ units: String,
                        _ pixels: [Float]) -> ScalarResultMap {
                 ScalarResultMap(

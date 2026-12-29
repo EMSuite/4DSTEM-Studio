@@ -384,7 +384,11 @@ deadlock and never held across an `await`. The HDF5, SZ and AEC binaries are For
   cancelled run's result immediately while the in-flight command finishes;
   a streaming pass waits out at most one tile.
 - Session rehydration is pixel and metadata level; transient arrays are not reconstructed.
-- Origin coarse search deviates from py4DSTEM (binned block-sum argmax); the
+- The origin search starts at the maximum of the smoothed pattern as py4DSTEM's
+  `get_origin` does, but counts nothing outside the detector (py4DSTEM repeats the
+  edge pixels) and then runs four passes, not one (CuboKit#134). A beam
+  whose own middle lies within about half a radius of the detector's edge can lose
+  to a strong Bragg disk. The
   probe-size fallback can look usable where py4DSTEM would return NaN.
 - No non-Metal fallback; `MetalEngine` (EMSuiteUI) fails fatally without a device.
 - R–Q rotation has an inherent 180° ambiguity (Flip 180° in Calibration).

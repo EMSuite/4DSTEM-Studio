@@ -6,6 +6,7 @@ import SwiftUI
 import XCTest
 import DSTEMCore
 import DSTEMSession
+import ShellSpectroscopy
 import SpectroCore
 import SpectroEDX
 @testable import FourDSTEMStudio
@@ -375,6 +376,33 @@ final class FigureExportTests: XCTestCase {
         XCTAssertEqual(both[1].overlays.count, 1)
         XCTAssertEqual(state.figurePanels(chosen: [FigureChoice.patternID]).map(\.label), ["Diffraction pattern"])
         XCTAssertEqual(state.figurePanels(chosen: []).count, 0)
+    }
+
+    /// The EDS panel is the room's own picture: the contrast the person set for a map changes it. Red before: the panel was made from the
+    /// per-pixel numbers in the default colours, which for wt% and at% could also show the main element reversed (EMSuiteUI#357).
+    /// Two drawings of one state can differ by one gray level in a few pixels (82 of 749,856 seen on a busy Mac): SwiftUI's
+    /// `ImageRenderer` rounds them, for both run on the main actor with no `await` between, so nothing can land in the session. One
+    /// level is "the same picture" here, more is another one.
+    func testTheEDSPanelIsTheRoomsPicture() async throws {
+        let state = AppState()
+        state.openSpectrumImage(try SpectroQuantFixtures.image())
+        let end = Date().addingTimeInterval(60)
+        while state.edx.isBusy || state.edx.autoID == .idle {
+            guard Date() < end else { return XCTFail("the open's Auto ID never ended") }
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        for s in ["Al", "Cu"] where !state.edx.picks.contains(where: { $0.symbol == s }) { state.edx.toggle(s) }
+        await state.edx.settled()
+        XCTAssertTrue(state.edx.shownTiles.contains { $0.symbol == "Al" }, "precondition: a map of Al")
+        func panel() throws -> [UInt8] { raster(try XCTUnwrap(state.figurePanels(chosen: [FigureChoice.edsMapsID]).first).image).bytes }
+
+        let plain = try panel()
+        func largestStep(_ other: [UInt8]) -> Int {
+            other.count == plain.count ? zip(other, plain).reduce(0) { max($0, abs(Int($1.0) - Int($1.1))) } : 256
+        }
+        XCTAssertLessThanOrEqual(largestStep(try panel()), 1, "the same picture twice")
+        state.edxRoom.appearance.adjustments["Al"] = MapAdjustment(low: 0.4, high: 0.6, gamma: 0.3)
+        XCTAssertGreaterThan(largestStep(try panel()), 1, "the figure does not follow the room's contrast")
     }
 
     /// The figure of a window: panels at data resolution, one image, the size the layout says at the chosen scale; refusals say why.

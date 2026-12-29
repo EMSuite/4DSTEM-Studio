@@ -7,6 +7,7 @@
 import ShellLayout
 import AppKit
 import DSTEMCore
+import DSTEMSession
 import SwiftUI
 import XCTest
 @testable import FourDSTEMStudio
@@ -93,6 +94,7 @@ final class ResultPaneHeaderTests: XCTestCase {
         for title in Self.titles + Self.longTitles {
             XCTAssertTrue(isWhole(title, in: column(in: narrow)), "\(title) at 1100 points")
         }
+        XCTAssertTrue(isWhole("Virtual detector · Annulus", in: column(in: 250 - 2 * 8)), "a virtual image in a pane of 250 points")
         XCTAssertGreaterThan(whole(header().fullRow).width, narrow, "precondition: the words of the status do not fit there")
         XCTAssertGreaterThan(whole(header().wordRow).width, narrow, "precondition: nor does the word beside the symbol")
     }
@@ -212,6 +214,42 @@ final class ResultPaneHeaderTests: XCTestCase {
             XCTAssertLessThanOrEqual(row.height, LayoutPolicy.touchTarget, title)
         }
         XCTAssertEqual(LayoutPolicy.touchTarget, 44)
+    }
+
+    /// The pattern's pane says what it shows, alone and beside its controls. Up to 5.6.0 a flexible gap in the row took all the width
+    /// and the title got none, at any width. The pane is drawn, for the fault was in how its row shares the width. Mutation:
+    /// `Color.clear.frame(maxWidth: .infinity)` after the title in `headerText` - red.
+    func testTheDiffractionPaneShowsItsTitle() throws {
+        /// How far the ink of a title reaches in `view`, in points from the title's leading edge, looking no further than `limit`.
+        func inkEnd(_ view: some View, limit: CGFloat) throws -> CGFloat {
+            let renderer = ImageRenderer(content: view.environment(\.colorScheme, .light))
+            renderer.scale = 2
+            let image = try XCTUnwrap(renderer.cgImage)
+            let columns = Int(limit * 2), rows = 22 * 2   // above the line for the pointer's value
+            let context = try XCTUnwrap(CGContext(
+                data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width * 4,
+                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+            let bytes = try XCTUnwrap(context.data).assumingMemoryBound(to: UInt8.self)
+            let last = (0..<min(columns, image.width)).last { x in
+                (0..<min(rows, image.height)).contains { y in bytes[(y * image.width + x) * 4 + 3] > 60 }
+            }
+            return CGFloat(last ?? 0) / 2
+        }
+        let title = Text("Diffraction (CBED)").font(.headline)
+        let end = try inkEnd(title.fixedSize().padding(.leading, 8), limit: 400)
+        XCTAssertGreaterThan(end, 100, "precondition: the title alone is drawn")
+
+        let bare = AppState(), withControls = AppState()
+        let pattern = DiffractionPattern(qy: 32, qx: 32, pixels: [Float](repeating: 5, count: 1024))
+        withControls.currentPattern = pattern
+        withControls.meanPattern = pattern
+        for (name, state) in [("alone", bare), ("beside the pattern's source", withControls)] {
+            for width: CGFloat in [250, 277, 365, 500, 900] {
+                let pane = DiffractionPane().environment(state).environment(AppPreferences()).frame(width: width, height: 300)
+                XCTAssertEqual(try inkEnd(pane, limit: end + 4), end, accuracy: 1, "\(name), \(width) points")
+            }
+        }
     }
 
     /// Each control is a finger's target. Mutation: `paneHeaderTarget` off one of them - red.

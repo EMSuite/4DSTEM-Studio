@@ -33,7 +33,7 @@ struct ScanRegionRows: View {
                     get: { Double(appState.realSpaceRadius) },
                     set: { appState.realSpaceRadius = Float($0) }
                 ),
-                in: 1...Double(max(d.rx, d.ry) / 2),
+                in: 1...Double(max(2, max(d.rx, d.ry) / 2)),   // a scan of one position too: 1...0 would end the app
                 format: .number.precision(.fractionLength(0)),
                 unit: "px"
             )

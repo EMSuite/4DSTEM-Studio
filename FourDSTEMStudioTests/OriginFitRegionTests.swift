@@ -60,7 +60,7 @@ final class OriginFitRegionTests: XCTestCase {
     }
 
     /// Regions that do not fix the surface are refused with the count and what to do; before, the kit's mean of them passed for a plane.
-    /// Two disks beside each other, a cross (the circle of radius 1), two columns, one row and one point.
+    /// Two disks beside each other, a cross, two columns, one row and one point.
     func testARegionThatDoesNotFixTheSurfaceIsRefused() throws {
         func fit(_ function: OriginFitFunction, _ inside: (_ column: Int, _ row: Int) -> Bool) throws -> OriginRegionFit? {
             let region = (0..<Self.count).map { inside($0 % Self.width, $0 / Self.width) }
@@ -72,7 +72,7 @@ final class OriginFitRegionTests: XCTestCase {
         XCTAssertEqual(try fit(.plane) { $0 < 4 && $1 < 4 }?.positions, 16)
         XCTAssertThrowsError(try fit(.parabola, cross)) {
             XCTAssertEqual($0.localizedDescription, "The origin could not be fitted: the ROI's 5 usable positions do not fix a parabola. "
-                + "Make the ROI larger, or choose a simpler Origin fit.")
+                + "Make the ROI larger.")
         }
         XCTAssertNotNil(try fit(.plane) { column, row in column < 2 && row < 9 })
         XCTAssertThrowsError(try fit(.parabola) { column, row in column < 2 && row < 9 }, "two columns fix no curvature across them")
@@ -81,6 +81,17 @@ final class OriginFitRegionTests: XCTestCase {
         XCTAssertThrowsError(try fit(.constant) { $0 == 3 && $1 == 3 }) {
             XCTAssertEqual($0.localizedDescription, "The origin could not be fitted: the ROI's one usable position does not fix "
                 + "a constant origin. Make the ROI larger.")
+        }
+        XCTAssertThrowsError(try OriginCalibration.fitOriginTrimmedOrRefuse(
+            measuredX: [8], measuredY: [8], width: 1, height: 1, fitFunction: .plane, region: [true])) {
+            XCTAssertTrue($0.localizedDescription.hasSuffix("The scan has one position: set Fit over to Whole scan."), $0.localizedDescription)
+        }
+        // On a line scan no region is large enough.
+        XCTAssertThrowsError(try OriginCalibration.fitOriginTrimmedOrRefuse(
+            measuredX: (0..<20).map(Float.init), measuredY: [Float](repeating: 8, count: 20), width: 20, height: 1, fitFunction: .plane,
+            region: (0..<20).map { $0 < 12 })) {
+            XCTAssertTrue($0.localizedDescription.hasSuffix("do not fix a plane. The scan is only one position across: set Origin fit to Constant."),
+                          $0.localizedDescription)
         }
     }
 
@@ -120,7 +131,7 @@ final class OriginFitRegionTests: XCTestCase {
         XCTAssertEqual(calibration.origin?.regionFit?.positions, 135)
         XCTAssertTrue(calibration.originFitIsSane)
         func detail() throws -> String {
-            try XCTUnwrap(CalibrationReadinessReport.make(calibration: calibration, provenance: CalibrationProvenance())
+            try XCTUnwrap(CalibrationReadinessReport.make(calibration: calibration, provenance: CalibrationProvenance(), locale: Locale(identifier: "en_US"))
                 .items.first { $0.kind == .originProbe }).detail
         }
         var text = try detail()
@@ -130,7 +141,19 @@ final class OriginFitRegionTests: XCTestCase {
         XCTAssertFalse(calibration.originFitIsSane, "2.5 px uncertain at the far corner against a 2 px probe")
         text = try detail()
         XCTAssertTrue(text.contains("make the ROI larger"), text)
-        XCTAssertTrue(try XCTUnwrap(calibration.originFitRefusal).contains("uncertain by up to 2.5 px"))
+        XCTAssertTrue(try XCTUnwrap(calibration.originFitRefusal).contains("its standard error reaches 2.5 px, more than the 2 px allowed"))
+        XCTAssertFalse(try XCTUnwrap(calibration.originFitRefusal).contains("simpler"), "a constant fitted to a corner passes and is off by the whole descan")
+
+        // A Friedel run's origin is judged by its own 1 px, not by a probe radius that means little under a beam stop.
+        calibration.origin?.regionFit = OriginRegionFit(positions: 5, rmsResidual: 0.1, largestError: 1.5)
+        XCTAssertTrue(calibration.originFitIsSane)
+        text = try detail()
+        XCTAssertTrue(text.contains("Standard error up to\u{00A0}1.5\u{00A0}px over the scan, if the chosen Origin fit holds outside the ROI"), text)
+        calibration.origin?.measuredByFriedel = true
+        XCTAssertFalse(calibration.originFitIsSane)
+        XCTAssertTrue(try XCTUnwrap(calibration.originFitRefusal).contains("more than the 1 px allowed"))
+        calibration.probeRadius = nil
+        XCTAssertFalse(calibration.originFitIsSane, "the 1 px holds without a probe radius")
 
         calibration.origin?.regionFit = nil
         XCTAssertGreaterThan(try XCTUnwrap(calibration.origin?.rmsResidual), 2)

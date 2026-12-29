@@ -55,6 +55,7 @@ final class AnalysisSettingsPerDatasetTests: XCTestCase {
     /// Every family off its defaults.
     private func setEverySetting(of state: AppState) {
         state.calibrationSession.originFitFunction = .parabola
+        state.calibrationSession.originFitScope = .selectedRegion
         state.calibrationSession.originMethod = .friedel
         state.calibrationSession.probeRadiusSource = .meanPattern
         state.learnedDetection.detectorClass = .learned
@@ -91,7 +92,7 @@ final class AnalysisSettingsPerDatasetTests: XCTestCase {
     private func differences(_ state: AppState, from expected: AppState) -> [String] {
         func calibration(_ s: AppState) -> [String] {
             let c = s.calibrationSession
-            return ["\(c.originFitFunction)", "\(c.originMethod)", "\(c.probeRadiusSource)"]
+            return ["\(c.originFitFunction)", "\(c.originFitScope)", "\(c.originMethod)", "\(c.probeRadiusSource)"]
         }
         func strain(_ s: AppState) -> [String] {
             let p = s.strain
@@ -174,9 +175,7 @@ final class AnalysisSettingsPerDatasetTests: XCTestCase {
     /// The new dataset's own session file wins over the reset, and only for what it records.
     /// Mutation: the reset moved after `loadSessionSnapshot` in `activate`.
     func testTheSessionOfTheNewDatasetWinsOverTheReset() async throws {
-        let suite = "mac4dstem.tests.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        addTeardownBlock { UserDefaults().removePersistentDomain(forName: suite) }
+        let defaults = MemoryDefaults()
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("AnalysisSettingsPerDataset-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

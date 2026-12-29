@@ -12,47 +12,6 @@ import DSTEMCore
 import DSTEMSession
 @testable import FourDSTEMStudio
 
-/// A small source whose root voltage attribute is whatever the test says (nil = the format has none).
-actor VoltageFixtureSource: FourDDataSource {
-    static let descriptor = DatasetDescriptor(
-        filePath: "/synthetic/voltage-fixture.h5", datasetPath: "/data",
-        shape: [2, 3, 4, 6], dtypeDescription: "float32", chunkShape: nil
-    )
-    private let voltage: Double?
-
-    init(voltage: Double?) { self.voltage = voltage }
-
-    func discoverPrimaryDataset() throws -> DatasetDescriptor { Self.descriptor }
-    nonisolated func loadPushdown(for view: LoadView) -> LoadPushdown { .none }
-
-    func readPattern(_ view: LoadView, ry: Int, rx: Int) throws -> [Float] {
-        let d = view.descriptor
-        var pixels = [Float](repeating: 0, count: d.qy * d.qx)
-        for qy in 0..<d.qy { for qx in 0..<d.qx { pixels[qy * d.qx + qx] = Float(ry * 7 + rx * 3 + qy * 5 + qx) } }
-        return pixels
-    }
-
-    func readScanRow(_ view: LoadView, ry: Int) throws -> [Float] {
-        var row = [Float]()
-        for x in 0..<view.descriptor.rx { row += try readPattern(view, ry: ry, rx: x) }
-        return row
-    }
-
-    func readScanTile(_ view: LoadView, yRange: Range<Int>) throws -> FourDScanTile {
-        var pixels = [Float]()
-        for y in yRange { pixels += try readScanRow(view, ry: y) }
-        return FourDScanTile(
-            yRange: yRange, scanWidth: view.descriptor.rx,
-            detectorHeight: view.descriptor.qy, detectorWidth: view.descriptor.qx, pixels: pixels
-        )
-    }
-
-    func readDoubleAttribute(_ name: String, onObjectPath path: String) -> Double? {
-        name == AcceleratingVoltage.attributeName && path == "/" ? voltage : nil
-    }
-    func pixelCalibration() -> PixelCalibration? { nil }
-}
-
 @MainActor
 final class BeamVoltageAttributeTests: XCTestCase {
 
@@ -76,9 +35,7 @@ final class BeamVoltageAttributeTests: XCTestCase {
     }
 
     private func makeState() throws -> AppState {
-        let suite = "mac4dstem.tests.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        addTeardownBlock { UserDefaults().removePersistentDomain(forName: suite) }
+        let defaults = MemoryDefaults()
         return AppState(sessionSidecar: SessionSidecarLocator(defaults: defaults))
     }
 

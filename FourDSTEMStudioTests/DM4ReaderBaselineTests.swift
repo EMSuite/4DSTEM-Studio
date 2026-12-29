@@ -311,6 +311,30 @@ final class DM4ReaderBaselineTests: XCTestCase {
         }
     }
 
+    /// A scan whose array holds less than its dimensions state (a copy that was stopped): the file is incomplete, not without a datacube
+    /// (#605), unless another object of it is whole. Mutation: the `truncated` catch in `openCube` dropped: `noDatacube`, red.
+    func testAScanThatStatesMoreThanItHoldsIsCalledIncomplete() async throws {
+        func object(rows: Int32) -> Node {
+            .group("", [.group("ImageData", [
+                .int("DataType", 10),
+                .group("Dimensions", [4, 4, 3, rows].enumerated().map { .int("\($0.offset)", $0.element) }),
+                .array("Data", elementType: 4, count: 4 * 4 * 3 * 2, bytes: Self.pixels("uint16", count: 4 * 4 * 3 * 2)),
+            ])])
+        }
+        let cut = directory.appendingPathComponent("cut.dm4"), rescued = directory.appendingPathComponent("rescued.dm4")
+        try Self.file([.group("ImageList", [object(rows: 200)])]).write(to: cut)
+        try Self.file([.group("ImageList", [object(rows: 200), object(rows: 2)])]).write(to: rescued)
+        do {
+            _ = try await DM4Reader(path: cut.path)
+            XCTFail("a scan of 200 rows opened from 2")
+        } catch DM4Error.truncated {
+        } catch {
+            XCTFail("refused with \(error), not as incomplete")
+        }
+        let whole = try await DM4Reader(path: rescued.path).discoverPrimaryDataset()
+        XCTAssertEqual(whole.shape, [2, 3, 4, 4])
+    }
+
     func testRefusalsKeepTheirKinds() async throws {
         var results = [String: [String: Any]]()
         func kind(_ name: String, _ data: Data) async throws {

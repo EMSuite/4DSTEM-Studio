@@ -12,13 +12,14 @@ final class BraggPeakOriginTests: XCTestCase {
         (x: 47 + 0.10 * Float(c) - 0.05 * Float(r), y: 45 + 0.08 * Float(r) + 0.04 * Float(c))
     }
 
-    private static func vectors(emptyAt empty: Int? = nil) -> BraggVectors {
+    private static func vectors(emptyAt empty: Int? = nil, movedFromColumn moved: Int = .max) -> BraggVectors {
         var peaks: [[BraggPeak]] = []
         for r in 0..<rows {
             for c in 0..<columns {
                 let k = r * columns + c
                 guard k != empty else { peaks.append([]); continue }
-                let o = beam(r, c)
+                var o = beam(r, c)
+                if c >= moved { o.x += 3 }   // a particle moves the whole pattern there
                 var list: [BraggPeak] = []
                 for i in -2...2 {
                     for j in -2...2 {
@@ -55,6 +56,35 @@ final class BraggPeakOriginTests: XCTestCase {
         let want = Self.beam(20 / Self.columns, 20 % Self.columns)
         XCTAssertEqual(maps.fittedX[20], want.x, accuracy: 1e-3)
         XCTAssertEqual(maps.fittedY[20], want.y, accuracy: 1e-3)
+    }
+
+    /// #452: with the right third of the scan on a particle that moves the pattern by 3 px, the fit over the left columns gives the
+    /// beam's plane everywhere. Red before: there was no region, and the plane over the whole scan is over 1 px off.
+    func testARegionLeavesTheMovedPatternsOutOfTheFit() throws {
+        let vectors = Self.vectors(movedFromColumn: 6)
+        func largestError(_ maps: OriginMaps) -> Float {
+            (0..<(Self.rows * Self.columns)).map { k in
+                let want = Self.beam(k / Self.columns, k % Self.columns)
+                return hypot(maps.fittedX[k] - want.x, maps.fittedY[k] - want.y)
+            }.max() ?? .nan
+        }
+        let whole = try OriginCalibration.fromBraggPeaks(vectors, qy: Self.qy, qx: Self.qx)
+        XCTAssertGreaterThan(largestError(whole), 1, "fixture")
+        XCTAssertNil(whole.regionFit)
+
+        let region = (0..<(Self.rows * Self.columns)).map { $0 % Self.columns < 6 }
+        let maps = try OriginCalibration.fromBraggPeaks(vectors, qy: Self.qy, qx: Self.qx, region: region)
+        XCTAssertLessThan(largestError(maps), 1e-3)
+        XCTAssertEqual(maps.regionFit?.positions, 6 * Self.rows)
+        XCTAssertLessThan(try XCTUnwrap(maps.rmsResidual), 1e-3)
+        XCTAssertLessThan(try XCTUnwrap(maps.regionFit?.largestError), 1e-2)
+
+        XCTAssertThrowsError(try OriginCalibration.fromBraggPeaks(vectors, qy: Self.qy, qx: Self.qx, region: region.map { _ in false }))
+        XCTAssertThrowsError(try OriginCalibration.fromBraggPeaks(vectors, qy: Self.qy, qx: Self.qx, region: [true]))
+        // One scan row fixes no plane: the fit would be one of many.
+        XCTAssertThrowsError(try OriginCalibration.fromBraggPeaks(vectors, qy: Self.qy, qx: Self.qx, region: region.indices.map { $0 < 6 })) {
+            XCTAssertTrue($0.localizedDescription.contains("do not fix a plane"), $0.localizedDescription)
+        }
     }
 
     /// #575: the mean origin and the fit residual of a large scan are sums of a million numbers. Red before: summed in Float32,

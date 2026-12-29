@@ -23,10 +23,7 @@ struct ContentView: View {
     @State private var showImporter = false
     @State private var showExportSheet = false
 
-    private var datasetTypes: [UTType] {
-        FileRouting.openPanelExtensions
-            .compactMap { UTType(filenameExtension: $0) }
-    }
+    private var datasetTypes: [UTType] { FileRouting.openPanelTypes }
 
     var body: some View {
         ShellWindow(
@@ -62,6 +59,7 @@ struct ContentView: View {
         )) { pending in
             LoadConfigurator(pending: pending)
                 .environment(appState)
+                .runInterruptionDialogOnSheet(appState)
         }
         .sheet(isPresented: $showExportSheet) {
             if let descriptor = appState.descriptor {
@@ -70,7 +68,7 @@ struct ContentView: View {
             }
         }
         .alert(
-            "Something went wrong",
+            appState.errorTitle,
             isPresented: Binding(
                 get: { appState.errorMessage != nil },
                 set: { if !$0 { appState.errorMessage = nil } }
@@ -126,7 +124,7 @@ struct ContentView: View {
                 }
             }
         case .failure(let error):
-            appState.present(error)
+            appState.presentOpenFailure(error)
         }
         appState.configureOnOpen = false
     }

@@ -564,15 +564,13 @@ final class FitAnywayRestoresOnReopenTests: XCTestCase {
     }
 
     /// Save `saved` (with `lineage`, or a lineage-less record) beside the demo
-    /// cube and reopen it.
-    private func reopen(saved: PixelCalibration, lineage: SessionLineage?) async throws -> AppState {
-        let suite = "mac4dstem.tests.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        addTeardownBlock { UserDefaults().removePersistentDomain(forName: suite) }
+    /// cube and reopen it, on `view` both times.
+    private func reopen(saved: PixelCalibration, lineage: SessionLineage?, on view: LoadSpecification = .fullExtent) async throws -> AppState {
+        let defaults = MemoryDefaults()
         let locator = SessionSidecarLocator(defaults: defaults)
         let source = DemoFourDDataSource()
         let sourceDescriptor = try await source.discoverPrimaryDataset()
-        let d = try LoadView(source: sourceDescriptor, specification: .fullExtent).descriptor
+        let d = try LoadView(source: sourceDescriptor, specification: view).descriptor
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("FitAnywayRestore-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -589,12 +587,12 @@ final class FitAnywayRestoresOnReopenTests: XCTestCase {
         }
         try BraggVectorEMDWriter.mergeCalibration(
             saved, qWidth: d.qx, qHeight: d.qy, to: sidecar,
-            loadSpecification: .fullExtent, replayRecord: record)
+            loadSpecification: view, replayRecord: record)
 
         let state = AppState(sessionSidecar: locator)
         let load = state.beginDatasetLoading("Reopening source…")
         await state.activate(descriptor: sourceDescriptor, reader: source,
-                             specification: .fullExtent, runInitialAnalysis: false)
+                             specification: view, runInitialAnalysis: false)
         state.finishDatasetLoading(owner: load)
         return state
     }
@@ -655,6 +653,95 @@ final class FitAnywayRestoresOnReopenTests: XCTestCase {
         XCTAssertEqual(node?.parameters["fit_rms_px"], "1.8")
         let again = try await reopen(saved: saved, lineage: state.replay.lineage).braggQualityReasons(originKind: .recordedMean)
         XCTAssertTrue(again.contains { $0.contains("origin is flagged") }, "\(again)")
+    }
+
+    /// The detector cut at column 2, row 4 and binned by 2.
+    private var reduced: LoadSpecification {
+        var view = LoadSpecification()
+        view.detectorCrop = AxisCrop(yOffset: 4, xOffset: 2, height: 56, width: 56)
+        view.detectorBin = 2
+        return view
+    }
+
+    /// #577: a session made on the whole detector is reopened binned and cropped and saved there. The run that measured the origin
+    /// still says x 32, y 33 of the whole detector, the saved centre is x 14.75, y 14.25 of the reduced one: the same place, so the
+    /// flag stays. Before, the two never matched and a centre by hand came back as measured. Mutation: the centres compared as
+    /// they stand - red; the crop or the bin left out - red.
+    func testAnOriginMeasuredOnTheWholeDetectorKeepsItsFlagInAReducedSession() async throws {
+        let saved = PixelCalibration(qx0Mean: 14.25, qy0Mean: 14.75)   // py4DSTEM's qx0 is the app's y
+        func reasons(_ parameters: [String: String]) async throws -> [String] {
+            let node = ["origin_x_px": "32.0", "origin_y_px": "33.0"].merging(parameters) { $1 }
+            let state = try await reopen(saved: saved, lineage: originLineage(node), on: reduced)
+            XCTAssertEqual(state.calibrationSession.calibration.recordedOriginX, 14.75, "precondition: the origin came back")
+            return state.braggQualityReasons(originKind: .recordedMean)
+        }
+        let byHand = try await reasons(["method": "manual"])
+        XCTAssertTrue(byHand.contains { $0.contains("set by hand") }, "\(byHand)")
+        let scattered = try await reasons(["method": "centreOfMass", "fit_rms_px": "1.8"])
+        XCTAssertTrue(scattered.contains { $0.contains("origin is flagged") }, "\(scattered)")
+        // x 14.75, y 14.25 of the WHOLE detector is another place, though the numbers are the same.
+        let elsewhere = try await reasons(["method": "manual", "origin_x_px": "14.75", "origin_y_px": "14.25"])
+        XCTAssertEqual(elsewhere, [])
+    }
+
+    /// #577: in that session a centre by hand, then Restore: the run goes back into the record as it was, scatter, centre and the
+    /// frame they are in, so the next reopen still knows the flag. Mutation: Restore writes "restored", or the run's numbers under
+    /// the reduced frame - red.
+    func testARestoredOriginOfAnotherFrameKeepsItsRun() async throws {
+        let saved = PixelCalibration(qx0Mean: 14.25, qy0Mean: 14.75)
+        let run = ["method": "centreOfMass", "fit_rms_px": "1.8", "origin_x_px": "32.0", "origin_y_px": "33.0"]
+        let state = try await reopen(saved: saved, lineage: originLineage(run), on: reduced)
+        state.setManualOrigin(x: 20, y: 21)
+        state.restoreFittedOrigin()
+        XCTAssertEqual(state.calibrationSession.calibration.recordedOriginX, 14.75)
+        let node = state.replay.lineage.activeNodes().last { $0.kind == "calibration_origin" }
+        XCTAssertEqual(node?.parameters, run)
+        XCTAssertEqual(node?.frame, SessionLineage.Frame())
+        let again = try await reopen(saved: saved, lineage: state.replay.lineage, on: reduced).braggQualityReasons(originKind: .recordedMean)
+        XCTAssertTrue(again.contains { $0.contains("origin is flagged") }, "\(again)")
+    }
+
+    /// #617: an origin measured on the whole scan, then saved on a part of it. The part's centre is another number than the run's, so
+    /// the maps speak: they scatter by 1.4 px about their fit. Origins from Bragg peaks are not judged by that limit, nor are good
+    /// maps flagged. On the whole scan such maps belong to another origin, a file's for one, and nobody judged that. In a session
+    /// binned by 2 the same scatter is half as many pixels. Mutation: only the run whose centre matches asked - red; the method, the
+    /// part of the scan or the bin not asked - red.
+    func testAnOriginSavedOnAPartOfTheScanKeepsItsFlag() async throws {
+        var part = LoadSpecification()
+        part.scanCrop = AxisCrop(yOffset: 0, xOffset: 0, height: 4, width: 4)
+        func reasons(_ method: String, scatter: Double, on view: LoadSpecification) async throws -> [String] {
+            let bin = Double(view.detectorBin), centre = (row: 31 / bin, column: 30 / bin), side = view.scanCrop?.width ?? 12
+            var saved = PixelCalibration(qx0Mean: centre.row, qy0Mean: centre.column)
+            saved.probeSemiangle = 4
+            let sign = (0..<side * side).map { $0.isMultiple(of: 2) ? 1.0 : -1.0 }
+            saved.originMaps = PixelOriginMaps(
+                shape: [side, side], fittedQX: sign.map { _ in centre.row }, fittedQY: sign.map { _ in centre.column },
+                measuredQX: sign.map { centre.row + $0 * scatter / bin }, measuredQY: sign.map { centre.column + $0 * scatter / bin })
+            let run = ["method": method, "fit_rms_px": "1.8", "origin_x_px": "32.0", "origin_y_px": "33.0"]
+            let state = try await reopen(saved: saved, lineage: originLineage(run), on: view)
+            XCTAssertEqual(state.calibrationSession.calibration.originProvenance, .sessionMaps, "precondition: the maps came back")
+            return state.braggQualityReasons(originKind: .fittedMaps)
+        }
+        let scattered = try await reasons("centreOfMass", scatter: 1, on: part)
+        XCTAssertTrue(scattered.contains { $0.contains("origin is flagged") }, "\(scattered)")
+        let good = try await reasons("centreOfMass", scatter: 0.1, on: part)
+        XCTAssertFalse(good.contains { $0.contains("origin is flagged") }, "\(good)")
+        let bragg = try await reasons("bragg_peaks", scatter: 1, on: part)
+        XCTAssertFalse(bragg.contains { $0.contains("origin is flagged") }, "\(bragg)")
+        let whole = try await reasons("centreOfMass", scatter: 1, on: .fullExtent)
+        XCTAssertFalse(whole.contains { $0.contains("origin is flagged") }, "\(whole)")
+        part.detectorBin = 2
+        let binned = try await reasons("centreOfMass", scatter: 1, on: part)
+        XCTAssertTrue(binned.contains { $0.contains("origin is flagged") }, "\(binned)")
+    }
+
+    /// #577 for the ellipse: the axes were fitted in pixels of the whole detector and saved in binned ones.
+    /// Mutation: the axes compared as they stand - red.
+    func testAFitAnywayEllipseKeepsItsMarkInAReducedSession() async throws {
+        let state = try await reopen(
+            saved: PixelCalibration(ellipseA: a / 2, ellipseB: b / 2, ellipseTheta: theta),
+            lineage: lineage([(ellipseParameters(a: a, b: b, theta: theta, source: "fitAnyway"), 1)]), on: reduced)
+        XCTAssertEqual(state.calibrationSession.provenance.ellipse, .fitAnyway)
     }
 
     private var savedEllipse: PixelCalibration {

@@ -64,7 +64,7 @@ final class SessionSidecarLocatorTests: XCTestCase {
 
     /// **The regression test for the warm-cache defect.** Before S1 the cache
     /// was consulted before the descriptor was looked at
-    /// (`ResultExport.swift:81`, `if let scopedSessionSidecarURL { return ... }`),
+    /// (`if let scopedSessionSidecarURL { return ... }`),
     /// so once ANY dataset's bookmark resolved, every later dataset was handed
     /// that same sidecar — one cube's results written into another cube's
     /// companion. Removing the `scoped.sourcePath == path` test in
@@ -202,11 +202,7 @@ final class SessionSidecarLocatorTests: XCTestCase {
     /// was read out of the old container's plist to establish the cause). This
     /// pins persistence end to end: store, forget everything, resolve again.
     func testAStoredBookmarkIsFoundAgainByAFreshLocator() throws {
-        let suite = "mac4dstem.tests.\(UUID().uuidString)"
-        guard let defaults = UserDefaults(suiteName: suite) else {
-            return XCTFail("could not make a scratch defaults suite")
-        }
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = MemoryDefaults()
 
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)

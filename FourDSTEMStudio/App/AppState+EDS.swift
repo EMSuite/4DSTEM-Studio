@@ -16,7 +16,7 @@ extension AppState {
     /// The session reports to the window's status line and error presentation; set once (`wireSpectroscopyOperations`).
     func wireEDS() {
         edx.onEvent = { [weak self] in self?.statusText = $0 }
-        edx.onFailure = { [weak self] in self?.present($0) }
+        edx.onFailure = { [weak self] in self?.presentOpenFailure($0) }   // the session calls it for its Open alone
     }
 
     /// The typed thickness is the specimen's, so another file's spectrum image starts without one (#538): kept, it would

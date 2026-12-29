@@ -15,7 +15,7 @@ final class PreviewProvider: QLPreviewProvider, QLPreviewingController {
         let url = request.fileURL
         let summary = try Peek.summary(url: url)
         let frame = try? Peek.thumbnailFrame(url: url, maxPixels: 720)
-        guard let png = await QuickLookCard.pngData(summary: summary, frame: frame, fileName: url.lastPathComponent) else {
+        guard let png = QuickLookCard.pngData(summary: summary, frame: frame, fileName: url.lastPathComponent) else {
             throw CocoaError(.fileReadUnknown)
         }
         return QLPreviewReply(dataOfContentType: .png, contentSize: QuickLookCard.contentSize) { _ in png }

@@ -196,8 +196,10 @@ final class DetectorTrainingFlowTests: XCTestCase {
         bundled = session.replayParameters(for: .learned)
         XCTAssertNil(bundled["learned_model_origin"])
         XCTAssertNil(bundled["learned_model_parent_sha256"])
+        #if !SWIFT_PACKAGE   // the app carries the bundled model, the package does not
         XCTAssertEqual(bundled["learned_model_sha256"], try? LearnedDiskDetector.sha256(ofAsset: XCTUnwrap(LearnedDiskDetector.bundledAssetURL())),
                        "the bundled model's identity is read from its files, as a stored model's is from its record")
+        #endif
     }
 
     /// The disks' staleness signature asks `replayParameters(for:)` with no run model. Before the bundled model
@@ -207,6 +209,9 @@ final class DetectorTrainingFlowTests: XCTestCase {
     /// model's comes from its record; the run's own model still wins at record time.
     @MainActor
     func testTheSignatureNamesTheBundledModelBeforeItLoads() throws {
+        #if SWIFT_PACKAGE
+        throw XCTSkip("the app carries the bundled model, the package does not")
+        #else
         let bundledURL = try XCTUnwrap(LearnedDiskDetector.bundledAssetURL(), "the test host carries the bundled model")
         let bundledSHA = try LearnedDiskDetector.sha256(ofAsset: bundledURL)
         let session = LearnedDetectionSession()
@@ -224,6 +229,7 @@ final class DetectorTrainingFlowTests: XCTestCase {
         // One with no known hash names none, rather than borrowing the bundled one.
         session.selectModel(.init(packageURL: URL(fileURLWithPath: "/tmp/y.mlpackage")))
         XCTAssertEqual(session.replayParameters(for: .learned)["learned_model_sha256"], "")
+        #endif
     }
 
     @MainActor

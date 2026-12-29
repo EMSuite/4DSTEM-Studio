@@ -8,9 +8,9 @@
 	     after the change by reading the BUILT Info.plist, not assumed.
 
 	     The extensions mirror `ContentView.datasetTypes` exactly, minus
-	     `raw` and `xml`: those are too generic to claim, and declaring them
-	     would put mac4DSTEM in the Open With menu of every XML file on the
-	     machine. LSHandlerRank Alternate throughout — the app never takes a
+	     `raw`, `xml` and `mrc`: those are too generic to claim, and declaring
+	     them would put mac4DSTEM in the Open With menu of every XML file and
+	     every MRC image on the machine. LSHandlerRank Alternate throughout — the app never takes a
 	     format away from whatever already owns it. Until 2026-09-09 no
 	     document type was declared at all, so a .h5 could not be opened by
 	     double-click, the app was absent from Open With, and the window had
@@ -40,6 +40,42 @@
 				</array>
 			</dict>
 		</dict>
+		<!-- HyperSpy's .zspy is a folder of small files, or the same packed in one zip archive. The folder is a package: the Finder and
+		     the open panel then show it as one item (a right click still shows its contents). -->
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>org.hyperspy.zspy</string>
+			<key>UTTypeDescription</key>
+			<string>HyperSpy signal</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>zspy</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>org.hyperspy.zspy-folder</string>
+			<key>UTTypeDescription</key>
+			<string>HyperSpy signal</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>com.apple.package</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>zspy</string>
+				</array>
+			</dict>
+		</dict>
 	</array>
 	<key>CFBundleDocumentTypes</key>
 	<array>
@@ -59,6 +95,21 @@
 				<string>dm4</string>
 				<string>dm3</string>
 				<string>mib</string>
+				<string>blo</string>
+				<string>npy</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>HyperSpy signal</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>org.hyperspy.zspy</string>
+				<string>org.hyperspy.zspy-folder</string>
 			</array>
 		</dict>
 		<!-- Companion files (mac4DSTEM#120): a .mib's .hdr, an EMPAD .xml/.raw pair. NSIsRelatedItemType lets the sandboxed

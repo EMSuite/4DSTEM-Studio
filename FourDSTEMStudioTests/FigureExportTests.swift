@@ -1,4 +1,5 @@
 import ShellLayout
+import ShellMetal
 import AppKit
 import ImageIO
 import PDFKit
@@ -325,7 +326,7 @@ final class FigureExportTests: XCTestCase {
     // MARK: the window's panels
 
     private func windowWithPatternAndResult() -> AppState {
-        let state = AppState()
+        let state = AppState(preferences: AppPreferences(defaults: MemoryDefaults()))
         state.publishProduct(kind: "virtual_annulus", displayName: "Virtual image", valueUnits: "intensity",
                              payload: .scalar(FloatImage(width: 12, height: 10, pixels: (0..<120).map(Float.init))))
         state.currentPattern = DiffractionPattern(qy: 32, qx: 32, pixels: [Float](repeating: 5, count: 1024))   // flat: no yellow of its own under the viridis colormap
@@ -410,13 +411,100 @@ final class FigureExportTests: XCTestCase {
     func testTheFigureOfAWindow() throws {
         let state = windowWithPatternAndResult()
         let ids: Set<String> = [FigureChoice.resultID, FigureChoice.patternID]
-        let plan = FigureLayout.plan(state.figurePanels(chosen: ids).map { ($0.label, $0.image.width, $0.image.height) })
+        let plan = FigureRendering.plan(state.figurePanels(chosen: ids))
         for s in [1, 2, 3] {
             let made = try state.figureImage(chosen: ids, scale: s)
             XCTAssertEqual(made.panels.count, 2)
             XCTAssertEqual(made.image.width, Int(plan.size.width) * s); XCTAssertEqual(made.image.height, Int(plan.size.height) * s)
         }
         XCTAssertThrowsError(try state.figureImage(chosen: [], scale: 1)) { XCTAssertEqual($0.localizedDescription, "Pick at least one image for the figure.") }
+    }
+
+    /// #415: each panel carries its colour scale right of the image: the strip's top is the top of its colormap, its bottom the bottom,
+    /// at any scale and in the PDF, and it stays inside the figure and off the next panel. Red before: no key, black there.
+    func testEachPanelOfAWindowCarriesItsColourScale() throws {
+        let state = windowWithPatternAndResult()
+        let ids: Set<String> = [FigureChoice.resultID, FigureChoice.patternID]
+        let panels = state.figurePanels(chosen: ids)
+        let plan = FigureRendering.plan(panels)
+        guard case .colorbar(let bar)? = panels[0].key, case .colorbar(let intensity)? = panels[1].key else { return XCTFail("a panel has no colour scale") }
+        XCTAssertEqual(bar.low, 0); XCTAssertEqual(bar.high, 119); XCTAssertEqual(bar.units, "intensity")
+        XCTAssertEqual(intensity.units, state.patternIntensityLabel)
+        let first = plan.cells[0].imageRect, second = plan.cells[1].imageRect
+        XCTAssertGreaterThanOrEqual(second.minX, first.maxX + FigurePanelKey.gap + bar.textWidth, "the scale stands between the panels")
+        let lut = Colormaps.lutRGBA(state.resultPresentation.resultColormap, count: 256)
+        func check(_ r: Raster, _ s: CGFloat, _ what: String) {
+            let x = Int((first.maxX + FigurePanelKey.gap + 7) * s)
+            for (y, i) in [(first.minY + 1, 255), (first.maxY - 17 - 1.5, 0)] {
+                let seen = r.rgb(x, Int(y * s))
+                let want = (Int(lut[4 * i]), Int(lut[4 * i + 1]), Int(lut[4 * i + 2]))
+                XCTAssertTrue(abs(seen.r - want.0) < 14 && abs(seen.g - want.1) < 14 && abs(seen.b - want.2) < 14, "\(what) row \(i): \(seen), not \(want)")
+            }
+        }
+        for s in [1, 2] { check(raster(try state.figureImage(chosen: ids, scale: s).image), CGFloat(s), "\(s)x") }
+        check(try raster(pdf: state.figurePDF(chosen: ids).data, scale: 2), 2, "PDF")
+    }
+
+    /// The strip and the "no data" swatch carry the bytes the map itself has for the same value: a strip 256 pt high has one row per
+    /// step of the colormap. Mutation: a colour made in another colour space than the map's image - red.
+    func testTheColourScaleHasTheMapsOwnBytes() throws {
+        let height = 300
+        let ctx = try XCTUnwrap(CGContext(data: nil, width: 80, height: height, bitsPerComponent: 8, bytesPerRow: 320,
+                                          space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: false)
+        FigureColorbar(low: 0, high: 1, units: "", colormap: .viridis, masksNoData: true)
+            .draw(bar: NSRect(x: 0, y: 20, width: 14, height: 256), unitsWidth: 62)
+        NSGraphicsContext.restoreGraphicsState()
+        let drawn = raster(try XCTUnwrap(ctx.makeImage()))
+        let map = AppState.applyColormap([0, 0.25, 0.5, 0.75, 1, -1], colormap: .viridis, lo: 0, hi: 1, gamma: 1)
+        for (i, value) in [0, 0.25, 0.5, 0.75, 1].enumerated() {
+            let seen = drawn.rgb(5, height - 1 - (20 + Int((value * 255).rounded())))
+            let want = (Int(map[4 * i]), Int(map[4 * i + 1]), Int(map[4 * i + 2]))
+            XCTAssertTrue(abs(seen.r - want.0) <= 2 && abs(seen.g - want.1) <= 2 && abs(seen.b - want.2) <= 2, "\(value): \(seen), not \(want)")
+        }
+        let swatch = drawn.rgb(5, height - 1 - (20 + 256 + 5 + 5))
+        XCTAssertTrue(abs(swatch.r - Int(map[20])) <= 1 && abs(swatch.g - Int(map[21])) <= 1 && abs(swatch.b - Int(map[22])) <= 1, "no data: \(swatch)")
+    }
+
+    /// While the ACOM region reference is shown, the export's colours, key, name and unit are the reference's, not those of the result
+    /// kept behind it. Red before: the pixels took the kept result's diverging map and clipped window.
+    func testTheRegionReferenceIsExportedInItsOwnColours() throws {
+        let state = AppState()
+        state.navigation.workspaceArea = .map
+        state.navigation.analysisMode = .acom
+        state.scanNavigationImage = FloatImage(width: 4, height: 2, pixels: (0..<8).map(Float.init))
+        state.acomSession.scope = .selectedRegion
+        state.acomSession.regionSelectionActive = true
+        state.publishProduct(kind: "strain_xx", displayName: "Kept result", valueUnits: "strain",
+                             payload: .scalar(FloatImage(width: 4, height: 2, pixels: (0..<8).map { Float($0) - 4 })))
+        state.resultPresentation.resultColormap = .rdbu
+        state.resultPresentation.displayRangeLo = 0.4; state.resultPresentation.displayRangeHi = 0.6
+        XCTAssertTrue(state.showsACOMRegionReference)
+        let panel = try XCTUnwrap(state.figurePanels(chosen: [FigureChoice.resultID]).first)
+        XCTAssertEqual(panel.label, state.displayedResultName)
+        guard case .colorbar(let bar)? = panel.key else { return XCTFail("no colour scale") }
+        XCTAssertEqual(bar.low, 0); XCTAssertEqual(bar.high, 7); XCTAssertEqual(bar.units, "intensity"); XCTAssertEqual(bar.colormap, .viridis)
+        let lut = Colormaps.lutRGBA(.viridis, count: 256), pixels = raster(panel.image)
+        for (x, y, i) in [(0, 0, 0), (3, 1, 255)] {
+            let seen = pixels.rgb(x, y)
+            XCTAssertTrue(abs(seen.r - Int(lut[4 * i])) < 14 && abs(seen.g - Int(lut[4 * i + 1])) < 14 && abs(seen.b - Int(lut[4 * i + 2])) < 14, "(\(x), \(y)): \(seen)")
+        }
+        XCTAssertEqual(state.exportedImageProvenanceRecord()["value_units"] as? String, "intensity")
+        // An agent's scan map is the same picture. Red before: the kept result's colours and window.
+        let agent = try state.agentScanMapRGBA()
+        XCTAssertEqual(agent.width, 4); XCTAssertEqual(agent.height, 2)
+        XCTAssertEqual(Array(agent.bytes[0..<3]), Array(lut[0..<3]))
+        XCTAssertEqual(Array(agent.bytes[28..<31]), Array(lut[1020..<1023]))
+    }
+
+    /// A key wider than nothing widens its column only, and one taller than its image deepens the row. Mutation: `plan` ignores `keys`.
+    func testAKeyMakesRoomInItsColumnAndRow() {
+        let bare = FigureLayout.plan([("a", 100, 100), ("b", 100, 100)])
+        let keyed = FigureLayout.plan([("a", 100, 100), ("b", 100, 100)], keys: [CGSize(width: 90, height: 500), .zero])
+        XCTAssertEqual(keyed.cells[0], bare.cells[0], "the image and its label stay where they were")
+        XCTAssertEqual(keyed.cells[1].imageRect.minX, bare.cells[1].imageRect.minX + 90)
+        XCTAssertEqual(keyed.size, CGSize(width: bare.size.width + 90, height: bare.size.height + 100))
     }
 
     /// The figure's provenance names its panels and its scale. Mutation: the record drops the scale or the panel labels - red.
@@ -501,7 +589,7 @@ final class FigureExportTests: XCTestCase {
     func testTheWindowsFigureAsPDF() throws {
         let state = windowWithPatternAndResult()
         let ids: Set<String> = [FigureChoice.resultID, FigureChoice.patternID]
-        let plan = FigureLayout.plan(state.figurePanels(chosen: ids).map { ($0.label, $0.image.width, $0.image.height) })
+        let plan = FigureRendering.plan(state.figurePanels(chosen: ids))
         let made = try state.figurePDF(chosen: ids)
         XCTAssertEqual(made.width, Int(plan.size.width)); XCTAssertEqual(made.height, Int(plan.size.height))
         XCTAssertEqual(Array(made.data.prefix(5)), Array("%PDF-".utf8))
@@ -518,7 +606,7 @@ final class FigureExportTests: XCTestCase {
         let state = windowWithPatternAndResult()
         let ids: Set<String> = [FigureChoice.resultID, FigureChoice.patternID]
         let panels = state.figurePanels(chosen: ids)
-        let plan = FigureLayout.plan(panels.map { ($0.label, $0.image.width, $0.image.height) })
+        let plan = FigureRendering.plan(panels)
 
         state.preferences.figureFormat = .png; state.preferences.exportScale = .two
         let png = try state.figureFile(chosen: ids)

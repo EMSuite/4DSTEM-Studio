@@ -232,7 +232,8 @@ struct PhaseClaimLayer: View {
     let part: PhaseClaimOverlay.Part
 
     @State private var claims: [PhaseDiskClaim] = []
-    @State private var claimedPeakCount = 0
+    /// What `claims` were found for. They are drawn only while it is still what is on screen, so they never colour another position's disks.
+    @State private var claimedKey: Key?
     @State private var note: String?
 
     private struct Key: Equatable {
@@ -270,7 +271,7 @@ struct PhaseClaimLayer: View {
             .frame(width: box.width, height: box.height)
             .overlay {
                 if let map = appState.phaseMapping.map,
-                   !peaks.isEmpty, claims.count == peaks.count, claimedPeakCount == peaks.count {
+                   !peaks.isEmpty, claims.count == peaks.count, claimedKey == key {
                     PhaseClaimOverlay(
                         part: part,
                         peaks: peaks, claims: claims,
@@ -302,7 +303,8 @@ struct PhaseClaimLayer: View {
     }
 
     private func refresh() async {
-        claims = []; claimedPeakCount = 0; note = nil
+        claims = []; claimedKey = nil; note = nil
+        let key = self.key
         let phaseMapping = appState.phaseMapping
         guard let map = phaseMapping.map, let run = phaseMapping.lastRun,
               let descriptor = appState.descriptor,
@@ -336,11 +338,13 @@ struct PhaseClaimLayer: View {
             let calibrated = appState.calibratedBraggVectors(raw, descriptor: descriptor, positions: [scan])
             // The peaks exactly as the run was handed them (`runPhaseMappingFromStructures`: the calibrated phase scan).
             let peaks = calibrated.vectors.peaks[scan].map(\.phaseScanPosition)
-            guard let listed = PhaseMappingProduct.claimsInListOrder(
-                structureRun.claims(at: scan, peaks: peaks), matrixSlot: matrixSlot,
+            // A newer key cancels this task, and its answer is dropped.
+            let replayed = await Self.replay { structureRun.claims(at: scan, peaks: peaks) }
+            guard !Task.isCancelled, let listed = PhaseMappingProduct.claimsInListOrder(
+                replayed, matrixSlot: matrixSlot,
                 candidateSlots: slots.indices.filter { !slots[$0].isMatrix }) else { return }
             claims = listed
-            claimedPeakCount = peaks.count
+            claimedKey = key
             return
         }
         // The run's own library, kept by the product when it published: nothing
@@ -358,10 +362,21 @@ struct PhaseClaimLayer: View {
             run.matrixEntryIndex >= 0 && run.matrixEntryIndex < library.entries.count
             ? library.entries[run.matrixEntryIndex] : nil
         let peaks = calibrated.vectors.peaks[scan].map(\.phaseScanPosition)
-        claims = PhaseVectorMatcher.claims(
-            peaks: peaks, originX: origin.x, originY: origin.y,
-            invAngstromPerPixel: run.invAngstromPerPixel, settings: run.matching,
-            matrixEntry: matrixEntry, result: map.results[scan], library: library)
-        claimedPeakCount = peaks.count
+        let scale = run.invAngstromPerPixel, matching = run.matching, result = map.results[scan]
+        let found = await Self.replay {
+            PhaseVectorMatcher.claims(
+                peaks: peaks, originX: origin.x, originY: origin.y,
+                invAngstromPerPixel: scale, settings: matching,
+                matrixEntry: matrixEntry, result: result, library: library)
+        }
+        guard !Task.isCancelled else { return }
+        claims = found
+        claimedKey = key
+    }
+
+    /// The kit's replay of one position, off the main actor (#304). A replay whose position was left before it began is skipped.
+    private nonisolated static func replay(_ work: @escaping @Sendable () -> [PhaseDiskClaim]) async -> [PhaseDiskClaim] {
+        let task = Task.detached(priority: .userInitiated) { Task.isCancelled ? [] : work() }
+        return await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
     }
 }

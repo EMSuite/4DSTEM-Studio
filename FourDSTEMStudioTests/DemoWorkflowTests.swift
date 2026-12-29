@@ -1,6 +1,7 @@
 import XCTest
 import DSTEMCore
 import DiffractoCore
+import DiffractoOrientation
 
 final class DemoWorkflowTests: XCTestCase {
     func testDemoFixturePublishesAUsableOrientationPreview() async throws {

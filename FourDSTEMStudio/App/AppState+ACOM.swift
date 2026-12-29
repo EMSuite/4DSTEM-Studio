@@ -79,7 +79,6 @@ extension AppState {
         let modelRevision = model.revisionID
         let calibrated = calibratedBraggVectors(rawBragg, descriptor: descriptor)
         let epoch = datasetSession.epoch
-        let probeRadiusPixels = calibrationSession.calibration.probeRadius.map(Double.init)
         // A scale this app measured itself is not an independent prior (a wrong one would confirm itself): only a file's or a typed one counts.
         let priorScale = calibrationSession.provenance.qScale == .measuredInApp ? nil : calibrationSession.calibration.qPixelSize.flatMap {
             CalibrationUnitConversion.reciprocalInvAngstromPerPixel(value: $0, units: calibrationSession.calibration.qPixelUnits)

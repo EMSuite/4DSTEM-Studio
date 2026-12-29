@@ -190,21 +190,17 @@ package nonisolated enum WorkspaceRecoveryStore {
     }
 
     /// The only options a dataset bookmark is made with.
-    package static let readOnlyOptions: URL.BookmarkCreationOptions = [.withSecurityScope, .securityScopeAllowOnlyReadAccess]
+    package static let readOnlyOptions: URL.BookmarkCreationOptions = .readOnlyGrant
+
+    /// `.withoutMounting` is load-bearing: resolving a bookmark whose volume is an unreachable network share otherwise blocks while
+    /// macOS tries to mount it, 30.03 s on a stored entry of a network drive (2026-08-25; `BookmarkResolutionTests`). Every caller
+    /// runs on the main actor, so each try freezes the window for that long and queued clicks add up to minutes. A volume that is not
+    /// mounted must fail fast, never start a silent mount.
+    package static let resolutionOptions: URL.BookmarkResolutionOptions = .grant
 
     package static func resolve(_ bookmark: Data) throws -> (url: URL, stale: Bool) {
         var stale = false
-        // `.withoutMounting` is load-bearing: resolving a bookmark whose
-        // volume is an unreachable network share otherwise BLOCKS while the
-        // system attempts to mount it — measured at 30.03 s on a stored NAS
-        // recents entry (Gate D, 2026-08-25; reproducible pin is
-        // `BookmarkResolutionLatencyTests`). Every caller of this function
-        // runs on the main actor, so each attempt freezes the whole UI for
-        // that long; queued clicks then serialize into minutes. An unmounted
-        // volume must resolve to a fast failure ("no longer accessible"),
-        // never to a silent mount attempt.
-        let url = try URL(resolvingBookmarkData: bookmark,
-                          options: [.withSecurityScope, .withoutUI, .withoutMounting],
+        let url = try URL(resolvingBookmarkData: bookmark, options: resolutionOptions,
                           relativeTo: nil, bookmarkDataIsStale: &stale)
         return (url, stale)
     }
@@ -241,4 +237,24 @@ package nonisolated enum WorkspaceRecoveryStore {
         guard let data = UserDefaults.standard.data(forKey: key) else { return nil }
         return try? JSONDecoder().decode(type, from: data)
     }
+}
+
+// The iPad has one kind of bookmark: it carries the grant when it is made while the file's scope is held, and has no read-only form.
+package nonisolated extension URL.BookmarkCreationOptions {
+    #if os(macOS)
+    static let readWriteGrant: Self = [.withSecurityScope]
+    static let readOnlyGrant: Self = [.withSecurityScope, .securityScopeAllowOnlyReadAccess]
+    #else
+    static let readWriteGrant: Self = []
+    static let readOnlyGrant: Self = []
+    #endif
+}
+
+package nonisolated extension URL.BookmarkResolutionOptions {
+    /// A stored grant, found without interface and without mounting its volume. The caller starts and stops the scope on both systems.
+    #if os(macOS)
+    static let grant: Self = [.withSecurityScope, .withoutUI, .withoutMounting]
+    #else
+    static let grant: Self = [.withoutImplicitStartAccessing, .withoutUI, .withoutMounting]
+    #endif
 }

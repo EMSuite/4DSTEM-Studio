@@ -15,7 +15,6 @@ import ShellAgentDoor
 final class AgentDoorFolderTests: XCTestCase {
 
     private var door: AgentDoor!
-    private var defaultsSuite = ""
     private var root: URL!
     private var outside: URL!
     private let session = URLSession(configuration: .ephemeral)
@@ -33,8 +32,7 @@ final class AgentDoorFolderTests: XCTestCase {
         try FileManager.default.createSymbolicLink(at: root.appendingPathComponent("link.dm4"),
                                                    withDestinationURL: outside.appendingPathComponent("secret.dm4"))
 
-        defaultsSuite = "agent-door-folder-tests-\(UUID().uuidString)"
-        door = AgentDoor(appName: "mac4DSTEM", appVersion: "test", preferredPort: 0, defaults: try XCTUnwrap(UserDefaults(suiteName: defaultsSuite)))
+        door = AgentDoor(appName: "mac4DSTEM", appVersion: "test", preferredPort: 0, defaults: MemoryDefaults())
         door.register(Mac4DSTEMAgentDoor.tools + Mac4DSTEMAgentDoor.runTools + Mac4DSTEMAgentDoor.folderTools)
         door.setEnabled(true)
         for _ in 0..<250 where door.status == .starting { try await Task.sleep(for: .milliseconds(20)) }
@@ -46,7 +44,6 @@ final class AgentDoorFolderTests: XCTestCase {
         Mac4DSTEMAgentDoor.savesAllowed = false
         door?.setEnabled(false)
         door = nil
-        UserDefaults().removePersistentDomain(forName: defaultsSuite)
         if let root { try? FileManager.default.removeItem(at: root.deletingLastPathComponent()) }
     }
 
@@ -103,6 +100,49 @@ final class AgentDoorFolderTests: XCTestCase {
         XCTAssertTrue(out.refused, out.text)
     }
 
+    /// HyperSpy's .zspy is a folder of many files: one entry, and a path that open_file takes, unlike any other folder.
+    /// Mutation: list its parts, or refuse it as a folder - red.
+    func testAZspyFolderIsOneFile() async throws {
+        Mac4DSTEMAgentDoor.folder.use(folder: root)
+        let store = root.appendingPathComponent("sub/scan.zspy/Experiments")
+        try FileManager.default.createDirectory(at: store, withIntermediateDirectories: true)
+        try Data("0".utf8).write(to: store.appendingPathComponent("0"))
+        let listed = try await call("list_agent_folder", ["path": "sub"])
+        let files = try XCTUnwrap((try JSONSerialization.jsonObject(with: Data(listed.text.utf8)) as? [String: Any])?["files"] as? [[String: Any]])
+        XCTAssertEqual(files.compactMap { $0["path"] as? String }, ["sub/b.h5", "sub/scan.zspy"])
+        XCTAssertTrue(files.last?["bytes"] is NSNull, "\(files)")
+
+        let state = AppState()
+        door.enroll(state) { [weak state] in state?.agentSummary() ?? [:] }
+        door.runsAllowed = true
+        let part = try await call("open_file", ["path": "sub/scan.zspy/Experiments"])
+        XCTAssertTrue(part.refused, "a folder inside the store is no dataset")
+        let opened = try await call("open_file", ["path": "sub/scan.zspy"])
+        XCTAssertFalse(opened.refused, opened.text)
+        let answer = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(opened.text.utf8)) as? [String: Any])
+        XCTAssertEqual(answer["opening"] as? String, "sub/scan.zspy")
+        // The store holds no signal, so the open ends with a refusal of the reader's.
+        let run = try XCTUnwrap(answer["run_id"] as? Int)
+        for _ in 0..<500 where (state.agentFinishedRunID ?? 0) < run { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(state.agentFinishedRunID, run)
+        XCTAssertTrue(state.errorMessage?.contains("scan.zspy") == true, state.errorMessage ?? "no refusal")
+
+        // A block that is a link shows an agent the file it leads to as pixels, outside the folder too, there perhaps over a second link.
+        // Mutation: the links not looked for - red.
+        let whole = root.appendingPathComponent("sub/scan.zspy"), link = store.appendingPathComponent("1")
+        XCTAssertTrue(AgentFolder.isFreeOfLinks(whole))
+        XCTAssertFalse(AgentFolder.isFreeOfLinks(whole, visitLimit: 1))
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: outside)
+        let linked = try await call("open_file", ["path": "sub/scan.zspy"])
+        XCTAssertTrue(linked.refused)
+        XCTAssertTrue(linked.text.contains("scan.zspy holds a symbolic link"), linked.text)
+        try FileManager.default.removeItem(at: link)
+        // A folder that may be entered but not listed would hide its links.
+        try FileManager.default.setAttributes([.posixPermissions: 0o111], ofItemAtPath: store.path)
+        XCTAssertFalse(AgentFolder.isFreeOfLinks(whole))
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: store.path)
+    }
+
     /// #515: a save may name sub-folders inside the Agent folder; they are made, and one that leads out by a link is refused.
     /// Mutation: the target's folder not checked after it is made - red at the link.
     func testSavesMayNameSubFoldersInsideTheFolder() throws {
@@ -144,6 +184,27 @@ final class AgentDoorFolderTests: XCTestCase {
         XCTAssertTrue(missing.text.contains("There is no file"), missing.text)
         let aFolder = try await call("open_file", ["path": "sub"])
         XCTAssertTrue(aFolder.refused)
+
+        // The settings and the positions of a Direct Electron movie are read with it. Mutation: only the named file looked at - red.
+        try Data("movie".utf8).write(to: root.appendingPathComponent("sub/scan_movie.mrc"))
+        try Data("info".utf8).write(to: root.appendingPathComponent("sub/scan_info.txt"))
+        let positions = root.appendingPathComponent("sub/scan_scan_coordinates.csv")
+        try FileManager.default.createSymbolicLink(at: positions, withDestinationURL: outside.appendingPathComponent("secret.dm4"))
+        let led = try await call("open_file", ["path": "sub/scan_movie.mrc"])
+        XCTAssertTrue(led.refused)
+        XCTAssertTrue(led.text.contains("scan_scan_coordinates.csv, which leads outside the Agent folder"), led.text)
+        try FileManager.default.removeItem(at: positions)
+        try Data("1,1".utf8).write(to: positions)
+        // So is the session saved beside it, but for an open without it. Mutation: the session's file not looked at - red.
+        let saved = root.appendingPathComponent("sub/scan_movie.mac4dstem.h5")
+        try FileManager.default.createSymbolicLink(at: saved, withDestinationURL: outside.appendingPathComponent("secret.dm4"))
+        let restored = try await call("open_file", ["path": "sub/scan_movie.mrc"])
+        XCTAssertTrue(restored.refused)
+        XCTAssertTrue(restored.text.contains("scan_movie.mac4dstem.h5, which leads outside the Agent folder"), restored.text)
+        XCTAssertTrue(restored.text.contains("without_session"), restored.text)
+        try FileManager.default.removeItem(at: saved)
+        let whole = try await call("open_file", ["path": "sub/scan_movie.mrc"])
+        XCTAssertFalse(whole.refused, whole.text)
         withExtendedLifetime(state) {}
     }
 

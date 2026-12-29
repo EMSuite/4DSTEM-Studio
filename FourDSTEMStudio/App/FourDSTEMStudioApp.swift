@@ -31,10 +31,9 @@ extension FocusedValues {
 extension AppAppearance {
     /// The one place this maps to SwiftUI: `Session/AppPreferences.swift`
     /// declares the enum but imports no SwiftUI (`docs/architecture.md`:
-    /// "Session/ … no SwiftUI"), so the mapping lives here, in the one file
-    /// that applies it (`DatasetWindow.body`, below). `nil` for `.system`
-    /// lets the OS decide, exactly as if `.preferredColorScheme` were never
-    /// called — a pure function, `AppPreferencesTests` pins all three cases.
+    /// "Session/ … no SwiftUI"). `nil` for `.system` lets the OS decide. The
+    /// exported figures draw in it (`FigureColors.scheme`); the app itself
+    /// takes `AppAppearance+App.swift`'s.
     var colorScheme: ColorScheme? {
         switch self {
         case .system: return nil
@@ -92,7 +91,7 @@ private struct DatasetWindow: View {
             .environment(appState)
             .environment(preferences)
             .environment(recents)
-            .preferredColorScheme(preferences.appearance.colorScheme)
+            .appAppearance(preferences.appearance)
             // Drop a dataset on the window to open it (UI audit 2026-10-14, F; HIG, Drag and drop). SwiftUI's own
             // `dropDestination`: the open is `openFile`, the one funnel every other door uses, so a drop meets
             // the same refusals (a load in flight, a sidecar save, a dataset another window holds).
@@ -269,11 +268,10 @@ private struct DatasetCommands: Commands {
                       || !MenuActionRelay.isEnabled(
                           hasFocusedWindow: appState != nil,
                           blocked: appState?.datasetSession.isLoading == true || sidecarSaveInFlight))
-            if let recovery = appState?.recoveryRecord {
-                Button("Reopen \(recoveryName(recovery))") { appState?.reopenLastDataset() }
-                    .keyboardShortcut("o", modifiers: [.command, .shift])
-                    .disabled(sidecarSaveInFlight)
-            }
+            // Always in the menu, dimmed when the window has nothing to reopen or none is open (HIG, Menus): an item that comes and goes is hard to learn.
+            Button("Reopen \(appState?.recoveryRecord.map(recoveryName) ?? "Last Dataset")") { appState?.reopenLastDataset() }
+                .keyboardShortcut("o", modifiers: [.command, .shift])
+                .disabled(appState?.recoveryRecord == nil || sidecarSaveInFlight)
             Divider()
             Button("Show in Finder") {
                 if let path = appState?.descriptor?.filePath { DatasetLocationActions.reveal(path: path) }
@@ -395,14 +393,13 @@ private struct DatasetCommands: Commands {
                 appState?.reopenIgnoringSessionSidecar()
             }
             .disabled(appState?.hasDataset != true || appState?.isBusy == true)
-            if let controls = appState?.selectedSavedControlRehydration {
-                Divider()
-                Button("Apply Saved Controls") {
-                    appState?.applySelectedSavedControls()
-                }
-                .disabled(appState?.isBusy == true)
-                .help("Apply \(controls.summary). This does not rerun or restore transient arrays.")
+            Divider()
+            Button("Apply Saved Controls") {
+                appState?.applySelectedSavedControls()
             }
+            .disabled(appState?.selectedSavedControlRehydration == nil || appState?.isBusy == true)
+            .help(appState?.selectedSavedControlRehydration.map { "Apply \($0.summary). This does not rerun or restore transient arrays." }
+                ?? "Select a saved result that was kept with its settings.")
         }
         CommandMenu("Workspace") {
             // ⌘1…⌘7 in list order: the rooms follow the pipeline,
@@ -518,6 +515,9 @@ struct FourDSTEMStudioApp: App {
                 SoftwareUpdateCommands(update: softwareUpdate)   // mac4DSTEM > Check for Updates…
                 #endif
             }
+            // The Dock's list of recent files follows the app's (#306). On the scene, not on the window's content: the list can be
+            // cleared with no dataset window open.
+            .onChange(of: recents.entries.first) { old, new in SystemRecents.follow(from: old, to: new, in: .shared) }
         // The object table (`UI/PrecipitateObjectsWindow.swift`): a snapshot
         // value, so it needs no reference to the dataset window's AppState and
         // can stay open beside the map. Opened from the Precipitates section.
@@ -526,7 +526,7 @@ struct FourDSTEMStudioApp: App {
                 PrecipitateObjectsWindow(report: report)
                     .environment(tableSelection)
                     .environment(reportUpdates)
-                    .preferredColorScheme(preferences.appearance.colorScheme)
+                    .appAppearance(preferences.appearance)
             }
         }
             .defaultSize(width: 1180, height: 680)
@@ -539,6 +539,7 @@ struct FourDSTEMStudioApp: App {
         // section, moved rather than rewritten (see its own header).
         Settings {
             SettingsWindow()
+                .appAppearance(preferences.appearance)
                 .environment(preferences)
                 .environment(recents)
                 #if SPARKLE

@@ -2,7 +2,7 @@
 //  AgentDoorKernel.swift
 //  Role: The agent door's probe-kernel tools (issue #207): the rows above the Disks task's sliders. Before any slider matters the
 //        task needs a probe kernel; an agent reads it (`get_probe_kernel`), sets the probe radius, builds the kernel and picks the
-//        detector, through the same entry points as Probe radius, Build Kernel and Detector (`UI/MapSettings.swift`).
+//        detector, through the same entry points as Probe radius, Build Kernel and Detector (`UI/DiskDetectionSettings.swift`).
 //
 //  The setters act, so they run only while "Let agents run analyses" is on (`AgentDoorRuns.swift`'s rules). The vacuum-scan
 //  kernel needs a second file and stays with the person.

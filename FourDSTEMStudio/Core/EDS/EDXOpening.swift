@@ -12,7 +12,11 @@ package nonisolated enum EDXOpening {
     /// Reads the whole spectrum image: off the main actor, cancellable through the calling task, `progress` 0...1.
     package static func open(url: URL, progress: (@Sendable (Double) -> Void)? = nil) throws -> LoadedSpectrumImage {
         let path = url.path
-        if FileRouting.route(path: path) == .singleSpectrum { return try FileRouting.spectrumImage(msaPath: path) }
+        switch FileRouting.route(path: path) {
+        case .singleSpectrum: return try FileRouting.spectrumImage(msaPath: path)
+        case .refused(let sentence): throw VendorRawError.refused(sentence)   // empty, not readable, or no format at all (#605)
+        default: break
+        }
         let kind = SpectrumImageOpener.kind(ofFileAt: path)
         if kind == .other, url.pathExtension.lowercased() == "emd", let single = FileRouting.veloxSpectrum(path: path) { return single.image }
         return try SpectrumImageOpener.open(path: path, kind: kind, progress: progress)

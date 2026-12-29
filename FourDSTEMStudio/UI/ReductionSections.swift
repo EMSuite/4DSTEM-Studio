@@ -23,7 +23,17 @@ struct ReductionPreviewPanes: View {
     let pending: PendingLoad
 
     var body: some View {
-        previews
+        VStack(alignment: .leading, spacing: 8) {
+            // Before the choices are made: a scan taken as a square may need another shape, a stopped one a crop.
+            if let note = pending.source.openingNote {
+                Text(note)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("configurator.openingNote")
+            }
+            previews
+        }
     }
 
     /// All three panes draw pixels `PendingLoad` normalised when the data

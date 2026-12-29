@@ -155,6 +155,11 @@ struct PrepareSettings: View {
 
         InspectorSection("Calibration") {
             Group {
+                // How the file was read, where the scan's scales are set: a scan taken as a square, pixel sizes that were not taken over.
+                if let note = appState.descriptor?.openingNote {
+                    InspectorNote(note)
+                        .accessibilityIdentifier("calibration.openingNote")
+                }
                 if let note = CalibrationCarryNotes.sectionNote(
                     invalidated: appState.loadedView.invalidatedCalibration
                 ) {
@@ -279,6 +284,28 @@ struct PrepareSettings: View {
                 }
                 .labelsHidden()
             }
+            InspectorRow("Fit over") {
+                Picker("Fit over", selection: $session.originFitScope) {
+                    ForEach(OriginFitScope.allCases) { scope in
+                        Text(scope.rawValue).tag(scope)
+                    }
+                }
+                .labelsHidden()
+                .accessibilityIdentifier("calibration.originFitScope")
+                .tooltip("Which scan positions the origin surface is fitted over (py4DSTEM fit_origin's mask). The surface is "
+                    + "extended to the whole scan either way.",
+                    hint: "Fit the origin over the vacuum around a particle")
+                .onChange(of: session.originFitScope) { _, scope in
+                    if scope == .selectedRegion, appState.realSpaceShape == .point { appState.realSpaceShape = .rectangle }
+                }
+            }
+            if session.originFitScope == .selectedRegion {
+                ScanRegionRows(appState: appState)
+                InspectorNote(appState.realSpaceShape == .point
+                    ? "One point fixes no origin surface. Choose a rectangle or a circle."
+                    : "Fits the origin only over the ROI on the scan image and extends it to the whole scan. Place it on vacuum, or where "
+                        + "the beam is clear, and make it as large as you can.")
+            }
             InspectorRow("Origin method") {
                 Picker("Origin method", selection: $session.originMethod) {
                     ForEach(OriginMethod.allCases, id: \.self) { method in
@@ -370,9 +397,17 @@ struct PrepareSettings: View {
                     .accessibilityIdentifier("calibration.probeRadius")
                     .accessibilityValue(String(format: "%.1f", locale: .autoupdatingCurrent, radius))
             }
-            // The residual the GATE judged, over every scan position — one number for one decision.
+            // The residual the GATE judged, over every scan position the fit was asked to describe — one number for one decision.
             if let residual = calibration.judgedOriginResidual {
                 InspectorValueRow("Fit residual", String(format: "%.3f px RMS", locale: .autoupdatingCurrent, residual))
+            }
+            if let fit = calibration.origin?.regionFit {
+                InspectorValueRow("Fitted over", "\(CalibrationUnitConversion.displayCount(fit.positions)) positions (ROI)")
+                    .help("The origin's surface was fitted to these scan positions only and extended to the others.")
+                InspectorValueRow("Standard error up to", String(format: "%.3f px", locale: .autoupdatingCurrent, fit.largestError))
+                    .help("The standard error of the fitted surface at the scan position where it is largest, from the scatter of the "
+                        + "origins inside the ROI. It holds only if the origin moves over the rest of the scan as the chosen Origin fit "
+                        + "says: a movement the ROI doesn't show is not in it. A larger ROI makes it smaller.")
             }
             // The excluded fraction, where the reader who sees the number sees it: the surface was fitted without these positions,
             // and the residual above still counts them.

@@ -27,7 +27,7 @@ extension AppState {
     /// Record one completed run of a lineage-only kind. Nil when suppressed.
     @discardableResult
     func recordLineageRun(kind: String, parameters: [String: String],
-                          external: [SessionLineage.External] = []) -> String? {
+                          external: [SessionLineage.External] = [], frame: SessionLineage.Frame? = nil) -> String? {
         guard !datasetSession.isLoading else {
             // As `recordReplayStep`: a product must not be credited to a node
             // whose settings it did not use.
@@ -35,11 +35,11 @@ extension AppState {
             return nil
         }
         return replay.record(kind: kind, parameters: parameters, external: external,
-                             under: ReplayParameterFrame.of(loadedView.specification))
+                             under: frame.map { ReplayParameterFrame.of($0) } ?? ReplayParameterFrame.of(loadedView.specification))
     }
 
     /// The origin fit just landed in `calibrationSession`.
-    func recordOriginCalibrationRun(fitFunction: OriginFitFunction, method: OriginMethod,
+    func recordOriginCalibrationRun(fitFunction: OriginFitFunction, fitRegion: String? = nil, method: OriginMethod,
                                     probeSource: OriginCalibration.ProbeRadiusSource = .maxPattern,
                                     probeRadius: Float, meanProbeRadius: Float? = nil, rmsResidual: Float?) {
         var parameters = [
@@ -56,6 +56,7 @@ extension AppState {
         parameters["origin_window_radius_px"] = String(probeRadius)
         if let meanProbeRadius { parameters["probe_radius_mean_px"] = String(meanProbeRadius) }
         if let rmsResidual { parameters["fit_rms_px"] = String(rmsResidual) }
+        if let fitRegion { parameters["fit_region"] = fitRegion }
         recordLineageRun(kind: "calibration_origin", parameters: parameters)
     }
 
@@ -71,11 +72,16 @@ extension AppState {
         recordLineageRun(kind: "calibration_origin", parameters: parameters)
     }
 
-    /// Whether an origin run's recorded centre is this one, in detector pixels. A run without a centre describes none.
-    static func originRun(_ parameters: [String: String], isAtX x: Double, y: Double) -> Bool {
-        guard let recordedX = parameters["origin_x_px"].flatMap(Double.init),
-              let recordedY = parameters["origin_y_px"].flatMap(Double.init) else { return false }
-        return abs(recordedX - x) <= 1e-3 && abs(recordedY - y) <= 1e-3
+    /// Whether an origin run's recorded centre is this one, in the detector pixels of `frame`. A run keeps its centre in the frame it
+    /// was measured in, which is another one after the scan was reopened binned or cropped (#577). A run without a centre
+    /// describes none.
+    static func originRun(_ run: SessionLineage.Node, isAtX x: Double, y: Double, in frame: SessionLineage.Frame) -> Bool {
+        guard let recordedX = run.parameters["origin_x_px"].flatMap(Float.init),
+              let recordedY = run.parameters["origin_y_px"].flatMap(Float.init) else { return false }
+        let recorded = run.frame ?? frame
+        let here = CalibrationReReference.point(.init(x: recordedX, y: recordedY),
+                                                from: (recorded.bin, recorded.crop), to: (frame.bin, frame.crop))
+        return abs(Double(here.x) - x) <= 1e-3 && abs(Double(here.y) - y) <= 1e-3
     }
 
     /// `restoreFittedOrigin` put the fitted maps back. The lineage's active origin
@@ -86,17 +92,26 @@ extension AppState {
     /// now in force. A product that stood on the FIRST fit node still reads stale
     /// — the numbers are the same, the node is a new one — which errs toward
     /// "recompute" rather than a false "current".
-    /// `fitParameters` are the fit node's, captured at the set-aside: with no
+    /// `fit` is the fit's node, captured at the set-aside: with no
     /// product between fit and drag the manual record overwrites that node in
     /// place, and a search of the lineage would find only "manual".
-    func recordOriginRestoredRun(fitParameters: [String: String]? = nil) {
-        func isFit(_ p: [String: String]) -> Bool {
-            p["method"] != "manual" && p["method"] != Self.clearedCalibrationValue
+    func recordOriginRestoredRun(fit: SessionLineage.Node? = nil) {
+        func isFit(_ node: SessionLineage.Node) -> Bool {
+            node.kind == "calibration_origin" && node.parameters["method"] != "manual"
+                && node.parameters["method"] != Self.clearedCalibrationValue
         }
-        let captured = fitParameters.flatMap { isFit($0) ? $0 : nil }
-        var parameters = captured ?? replay.lineage.nodes
-            .last { $0.kind == "calibration_origin" && isFit($0.parameters) }?
-            .parameters ?? ["method": "restored", OriginCalibration.ProbeRadiusSource.lineageKey: "unknown"]
+        recordOriginRun(fit.flatMap { isFit($0) ? $0 : nil } ?? replay.lineage.nodes.last(where: isFit))
+    }
+
+    /// Writes the run that measured the origin now back in force into the record again, or "restored" when no such run is known.
+    /// A run made in another detector frame (the scan was reopened binned or cropped) goes back as it stands, in its own frame:
+    /// its scatter and radii are pixels of that frame (#577).
+    func recordOriginRun(_ run: SessionLineage.Node?) {
+        if let run, let frame = run.frame, frame != SessionLineage.Frame(loadedView.specification) {
+            recordLineageRun(kind: "calibration_origin", parameters: run.parameters, frame: frame)
+            return
+        }
+        var parameters = run?.parameters ?? ["method": "restored", OriginCalibration.ProbeRadiusSource.lineageKey: "unknown"]
         if let origin = calibrationSession.calibration.meanOrigin {
             parameters["origin_x_px"] = String(origin.x)
             parameters["origin_y_px"] = String(origin.y)
@@ -166,10 +181,18 @@ extension AppState {
         // The displayed product names its own run (`lineage_step`, R2) — after a
         // rewind that is not necessarily the active run of its kind.
         let named = lineageNode(named: resultPresentation.product?.provenance["lineage_step"], kind: kind)
-        guard let node = named ?? replay.lineage.activeNodes().first(where: { $0.kind == kind })
-        else { return nil }
+        guard let node = named ?? activeRunBehindProduct(ofKind: kind) else { return nil }
         replay.markProduct(step: node.id, as: BraggVectorEMDWriter.resultNodeName(forKind: productKind))
         return (node.id, node.product)
+    }
+
+    /// The active run of a kind, for a product that names none. Objects counted from another phase map than that run's, or with other
+    /// settings, are not its product: a rewind makes such a run the active one (#625).
+    private func activeRunBehindProduct(ofKind kind: String) -> SessionLineage.Node? {
+        guard let node = replay.lineage.activeNodes().first(where: { $0.kind == kind }) else { return nil }
+        guard kind == "precipitate_objects", precipitateClassification.result != nil else { return node }
+        if let map = lineageProducer(ofKind: "phase_mapping"), node.inputs?.contains(where: { $0.step == map.id }) != true { return nil }
+        return node.parameters == objectsRunParameters ? node : nil
     }
 
     func undoLineageProductMark(_ mark: (step: String, previous: String?)?) {
@@ -206,7 +229,7 @@ extension AppState {
         if !isPartOfScan, let productKind, let kind = SessionLineage.lineageKind(forProductKind: productKind),
            let node = lineageNode(named: productStep, kind: kind)
                ?? lineageNode(named: replay.producedStep[kind], kind: kind)
-               ?? replay.lineage.activeNodes().first(where: { $0.kind == kind }) {
+               ?? activeRunBehindProduct(ofKind: kind) {
             sources.append(SessionLineage.Input(step: node.id, role: "product"))
         }
         let id = replay.record(
@@ -279,7 +302,22 @@ extension AppState {
     /// The step also carries the calibration nodes the run consumed
     /// (`lineageCalibrationSignatures`), so a re-fit, a typed value or a new
     /// calibration after the run reads "Computed with different … calibration".
+    ///
+    /// DPC's point is the one of the field in memory, not the record's: a promoted recipe has it in the rehearsal's pixels, and a
+    /// reopened session holds no field and does not put the detector back, so there the point is not compared.
     func recordedReplayStep(for mode: AnalysisMode) -> SessionReplayRecord.Step? {
+        guard mode == .dpc, let step = recordedStep(for: mode) else { return recordedStep(for: mode) }
+        return SessionReplayRecord.Step(kind: step.kind, parameters: withPointOfHeldField(step.parameters), recorded: step.recorded)
+    }
+
+    /// A DPC run's parameters with the point of the field in memory in place of the recorded one.
+    func withPointOfHeldField(_ parameters: [String: String]) -> [String: String] {
+        let measured = comField == nil ? [:] : dpc.reference?.replayParameters ?? [:]
+        return parameters.filter { !DPCReference.pointKeys.contains($0.key) }
+            .merging(measured.filter { DPCReference.pointKeys.contains($0.key) }) { _, point in point }
+    }
+
+    private func recordedStep(for mode: AnalysisMode) -> SessionReplayRecord.Step? {
         let active = ProductWorkflow.recordedReplayStep(for: mode, in: replay.record.steps)
         guard let kind = mode.replayKind, let producer = lineageProducer(ofKind: kind) else { return active }
         let calibration = lineageCalibrationSignatures(ofKind: kind)?.recorded ?? [:]
@@ -432,6 +470,8 @@ extension AppState {
     /// One control write a rewind will make, parsed and checked BEFORE any write.
     private enum RewindRestore {
         case virtualDetector(shape: VirtualShapeMode, aperture: Aperture)
+        /// The point a DPC run was measured about without an origin.
+        case detectorCentre(DPCReference.Point)
         case diskDetection(DiskDetectionParams, detector: ReplayStepPlan.DiskDetectorReplay, kernel: KernelRestore)
         case strain(ReplayStepPlan.StrainReplayPlan)
         case acom(ReplayStepPlan.ACOMReplayPlan)
@@ -538,6 +578,9 @@ extension AppState {
             case .virtualDetector(let shape, let recorded):
                 resultPresentation.virtualShape = shape
                 aperture = recorded
+            case .detectorCentre(let point):
+                aperture.centerX = point.x
+                aperture.centerY = point.y
             case .diskDetection(let params, _, _):
                 diskDetection.diskParams = params
             case .strain(let strainPlan):
@@ -744,9 +787,14 @@ extension AppState {
             }
             if !frameMatches() { return failure(frameReason) }
             return .success(.qScale(size: size, units: p["q_units"], provenance: recordedProvenance(p["source"])))
+        case "dpc":
+            // A run of 5.6.0 or older names no point, and one on another detector view names it in other pixels: nothing to put back.
+            guard dpcPointIsTheDetectorsCentre, frameMatches(), case .success(.dpc(let reference)) = ReplayPlanner.parse(step),
+                  let point = reference.point else { return .success(nil) }
+            return .success(.detectorCentre(point))
         default:
             // Origin calibration (only its mean is recorded), phase mapping,
-            // objects, diffraction groups, unknown kinds, DPC: no control to restore.
+            // objects, diffraction groups, unknown kinds: no control to restore.
             return .success(nil)
         }
     }

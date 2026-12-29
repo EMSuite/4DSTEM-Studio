@@ -76,6 +76,9 @@ FILE_NAME="${APP_NAME// /-}"                                                    
 APP="$OUT/mac4DSTEM.xcarchive/Products/Applications/$APP_NAME.app"
 VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist")"
 [[ "$VERSION" == "$EXPECTED" ]] || { echo "The built app says $VERSION but the tag is $TAG." >&2; exit 1; }
+# The identifier is a setting (MACEM_APP_ID; the unit tests' host has its own, #580): settings and updates need the released one.
+IDENTIFIER="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Contents/Info.plist")"
+[[ "$IDENTIFIER" == com.mac4dstem.mac4DSTEM ]] || { echo "The built app is '$IDENTIFIER', not com.mac4dstem.mac4DSTEM." >&2; exit 1; }
 echo "$APP_NAME $VERSION"
 
 echo "== Notarize the app"

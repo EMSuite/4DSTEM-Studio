@@ -158,6 +158,7 @@ final class DetectorTrainingEdgeCaseTests: XCTestCase {
         let fm = FileManager.default
         let stale = fm.temporaryDirectory.appendingPathComponent(DetectorTrainingSession.stagingPrefix + "stale-" + UUID().uuidString, isDirectory: true)
         try fm.createDirectory(at: stale, withIntermediateDirectories: true)
+        try fm.setAttributes([.creationDate: Date(timeIntervalSinceNow: -100_000)], ofItemAtPath: stale.path)
         addTeardownBlock { try? fm.removeItem(at: stale) }
         DetectorTrainingSession.resetSweepForTests()
         let first = DetectorTrainingSession(storeRoot: try TrainingTestSupport.tempDirectory(self), trash: { _ in })
@@ -167,6 +168,31 @@ final class DetectorTrainingEdgeCaseTests: XCTestCase {
         // a second window's AppState.init
         DetectorTrainingSession(storeRoot: try TrainingTestSupport.tempDirectory(self), trash: { _ in }).install(in: LearnedDetectionSession())
         XCTAssertTrue(fm.fileExists(atPath: live.path), "the second window deleted the first window's staged candidate")
+    }
+
+    /// #616: a second copy of the app started and deleted the candidate the first copy showed for review. The sweep leaves the folder of
+    /// a living process, and a young one that names none (made by 5.6.0 or older); it takes the folder of a process that is gone.
+    /// Mutation: every folder with the prefix removed - red; no folder removed - red.
+    @MainActor
+    func testTheSweepLeavesTheCandidatesOfAnotherRunningCopy() throws {
+        let gone = Process()
+        gone.executableURL = URL(fileURLWithPath: "/usr/bin/true")
+        try gone.run()
+        gone.waitUntilExit()
+        func folder(_ owner: String) throws -> URL {
+            let url = FileManager.default.temporaryDirectory
+                .appendingPathComponent(DetectorTrainingSession.stagingPrefix + owner + UUID().uuidString, isDirectory: true)
+            try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+            addTeardownBlock { try? FileManager.default.removeItem(at: url) }
+            return url
+        }
+        let running = try folder("\(getppid())-"), ended = try folder("\(gone.processIdentifier)-"), unnamed = try folder("")
+        DetectorTrainingSession.sweepStagedCandidates()
+        XCTAssertTrue(FileManager.default.fileExists(atPath: running.path), "another copy's candidate, in review there")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: unnamed.path), "a copy of 5.6.0 can still show it")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: ended.path))
+        let own = DetectorTrainingSession.newStagingDirectory().lastPathComponent
+        XCTAssertTrue(own.hasPrefix("\(DetectorTrainingSession.stagingPrefix)\(ProcessInfo.processInfo.processIdentifier)-"), own)
     }
 
     @MainActor

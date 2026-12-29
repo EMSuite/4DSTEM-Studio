@@ -228,7 +228,8 @@ extension AppState {
             if let reason = replayRefusal(for: .virtualDetector) { return .refused(reason) }
             return .ran(await runVirtualDetector(replaying: true))
 
-        case .dpc(let wantsFittedOrigin):
+        case .dpc(let reference):
+            let wantsFittedOrigin = reference == .fittedOrigins
             guard calibrationSession.calibration.hasFittedOrigin == wantsFittedOrigin else {
                 // The wanted-but-absent direction is expected after a
                 // promote: per-position origin maps are fitted at the
@@ -241,8 +242,13 @@ extension AppState {
                 }
                 return .refused("the recipe ran DPC against the global center, but this session holds a fitted origin — running it anyway would silently change the measurement's reference")
             }
+            // The control the point came from: back too, as for ptychography below.
+            if let point = reference.point, dpcPointIsTheDetectorsCentre {
+                aperture.centerX = point.x
+                aperture.centerY = point.y
+            }
             if let reason = replayRefusal(for: .dpc) { return .refused(reason) }
-            return .ran(await runDPC(replaying: true))
+            return .ran(await runDPC(about: reference.point, replaying: true))
 
         case .diskDetection(let params, let detector):
             diskDetection.diskParams = params

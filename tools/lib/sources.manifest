@@ -102,6 +102,17 @@ MAC4DSTEM_ISOLATION_FLAGS=(
 # libhdf5 is not in the prelinked objects (FormatoKit 0.4.0 ships it as three framework binary targets, which an object build does not link):
 # the harnesses that read or write HDF5 point FORMATO_HDF5_PATH (read by FormatoKit's loaders, the one libhdf5 loader of the process:
 # the app has no loader of its own) at FormatoLibHDF5.framework from tools/lib/hdf5-dir.sh; MAC4DSTEM_HDF5_PATH is no longer read by the app (two harness mains read it themselves).
+# follow_app_branches <repo-root> <Package.swift>: a kit the app takes from a branch (its Package.resolved names one) is asked for
+# by that branch in this copy of another kit's manifest too. The kit's own version range would refuse the app's pin, and
+# --force-resolved-versions then fails ("an out-of-date resolved file was detected").
+follow_app_branches() {
+  local url branch
+  awk '/"location" :/ {gsub(/[",]/, "", $3); url = $3} /"branch" :/ {gsub(/[",]/, "", $3); print url, $3}' "$1/Package.resolved" \
+    | while read -r url branch; do
+        sed -E "s#(\\.package\\(url: \"$url(\\.git)?\"), [^()]*\\)#\\1, branch: \"$branch\")#" "$2" > "$2.new" && mv "$2.new" "$2"
+      done
+}
+
 spectrokit_module() {
   local repo=$1
   local ck="$repo/.build/checkouts/SpectroKit" fck="$repo/.build/checkouts/FormatoKit" scratch="$repo/.build/spectrokit-tools"
@@ -131,6 +142,7 @@ spectrokit_module() {
     local src="$repo/.build/spectrokit-tools-src"
     rm -rf "$src"; ditto "$ck" "$src"; chmod -R u+w "$src"
     cp "$repo/Package.resolved" "$src/Package.resolved"
+    follow_app_branches "$repo" "$src/Package.swift"
     for t in SpectroCore SpectroEDX; do
       swift build -c release --build-system swiftbuild --package-path "$src" --scratch-path "$scratch" --target "$t" \
         --force-resolved-versions >&2 \
@@ -182,6 +194,7 @@ kit_module() {
     local src="$scratch/src"
     rm -rf "$src"; mkdir -p "$src"; rsync -a --exclude .git "$ck/" "$src/"; chmod -R u+w "$src"
     cp "$repo/Package.resolved" "$src/Package.resolved"
+    follow_app_branches "$repo" "$src/Package.swift"
     for t in "$@"; do
       swift build -c release --build-system swiftbuild --package-path "$src" --scratch-path "$scratch" --target "$t" \
         --force-resolved-versions >&2 \
@@ -263,6 +276,10 @@ mac4dstem_sources() {
         mac4dstem_sources "$repo" data
         want+=(
           "${MAC4DSTEM_SOURCES[@]}"
+          "$core/Data/CalibrationProvenance.swift"
+          "$core/Data/CalibrationUnitConversion.swift"
+          "$core/Data/CalibrationReadiness.swift"
+          "$core/Data/OriginMaps.swift"
           "$core/Data/Calibration.swift"
           "$core/Data/CalibrationReReference.swift"
         )
@@ -311,6 +328,8 @@ mac4dstem_sources() {
         want+=(
           "${MAC4DSTEM_SOURCES[@]}"
           "$core/Analysis/ProbeKernel.swift"
+          "$core/Analysis/DiskDetectionParameters.swift"
+          "$core/Analysis/DiskDetectionResults.swift"
           "$core/Analysis/DiskDetection.swift"
           "$core/Analysis/TiledDiskDetection.swift"
           "$core/Analysis/VirtualDetector.swift"
@@ -333,6 +352,8 @@ mac4dstem_sources() {
           "${MAC4DSTEM_SOURCES[@]}"
           "$core/Compute/AnalysisCancellationToken.swift"
           "$core/Analysis/ProbeKernel.swift"
+          "$core/Analysis/DiskDetectionParameters.swift"
+          "$core/Analysis/DiskDetectionResults.swift"
           "$core/Analysis/DiskDetection.swift"
           "$core/Analysis/OrientationResult.swift"
           "$core/Crystal/Crystal.swift"
@@ -375,6 +396,8 @@ mac4dstem_sources() {
           "${MAC4DSTEM_SOURCES[@]}"
           "$core/Compute/AnalysisCancellationToken.swift"
           "$core/Analysis/ProbeKernel.swift"
+          "$core/Analysis/DiskDetectionParameters.swift"
+          "$core/Analysis/DiskDetectionResults.swift"
           "$core/Analysis/DiskDetection.swift"
         )
         ;;
@@ -433,6 +456,9 @@ mac4dstem_sources() {
         # BraggVectors type lives there (the `detection` group).
         spectrokit_module "$repo"
         want+=("${SPECTROKIT_FLAGS[@]}")
+        # CompanionFolder: the writer replaces no file that the source is read from; it finds them with FormatoMIB and FormatoMRC.
+        kit_module "$repo" FormatoKit FormatoMIB FormatoMRC
+        want+=("${KIT_FLAGS[@]}")
         mac4dstem_sources "$repo" detection replay
         want+=(
           "${MAC4DSTEM_SOURCES[@]}"
@@ -441,6 +467,7 @@ mac4dstem_sources() {
           "$core/Data/H5Reader.swift"
           "$core/Data/BraggVectorEMDTypes.swift"
           "$core/Data/ForeignVolumeWrite.swift"
+          "$core/Data/CompanionFolder.swift"
           "$core/Data/BraggVectorEMDWriter.swift"
           "$core/Data/SessionSidecarReading.swift"
           "$core/Data/SessionSidecarWriting.swift"

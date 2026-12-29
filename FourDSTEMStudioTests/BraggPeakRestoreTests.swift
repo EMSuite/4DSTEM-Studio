@@ -342,9 +342,7 @@ final class BraggPeakRestoreOnOpenTests: XCTestCase {
         detector: [String: String] = [:],
         relabelledAs: LoadSpecification? = nil
     ) async throws -> Opened {
-        let suite = "mac4dstem.tests.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        addTeardownBlock { UserDefaults().removePersistentDomain(forName: suite) }
+        let defaults = MemoryDefaults()
         let locator = SessionSidecarLocator(defaults: defaults)
         let source = DemoFourDDataSource()
         let sourceDescriptor = try await source.discoverPrimaryDataset()
@@ -596,7 +594,7 @@ final class BraggPeakRestoreOnOpenTests: XCTestCase {
             ProductWorkflow.currentReplaySignature(
                 for: .disks, virtualDetectorShape: "annulus",
                 aperture: Aperture(centerX: 0, centerY: 0, inner: 0, outer: 1),
-                dpcOriginReference: "global center",
+                dpcReference: .point(.init(x: 16, y: 16)),
                 diskKernel: nil, diskParams: DiskDetectionParams(),
                 learnedDetectorParameters: [:], strainSignature: [:], acomSignature: nil,
                 diskPeaksProvenance: provenance)
@@ -643,9 +641,7 @@ final class BraggPeakSeedsControlsOnOpenTests: XCTestCase {
         detector: [String: String] = [:],
         step: [String: String]? = nil
     ) async throws -> AppState {
-        let suite = "mac4dstem.tests.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        addTeardownBlock { UserDefaults().removePersistentDomain(forName: suite) }
+        let defaults = MemoryDefaults()
         let locator = SessionSidecarLocator(defaults: defaults)
         let source = DemoFourDDataSource()
         let sourceDescriptor = try await source.discoverPrimaryDataset()

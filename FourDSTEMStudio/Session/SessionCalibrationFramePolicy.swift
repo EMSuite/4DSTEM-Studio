@@ -121,7 +121,7 @@ package nonisolated enum SessionCalibrationTranslation {
         var mapsRefusal: String?
         // Maps are sized against the extent the SESSION's frame describes:
         // the sidecar writer records maps in its live view's frame
-        // (`ResultExport`), so an identity restore sizes against the loaded
+        // (`SessionSaving`), so an identity restore sizes against the loaded
         // descriptor and only a full-extent session describes the source
         // extent. Getting this wrong silently downgrades fitted maps to the
         // mean — pinned red-first in `SessionCalibrationTranslationTests`.

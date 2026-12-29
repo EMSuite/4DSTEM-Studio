@@ -58,7 +58,7 @@ import DSTEMCore
 /// `localizedDescription` reads identically to a real sandbox denial — the
 /// trap that motivated this (docs/open-items.md, "could not remember
 /// access"). Lives in `Session/`, not `App/AppState`, because
-/// `AppState.errorDetail` (`Support/ResultExport.swift`) calls this same
+/// `AppState.errorDetail` (`Support/SessionSaving.swift`) calls this same
 /// function rather than duplicating it, and `Session/` may not depend on
 /// `App/` (architecture.md's layering rule) while `App/` may depend on
 /// `Session/`.
@@ -89,7 +89,7 @@ package final class SessionSidecarLocator {
     ///
     /// **The pairing is the fix for a second defect, not bookkeeping.** A bare
     /// cached URL consulted before the descriptor was even looked at
-    /// (`ResultExport.swift:81`) let any dataset's resolved bookmark get
+    /// (in the export code of that time) let any dataset's resolved bookmark get
     /// handed to *every* later dataset — one cube's results written into
     /// another cube's companion. Pairing the URL with the source path it was
     /// resolved for is what makes that mismatch impossible rather than just
@@ -124,8 +124,8 @@ package final class SessionSidecarLocator {
     ///
     /// **This exists because `statusText` does not survive.** A refusal
     /// reported only through `statusText` gets overwritten within the same
-    /// `activate` call — `recordedLoadSpecification` (`AppState.swift:1838`)
-    /// is followed immediately by `activate` (`:1841`), whose
+    /// `activate` call — `recordedLoadSpecification`
+    /// is followed immediately by `activate`, whose
     /// `beginDatasetLoadingStage` assigns `statusText`, then preview sampling
     /// and the whole-cube pass do again. The user never sees a frame
     /// carrying the warning. A message written and then overwritten before
@@ -234,10 +234,10 @@ package final class SessionSidecarLocator {
             // volume otherwise blocks the UI ~30 s per attempt while the
             // system tries to mount it. A sidecar on an absent volume is
             // unreadable NOW — fast failure is the honest answer, and the
-            // catch below already clears the dead key.
+            // catch below decides whether the key stays.
             let url = try URL(
                 resolvingBookmarkData: data,
-                options: [.withSecurityScope, .withoutUI, .withoutMounting],
+                options: .grant,
                 relativeTo: nil,
                 bookmarkDataIsStale: &stale
             )
@@ -255,10 +255,13 @@ package final class SessionSidecarLocator {
             // read as "no session recorded": the exact silent-full-extent
             // class this type's header exists to prevent, re-armed through
             // a new trigger (Gate D second reader). Unmounted keeps the
-            // key; the grant simply is not available right now.
+            // key; the grant simply is not available right now. iPadOS does
+            // not say which of the two it is, so there the key always stays.
+            #if os(macOS)
             if WorkspaceRecoveryStore.unmountedVolumeName(forBookmark: data) == nil {
                 defaults.removeObject(forKey: Self.bookmarkKey(path))
             }
+            #endif
             return nil
         }
     }
@@ -293,7 +296,7 @@ package final class SessionSidecarLocator {
 
     package func remember(_ url: URL, forSourcePath path: String) throws {
         let data = try url.bookmarkData(
-            options: .withSecurityScope,
+            options: .readWriteGrant,
             includingResourceValuesForKeys: nil,
             relativeTo: nil
         )
@@ -486,13 +489,16 @@ extension SessionSidecarLocator {
     /// Why the sidecar save panel may not adopt `url`: it is the dataset itself (review 2026-10-02 a1 — a first save
     /// renamed a session file over the raw cube; Change… removed it). Only the SOURCE is refused: the sidecar's own
     /// default path is this panel's correct answer, so `BraggVectorEMDWriter.exportDestinationRefusal` (which also
-    /// refuses the sidecar) is the wrong test here. By file identity, so a symlink to the dataset is refused too.
+    /// refuses the sidecar) is the wrong test here. By file identity, so a symlink to the dataset is refused too. Nor
+    /// another file the dataset is read from: an ARINA master's patterns are in its data files.
     package nonisolated static func sidecarDestinationRefusal(_ url: URL, sourcePath: String) -> String? {
-        guard isSameFile(url, URL(fileURLWithPath: sourcePath)) else { return nil }
-        return "Choose a different file: \(url.lastPathComponent) is the dataset itself, which is never changed."
+        let source = URL(fileURLWithPath: sourcePath)
+        if isSameFile(url, source) { return "Choose a different file: \(url.lastPathComponent) is the dataset itself, which is never changed." }
+        guard CompanionFolder.isRead(url, with: source) else { return nil }
+        return "Choose a different file: \(url.lastPathComponent) belongs to \(source.lastPathComponent), and the dataset is never changed."
     }
 
-    /// The cancellable operations (`AppState.beginCancellableOperation` names, `Support/ResultExport.swift`) that
+    /// The cancellable operations (`AppState.beginCancellableOperation` names, `Support/SessionSaving.swift` and `SavedResults.swift`) that
     /// rewrite the session sidecar. Opening another dataset resets the operation centre and cancels them before
     /// they publish (review 2026-10-02 c4), so the open commands are refused while one runs.
     package nonisolated static let saveOperationNames: Set<String> = [

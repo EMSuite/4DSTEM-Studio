@@ -14,6 +14,10 @@ final class UnsavedResultsQuestionTests: XCTestCase {
 
     private let next = URL(fileURLWithPath: "/nonexistent/next.h5")
 
+    private func fixture(_ name: String) -> URL {
+        URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Fixtures").appendingPathComponent(name)
+    }
+
     private func strainMap() -> StrainMap {
         let z: [Float] = [0]
         let diagnostics = StrainFitDiagnostics(
@@ -28,9 +32,7 @@ final class UnsavedResultsQuestionTests: XCTestCase {
 
     /// A window that holds a strain map its own run published.
     private func withStrain(recents: [RecentDataset] = []) throws -> AppState {
-        let suite = "mac4dstem.tests.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        addTeardownBlock { UserDefaults().removePersistentDomain(forName: suite) }
+        let defaults = MemoryDefaults()
         let state = AppState(sessionSidecar: SessionSidecarLocator(defaults: defaults),
                              recents: RecentDatasets(entries: recents, persist: { _ in }))
         state.recoveryRecord = nil   // never touch the host's real recovery record
@@ -245,9 +247,9 @@ final class UnsavedResultsQuestionTests: XCTestCase {
         XCTAssertEqual(loading.unsavedResults, [.strain], "an open that came to nothing left the results")
     }
 
-    /// An open that takes nothing from this window: a file another window holds is refused with its own sentence, and a single
-    /// spectrum opens beside the dataset. Mutation: either exception removed - red (a question that says the map is lost).
-    func testAnOpenThatLosesNothingIsNotAskedAbout() throws {
+    /// A file another window holds takes nothing from this one: it is refused with its own sentence. Mutation: the exception removed
+    /// - red (a question that says the map is lost).
+    func testAnOpenThatIsRefusedIsNotAskedAbout() throws {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("held-\(UUID().uuidString).h5")
         try Data("not hdf5".utf8).write(to: file)
         defer { try? FileManager.default.removeItem(at: file) }
@@ -255,16 +257,194 @@ final class UnsavedResultsQuestionTests: XCTestCase {
         OpenDatasetRegistry.beginOpening(file, by: other)
         defer { OpenDatasetRegistry.endOpening(file, by: other) }
         XCTAssertFalse(state.askBeforeInterruptingRun(.open(file, configure: false)))
-        XCTAssertFalse(state.askBeforeInterruptingRun(.open(URL(fileURLWithPath: "/nonexistent/one.msa"), configure: false)))
         XCTAssertNil(state.pendingRunInterruption)
-        // With a run going the spectrum asks about the run, and does not say the map would go too.
-        let spectrum = RunInterruption.open(URL(fileURLWithPath: "/nonexistent/one.msa"), configure: false)
-        let run = state.beginCancellableOperation("Strain mapping", status: "Mapping…")
-        XCTAssertTrue(state.askBeforeInterruptingRun(spectrum))
-        XCTAssertFalse(state.interruptionQuestion(spectrum).message.contains("strain map"), state.interruptionQuestion(spectrum).message)
-        state.dismissRunInterruption()
-        state.finishCancellableOperation(run)
         XCTAssertTrue(state.askBeforeInterruptingRun(.open(next, configure: false)))
+    }
+
+    /// A window with the demo scan and an unsaved strain map; files for new windows land in `routed`.
+    private func scanWithStrain() async -> AppState {
+        let state = AppState(sessionSidecar: SessionSidecarLocator(defaults: MemoryDefaults()),
+                             recents: RecentDatasets(entries: [], persist: { _ in }))
+        state.recoveryRecord = nil   // never touch the host's real recovery record
+        await state.openDemoFixture()
+        state.strain.publish(strainMap())
+        state.unsavedWork.landed(.strain)
+        state.openInNewWindow = { [weak self] url, configure in self?.routed.append(url); self?.routedWithOptions.append(configure) }
+        XCTAssertTrue(state.hasDataset, "precondition: \(state.statusText)")
+        XCTAssertEqual(state.unsavedResults, [.strain], "precondition")
+        return state
+    }
+
+    private var routed: [URL] = [], routedWithOptions: [Bool] = []
+
+    private func until(_ condition: () -> Bool) async throws {
+        for _ in 0..<200 where !condition() { try await Task.sleep(for: .milliseconds(25)) }
+        XCTAssertTrue(condition())
+    }
+
+    /// #606: spectra open beside a 4D scan, a spectrum image in a window of its own, so nothing is asked, the run goes on and the map
+    /// stays. Before, every .emd and .dm4 was asked about, and going ahead stopped the run for nothing. Mutation: `askBeforeOpening`
+    /// asks at once - red.
+    func testSpectraOpenBesideTheScanWithoutAQuestion() async throws {
+        let state = await scanWithStrain()
+        let run = state.beginCancellableOperation("Phase mapping", status: "Mapping…")
+        let velox = fixture("velox-tiny.emd")
+        state.openFile(url: velox)
+        try await until { routed == [velox] }
+        state.openFileForConfiguration(url: velox)
+        try await until { routed == [velox, velox] }
+        XCTAssertEqual(routedWithOptions, [false, false], "spectra have no load options")
+
+        let msa = FileManager.default.temporaryDirectory.appendingPathComponent("one-\(UUID().uuidString).msa")
+        defer { try? FileManager.default.removeItem(at: msa) }
+        try FileRouting.msaData(counts: [1, 2, 3], offsetKeV: 0, scaleKeV: 0.01, title: "one", beamEnergyKeV: nil).write(to: msa)
+        state.openFile(url: msa)
+        try await until { state.hasSpectrumImage && !state.openInFlight }
+
+        XCTAssertNil(state.pendingRunInterruption)
+        XCTAssertFalse(run.isCancelled)
+        XCTAssertEqual(state.unsavedResults, [.strain])
+        XCTAssertTrue(state.hasDataset)
+        state.finishCancellableOperation(run)
+    }
+
+    /// A 4D scan in the same kind of file is asked about, once the look has told it from spectra, and going ahead opens it. The
+    /// window's own file needs no look. Mutation: the question left out after the look - red.
+    func testAScanInAnEMDOrDM4FileIsStillAskedAbout() async throws {
+        let state = await scanWithStrain()
+        let cube = fixture("demo-edx-tiny.dm4")
+        for configure in [false, true] {
+            if configure { state.openFileForConfiguration(url: cube) } else { state.openFile(url: cube) }
+            XCTAssertNil(state.pendingRunInterruption, "the look comes first")
+            try await until { state.pendingRunInterruption != nil }
+            XCTAssertEqual(state.pendingRunInterruption, .open(cube, configure: configure))
+            state.dismissRunInterruption()
+        }
+        XCTAssertEqual(state.unsavedResults, [.strain])
+        state.openFile(url: cube)
+        try await until { state.pendingRunInterruption != nil }
+        state.confirmRunInterruption()
+        try await until { !state.openInFlight && !state.datasetSession.isLoading }
+        XCTAssertEqual(state.descriptor?.fileName, cube.lastPathComponent, state.statusText)
+        XCTAssertNil(state.pendingRunInterruption)
+        XCTAssertEqual(routed, [])
+
+        state.strain.publish(strainMap())
+        state.unsavedWork.landed(.strain)
+        state.openFile(url: cube)
+        XCTAssertEqual(state.pendingRunInterruption, .open(cube, configure: false), "the window's own scan is asked about at once")
+    }
+
+    /// Another file chosen while the first is still looked into takes its place. Mutation: the look not cancelled - red.
+    func testTheNextOpenEndsTheLook() async throws {
+        let state = await scanWithStrain()
+        state.openFile(url: fixture("velox-tiny.emd"))
+        let look = try XCTUnwrap(state.openLook?.task)
+        state.openFile(url: next)
+        XCTAssertEqual(state.pendingRunInterruption, .open(next, configure: false))
+        await look.value
+        XCTAssertEqual(routed, [])
+    }
+
+    /// While the look runs the window says so, an agent's open is refused, and a closed window opens nothing afterwards. Mutation: the
+    /// look goes on after the close - red (the file is routed).
+    func testTheLookIsSaidAndEndsWithTheWindow() async throws {
+        let state = await scanWithStrain()
+        let before = state.statusText
+        state.openFile(url: fixture("velox-tiny.emd"))
+        let look = try XCTUnwrap(state.openLook?.task)
+        XCTAssertEqual(state.statusText, "Looking into velox-tiny.emd…")
+        XCTAssertNotNil(Mac4DSTEMAgentDoor.openRefusal(state))
+        await state.windowClosed().value
+        XCTAssertNil(state.openLook)
+        await look.value
+        XCTAssertEqual(routed, [])
+        XCTAssertNil(state.pendingRunInterruption)
+        XCTAssertEqual(state.statusText, before)
+    }
+
+    /// A person's spectra that go to a new window say nothing about what an agent runs in this one, whose job goes on; an agent's own
+    /// open is marked. Mutation: any run marked - red.
+    func testAPersonsSpectraDoNotMarkAnAgentsRun() async throws {
+        let state = await scanWithStrain()
+        let velox = fixture("velox-tiny.emd")
+        let (held, release) = AsyncStream<Void>.makeStream()
+        state.agentRun("find_phases") { for await _ in held {} }
+        state.openFile(url: velox)
+        try await until { routed == [velox] }
+        XCTAssertEqual(state.agentLastRun?.openedNewWindow, false)
+        release.finish()
+        try await until { state.agentLastRun?.finished == true }
+
+        state.agentRun("open_file") { await state.openFileAsync(url: velox) }
+        try await until { state.agentLastRun?.finished == true }
+        XCTAssertEqual(routed, [velox, velox])
+        XCTAssertEqual(state.agentLastRun?.openedNewWindow, true)
+    }
+
+    private func sheet(for url: URL) async throws -> PendingLoad {
+        let reader = DemoFourDDataSource()
+        return PendingLoad(source: try await reader.discoverPrimaryDataset(), reader: reader, url: url, accessedSecurityScope: false,
+                           fileByteCount: nil)
+    }
+
+    /// The question about Load belongs to the sheet it stands on: it goes when the sheet goes, and agreeing to it loads no other file.
+    /// Load during another open is refused with that open's sentence. Mutations: the question left standing, the file not compared,
+    /// or the open not looked at - red.
+    func testTheLoadQuestionBelongsToItsSheet() async throws {
+        let state = try withStrain()
+        state.promotionRun.replace(with: try await sheet(for: next))
+        state.loadPending()
+        XCTAssertEqual(state.pendingRunInterruption, .load(next))
+        state.discardPendingLoad()
+        XCTAssertNil(state.pendingRunInterruption)
+
+        state.promotionRun.replace(with: try await sheet(for: next))
+        state.loadPending()
+        state.promotionRun.replace(with: try await sheet(for: next.deletingLastPathComponent().appendingPathComponent("other.h5")))
+        state.confirmRunInterruption()
+        XCTAssertNotNil(state.promotionRun.pendingLoad)
+        XCTAssertEqual(state.unsavedResults, [.strain])
+
+        XCTAssertTrue(state.claimOpen())
+        state.loadPending()
+        XCTAssertNotNil(state.promotionRun.pendingLoad)
+        XCTAssertTrue(state.statusText.hasPrefix("Already opening a dataset"), state.statusText)
+        state.releaseOpenClaim()
+    }
+
+    /// Load in Open with Options (#606): what the person agreed to lose when the sheet opened is not asked about again; a result or a
+    /// run that came while the sheet was up is. Mutation: the button calls `commitPendingLoad` - red.
+    func testLoadAsksOnlyAboutWhatCameSinceTheSheetOpened() async throws {
+        let state = try withStrain()
+        state.openFileForConfiguration(url: next)
+        XCTAssertEqual(state.pendingRunInterruption, .open(next, configure: true))
+        state.confirmRunInterruption()
+        try await until { !state.openInFlight && !state.datasetSession.isLoading }   // the file does not exist; the sheet is put up here
+        state.promotionRun.replace(with: try await sheet(for: next))
+        XCTAssertFalse(state.askBeforeInterruptingRun(.load(next)), "agreed to already")
+
+        state.unsavedWork.landed(.strain)   // an agent ran it again meanwhile
+        state.loadPending()
+        XCTAssertEqual(state.pendingRunInterruption, .load(next))
+        XCTAssertEqual(state.interruptionQuestion(.load(next)),
+                       .init(title: "Discard the Results?",
+                             message: "Loading next.h5 loses the strain map. Results you saved to the session stay.",
+                             goAhead: "Discard and Load"))
+        state.dismissRunInterruption()
+        XCTAssertNotNil(state.promotionRun.pendingLoad, "Cancel goes back to the sheet")
+
+        let save = state.beginCancellableOperation(try XCTUnwrap(SessionSidecarLocator.saveOperationNames.first), status: "Saving…")
+        state.loadPending()
+        XCTAssertNil(state.pendingRunInterruption)
+        XCTAssertNotNil(state.promotionRun.pendingLoad, "a save is not cut off")
+        state.finishCancellableOperation(save)
+
+        state.loadPending()
+        state.confirmRunInterruption()
+        XCTAssertNil(state.promotionRun.pendingLoad, "loading")
+        try await until { !state.datasetSession.isLoading && state.hasDataset }
+        XCTAssertEqual(state.unsavedResults, [])
     }
 
     /// The real runs report their results, and another dataset starts with none (that the load itself forgets the disks of the

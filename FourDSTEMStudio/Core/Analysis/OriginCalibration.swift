@@ -24,6 +24,14 @@ package enum OriginFitFunction: String, CaseIterable, Identifiable {
     package var id: String { rawValue }
 }
 
+/// Which scan positions the origin surface is fitted over: py4DSTEM's `fit_origin(mask=)` (#452). A region is for a scan that holds
+/// something the origin cannot be measured on, such as a particle on vacuum; the surface is still evaluated at every position.
+package enum OriginFitScope: String, CaseIterable, Identifiable {
+    case wholeScan = "Whole scan"
+    case selectedRegion = "Current real-space ROI"
+    package var id: String { rawValue }
+}
+
 /// Why an origin calibration produced no calibration. A refusal with a
 /// sentence, where until 2026-09-05 the pipeline carried on with an invented
 /// 1 px probe at the geometric centre and a provenance that said "measured".
@@ -106,7 +114,7 @@ private actor FriedelFilledSource: CubeSource {
                 let range = (k * h * w)..<((k + 1) * h * w)
                 guard values[range].contains(where: { !$0.isFinite }) else { continue }
                 var pattern = Array(values[range])
-                _ = BraggDetector.fillNonFinite(&pattern, rows: h, columns: w)
+                try BraggDetector.fillNonFinite(&pattern, rows: h, columns: w)
                 values.replaceSubrange(range, with: pattern)
             }
             return try ScanTile(shape: shape, rows: rows, values: values)
@@ -176,9 +184,9 @@ package nonisolated enum OriginCalibration {
         var dpMax: Float = 0
         for v in dp where v.isFinite && v > dpMax { dpMax = v }
         guard dpMax > 0 else { return nil }
-        let pattern = DetectorImage(detectorRows: qy, detectorColumns: qx,
-                                    values: dp.map { $0.isFinite ? Double($0) : 0 }, path: .cpu)
-        guard let estimate = try? ProbeSize.estimate(pattern, lowerThreshold: threshLower,
+        guard let pattern = try? DetectorImage(detectorRows: qy, detectorColumns: qx,
+                                               values: dp.map { $0.isFinite ? Double($0) : 0 }, path: .cpu),
+              let estimate = try? ProbeSize.estimate(pattern, lowerThreshold: threshLower,
                                                      upperThreshold: threshUpper, count: n) else { return nil }
         return (Float(estimate.radius), Float(estimate.centerColumn), Float(estimate.centerRow))
     }
@@ -245,6 +253,8 @@ package nonisolated enum OriginCalibration {
         /// guaranteed to fall (S12 §1.2, measured: 2.19 px kept vs 18.47 px
         /// full-scan on `Particle_1`).
         package var fullScanResidual: Float
+        /// What the surface rests on when it was fitted over a region (#452); nil for the whole scan.
+        package var regionFit: OriginRegionFit?
         /// nil when there are no positions at all. The first version clamped
         /// the denominator with `max(kept.count, 1)`, which turned an empty
         /// scan into a confident **1.0 — "excluded 100% of positions as
@@ -341,9 +351,19 @@ package nonisolated enum OriginCalibration {
     /// `fitOriginTrimmed` for the calibration itself (#302): a fit the kit refuses (no position with a finite origin, a map
     /// it can't read) is an error with the reason, not an empty fit that let the calibration go on with no surface and a NaN
     /// residual. Too few positions for the surface is not refused: the kit fits their mean, as documented in `fitTrimmed`.
+    /// `region`: the positions to fit over (#452), nil for all. The others are handed to the kit as unmeasured, so neither the
+    /// surface nor the trim's median reads them, and `kept` is false there. A region that does not fix the surface is refused
+    /// (`regionFit`): the kit's mean of it would be a constant that calls itself a plane.
     package nonisolated static func fitOriginTrimmedOrRefuse(measuredX: [Float], measuredY: [Float], width: Int, height: Int,
-                                                             fitFunction: OriginFitFunction, trimSigma: Float = 3,
-                                                             rounds: Int = 3) throws -> TrimmedFit {
+                                                             fitFunction: OriginFitFunction, region: [Bool]? = nil,
+                                                             trimSigma: Float = 3, rounds: Int = 3) throws -> TrimmedFit {
+        if let region, region.count != measuredX.count || region.count != measuredY.count {
+            throw OriginFitRefusal("The origin could not be fitted: the region belongs to another scan size.")
+        }
+        func values(_ measured: [Float]) -> [Double] {
+            guard let region else { return measured.map(Double.init) }
+            return zip(measured, region).map { $1 ? Double($0) : .nan }
+        }
         let model: OriginFitModel
         switch fitFunction {
         case .constant: model = .constant
@@ -351,11 +371,18 @@ package nonisolated enum OriginCalibration {
         case .parabola: model = .parabola
         }
         do {
-            return trimmedFit(try OriginFit.fitTrimmed(
-                originRow: measuredX.map(Double.init), originColumn: measuredY.map(Double.init),
+            var fit = trimmedFit(try OriginFit.fitTrimmed(
+                originRow: values(measuredX), originColumn: values(measuredY),
                 rows: height, columns: width, model: model, trimSigma: Double(trimSigma), rounds: rounds))
+            if let region {
+                fit.regionFit = try regionFit(
+                    measuredX: measuredX, measuredY: measuredY, fittedX: fit.fittedX, fittedY: fit.fittedY,
+                    positions: region.indices.filter { region[$0] && measuredX[$0].isFinite && measuredY[$0].isFinite },
+                    used: region.indices.filter { fit.kept[$0] }, width: width, fitFunction: fitFunction)
+            }
+            return fit
         } catch OriginFitError.underdetermined {
-            throw OriginFitRefusal("The origin could not be fitted: no scan position has a measured origin.")
+            throw OriginFitRefusal("The origin could not be fitted: no scan position\(region == nil ? "" : " in the ROI") has a measured origin.")
         } catch OriginFitError.invalidMap(let reason) {
             throw OriginFitRefusal("The origin could not be fitted: \(reason)")
         }
@@ -365,6 +392,68 @@ package nonisolated enum OriginCalibration {
         TrimmedFit(
             fittedX: fit.fittedRow.map(Float.init), fittedY: fit.fittedColumn.map(Float.init), kept: fit.kept,
             keptResidual: Float(fit.keptResidual), fullScanResidual: Float(fit.fullScanResidual))
+    }
+
+    /// What a surface fitted over a region rests on (#452). Throws when `used`, the positions it was fitted to, do not fix it: no more
+    /// of them than the surface has terms, or all on one line, one circle or, for a parabola, two columns, where the fit would be one
+    /// of many. The largest standard error over the scan is s·√(aᵀ(AᵀA)⁻¹a), the error of a least-squares prediction (Draper and Smith,
+    /// Applied Regression Analysis), a the surface's terms at a position, A their rows at `used` and s² the scatter about the surface
+    /// with its terms taken off the count. `positions`: the region's measured ones, trimmed too.
+    nonisolated static func regionFit(measuredX: [Float], measuredY: [Float], fittedX: [Float], fittedY: [Float],
+                                      positions: [Int], used: [Int], width: Int, fitFunction: OriginFitFunction) throws -> OriginRegionFit {
+        let count: Int, surface: String
+        switch fitFunction {
+        case .constant: (count, surface) = (1, "a constant origin")
+        case .plane: (count, surface) = (3, "a plane")
+        case .parabola: (count, surface) = (6, "a parabola")
+        }
+        let refusal = OriginFitRefusal(
+            "The origin could not be fitted: the ROI's \(used.count == 1 ? "one usable position does" : "\(used.count) usable positions do") "
+                + "not fix \(surface). Make the ROI larger.")
+        guard used.count > count else { throw refusal }
+        func squares(_ indices: [Int]) -> Double {
+            indices.reduce(0) { sum, k in
+                let dx = Double(measuredX[k]) - Double(fittedX[k]), dy = Double(measuredY[k]) - Double(fittedY[k])
+                return sum + dx * dx + dy * dy
+            }
+        }
+        // Scan coordinates centred on the used positions and scaled to their half-width, so the terms are of one size.
+        func axis(_ coordinate: (Int) -> Int) -> (centre: Double, scale: Double) {
+            let centre = used.reduce(0.0) { $0 + Double(coordinate($1)) } / Double(used.count)
+            let scale = used.reduce(0.0) { max($0, abs(Double(coordinate($1)) - centre)) }
+            return (centre, scale > 0 ? scale : 1)
+        }
+        let column = axis { $0 % width }, row = axis { $0 / width }
+        func terms(_ k: Int) -> [Double] {
+            let u = (Double(k % width) - column.centre) / column.scale, v = (Double(k / width) - row.centre) / row.scale
+            return Array([1, u, v, u * u, u * v, v * v].prefix(count))
+        }
+        // The Cholesky factor of AᵀA. A pivot that is nothing beside its diagonal is a term the others already give at `used`.
+        var factor = [[Double]](repeating: [Double](repeating: 0, count: count), count: count)
+        for k in used {
+            let a = terms(k)
+            for i in 0..<count { for j in 0...i { factor[i][j] += a[i] * a[j] } }
+        }
+        for i in 0..<count {
+            let diagonal = factor[i][i]
+            for j in 0...i {
+                let rest = factor[i][j] - (0..<j).reduce(0) { $0 + factor[i][$1] * factor[j][$1] }
+                guard i == j else { factor[i][j] = rest / factor[j][j]; continue }
+                guard rest > 1e-9 * diagonal else { throw refusal }
+                factor[i][i] = rest.squareRoot()
+            }
+        }
+        var largest = 0.0
+        for k in fittedX.indices {
+            var z = terms(k), leverage = 0.0
+            for i in 0..<count {
+                z[i] = (z[i] - (0..<i).reduce(0) { $0 + factor[i][$1] * z[$1] }) / factor[i][i]
+                leverage += z[i] * z[i]
+            }
+            largest = max(largest, leverage)
+        }
+        return OriginRegionFit(positions: positions.count, rmsResidual: Float((squares(positions) / Double(positions.count)).squareRoot()),
+                               largestError: Float((squares(used) / Double(used.count - count) * largest).squareRoot()))
     }
 
     // MARK: - Workflow
@@ -382,6 +471,7 @@ package nonisolated enum OriginCalibration {
         data: FourDArray,
         descriptor d: DatasetDescriptor,
         fitFunction: OriginFitFunction = .plane,
+        fitRegion: [Bool]? = nil,
         originMethod: OriginMethod = .centreOfMass,
         rscale: Float = 1.2,
         probeSource: ProbeRadiusSource = .maxPattern,
@@ -438,7 +528,7 @@ package nonisolated enum OriginCalibration {
         }
         let fitted = try fitOriginTrimmedOrRefuse(measuredX: measuredX, measuredY: measuredY,
                                                   width: d.rx, height: d.ry,
-                                                  fitFunction: fitFunction)
+                                                  fitFunction: fitFunction, region: fitRegion)
         guard cancellation?.isCancelled != true else { return nil }
         // A disclosure must never cost the calibration it describes: an error
         // here (an unreadable pattern) leaves the quantity unread.
@@ -469,7 +559,7 @@ package nonisolated enum OriginCalibration {
             if stop.detected {
                 let fallbackStart = 0.35 + measureShare
                 fallbackResidual = try? await friedelFallbackResidual(
-                    data: data, descriptor: d, meanDP: statistics.meanDP, fitFunction: fitFunction,
+                    data: data, descriptor: d, meanDP: statistics.meanDP, fitFunction: fitFunction, fitRegion: fitRegion,
                     maximumTileRows: maximumTileRows, cancellation: cancellation,
                     progress: { fraction in progress?(fallbackStart + (0.9 - fallbackStart) * fraction) })
             }
@@ -482,19 +572,24 @@ package nonisolated enum OriginCalibration {
         // (`comparableBrightDiskCount`, mac4DSTEM#203).
         let meanRadius = comparableBrightDiskCount(dp: statistics.meanDP, qy: d.qy, qx: d.qx) > 1
             ? nil : probeSize(dp: statistics.meanDP, qy: d.qy, qx: d.qx)?.r
+        // Inside a region the excluded share is of that region, and the per-position record stays empty: a position outside it was
+        // not an outlier, and the outlier overlay must not mark it as one.
+        let excluded = fitted.regionFit.map { 1 - Float(fitted.kept.reduce(0) { $0 + ($1 ? 1 : 0) }) / Float($0.positions) }
+            ?? fitted.excludedFraction
         return (
             radius,
             meanRadius,
             OriginMaps(width: d.rx, height: d.ry,
                        measuredX: measuredX, measuredY: measuredY,
                        fittedX: fitted.fittedX, fittedY: fitted.fittedY,
-                       excludedFraction: fitted.excludedFraction,
+                       excludedFraction: excluded,
                        robustResidual: fitted.keptResidual,
-                       originValidity: fitted.kept,
+                       originValidity: fitRegion == nil ? fitted.kept : nil,
                        windowPullBoundPixels: pull,
                        beamStopCoversBeam: stopCoversBeam,
                        friedelFallbackResidualPixels: fallbackResidual,
-                       measuredByFriedel: originMethod == .friedel),
+                       measuredByFriedel: originMethod == .friedel,
+                       regionFit: fitted.regionFit),
             statistics.maxDP, statistics.meanDP,
             sensitivity
         )
@@ -741,17 +836,17 @@ package nonisolated enum OriginCalibration {
     private nonisolated static func friedelPatternMask(meanDP: [Float], descriptor d: DatasetDescriptor) throws -> [Bool] {
         var meanDP = meanDP
         if meanDP.contains(where: { !$0.isFinite }) {
-            _ = BraggDetector.fillNonFinite(&meanDP, rows: d.qy, columns: d.qx)
+            try BraggDetector.fillNonFinite(&meanDP, rows: d.qy, columns: d.qx)
         }
         return try BeamstopMask.make(from: DetectorImage(
             detectorRows: d.qy, detectorColumns: d.qx, values: meanDP.map(Double.init), path: .cpu)).map { !$0 }
     }
 
     /// The Friedel origin tried as a fallback when a centre-of-mass run finds a beam stop: the same measurement and fit
-    /// as `originMethod: .friedel`, returning only the fit's RMS residual over every scan position (detector pixels),
+    /// as `originMethod: .friedel`, returning only the fit's RMS residual over every position it was asked to fit (detector pixels),
     /// the number the refusal decides on. A second pass over the cube, CPU, paid only when a stop is found.
     package nonisolated static func friedelFallbackResidual(
-        data: FourDArray, descriptor d: DatasetDescriptor, meanDP: [Float], fitFunction: OriginFitFunction,
+        data: FourDArray, descriptor d: DatasetDescriptor, meanDP: [Float], fitFunction: OriginFitFunction, fitRegion: [Bool]? = nil,
         maximumTileRows: Int?, cancellation: AnalysisCancellationToken?,
         progress: (@Sendable (Double) -> Void)? = nil
     ) async throws -> Float? {
@@ -761,7 +856,8 @@ package nonisolated enum OriginCalibration {
         let count = d.ry * d.rx
         guard measured.count == 2 * count else { return nil }
         let x = (0..<count).map { measured[2 * $0] }, y = (0..<count).map { measured[2 * $0 + 1] }
-        let fit = fitOriginTrimmed(measuredX: x, measuredY: y, width: d.rx, height: d.ry, fitFunction: fitFunction)
+        guard let fit = try? fitOriginTrimmedOrRefuse(measuredX: x, measuredY: y, width: d.rx, height: d.ry, fitFunction: fitFunction,
+                                                      region: fitRegion) else { return nil }
         return fit.fullScanResidual.isFinite ? fit.fullScanResidual : nil
     }
 
@@ -857,11 +953,11 @@ extension OriginCalibration {
     ///
     /// `vectors` are the raw (uncalibrated) peaks of a full-scan detection on a `qy × qx` detector. The measured maps hold
     /// the chosen peak per position (the guess where a position has none); the fitted maps are the `fitFunction` surface
-    /// over the positions with a peak.
-    package nonisolated static func fromBraggPeaks(_ vectors: BraggVectors, qy: Int, qx: Int,
-                                                   fitFunction: OriginFitFunction = .plane) throws -> OriginMaps {
+    /// over the positions with a peak, or over those of them inside `region` (py4DSTEM's `mask`, #452).
+    package nonisolated static func fromBraggPeaks(_ vectors: BraggVectors, qy: Int, qx: Int, fitFunction: OriginFitFunction = .plane,
+                                                   region: [Bool]? = nil) throws -> OriginMaps {
         let rows = vectors.scanHeight, columns = vectors.scanWidth
-        let kit = CuboBragg.BraggVectors(
+        let kit = try CuboBragg.BraggVectors(
             scanRows: rows, scanColumns: columns,
             peaks: vectors.peaks.map { list in
                 list.map { CuboBragg.BraggPeak(row: Double($0.y), column: Double($0.x), intensity: Double($0.intensity)) }
@@ -869,7 +965,18 @@ extension OriginCalibration {
         guard let guess = try BraggOrigin.symmetryCenterGuess(kit, detectorRows: qy, detectorColumns: qx) else {
             throw BraggPeakOriginError.noPeaks
         }
-        let measured = try BraggOrigin.measure(kit, detectorRows: qy, detectorColumns: qx, centerGuess: guess, score: .distance)
+        var measured = try BraggOrigin.measure(kit, detectorRows: qy, detectorColumns: qx, centerGuess: guess, score: .distance)
+        if let region {
+            guard region.count == measured.found.count else {
+                throw OriginFitRefusal("The origin could not be fitted: the region belongs to another scan size.")
+            }
+            let found = zip(measured.found, region).map { $0 && $1 }
+            guard found.contains(true) else {
+                throw OriginFitRefusal("The origin could not be fitted: no scan position in the ROI has a detected disk.")
+            }
+            measured = try BraggOriginMeasurement(scanRows: measured.scanRows, scanColumns: measured.scanColumns, row: measured.row,
+                                                  column: measured.column, found: found, guess: measured.guess, score: measured.score)
+        }
         let model: OriginFitModel
         switch fitFunction {
         case .constant: model = .constant
@@ -877,10 +984,14 @@ extension OriginCalibration {
         case .parabola: model = .parabola
         }
         let fit = try BraggOrigin.fit(measured, model: model)
-        return OriginMaps(width: columns, height: rows,
-                          measuredX: measured.column.map(Float.init), measuredY: measured.row.map(Float.init),
-                          fittedX: fit.fittedColumn.map(Float.init), fittedY: fit.fittedRow.map(Float.init),
-                          measuredByFriedel: false)
+        let measuredX = measured.column.map(Float.init), measuredY = measured.row.map(Float.init)
+        let fittedX = fit.fittedColumn.map(Float.init), fittedY = fit.fittedRow.map(Float.init)
+        let used = fit.used.indices.filter { fit.used[$0] }
+        return OriginMaps(width: columns, height: rows, measuredX: measuredX, measuredY: measuredY, fittedX: fittedX, fittedY: fittedY,
+                          measuredByFriedel: false,
+                          regionFit: region == nil ? nil : try regionFit(
+                              measuredX: measuredX, measuredY: measuredY, fittedX: fittedX, fittedY: fittedY,
+                              positions: used, used: used, width: columns, fitFunction: fitFunction))
     }
 }
 

@@ -102,7 +102,7 @@ package final class SpectroscopySession {
     /// The newest pool request; a build that lands for an older one is dropped (the window bumps it).
     package var poolRequest = 0
     /// The build in flight, so a newer request can cancel it.
-    package var poolTask: Task<Void, Never>?
+    @ObservationIgnored package var poolTask: Task<Void, Never>?
 
     package var metadata: SpectrumImageMetadata? { source?.metadata }
 

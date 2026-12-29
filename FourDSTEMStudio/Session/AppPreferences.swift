@@ -8,8 +8,8 @@
 //        `.environment(preferences)`.
 //
 //  Injectable store, same shape as `SessionSidecarLocator`'s injectable bookmark store: a
-//  test must never touch the real `UserDefaults.standard` domain — construct
-//  with `UserDefaults(suiteName:)` and remove the suite afterward.
+//  test must never touch the real `UserDefaults.standard` domain, so it
+//  constructs with the tests' `MemoryDefaults`.
 //
 //  Keys are namespaced `prefs.` so they cannot collide with
 //  `WorkspaceRecoveryStore`'s keys in the same `UserDefaults.standard` domain.
@@ -170,7 +170,7 @@ package final class AppPreferences {
     }
 
     /// Whether the learned (Core ML) disk detector is offered in the
-    /// Detector picker at all (`UI/MapSettings.swift`). `true` is today's
+    /// Detector picker at all (`UI/DiskDetectionSettings.swift`). `true` is today's
     /// shipped behaviour — the picker always lists it when a bundled asset
     /// exists; this does not touch asset availability or the threshold the
     /// detector runs with, only whether the option is offered.

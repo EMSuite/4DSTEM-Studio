@@ -14,12 +14,10 @@ import ShellAgentDoor
 final class AgentDoorCalibrationTests: XCTestCase {
 
     private var door: AgentDoor!
-    private var defaultsSuite = ""
     private let session = URLSession(configuration: .ephemeral)
 
     override func setUp() async throws {
-        defaultsSuite = "agent-door-calibration-tests-\(UUID().uuidString)"
-        door = AgentDoor(appName: "mac4DSTEM", appVersion: "test", preferredPort: 0, defaults: try XCTUnwrap(UserDefaults(suiteName: defaultsSuite)))
+        door = AgentDoor(appName: "mac4DSTEM", appVersion: "test", preferredPort: 0, defaults: MemoryDefaults())
         door.register(Mac4DSTEMAgentDoor.tools + Mac4DSTEMAgentDoor.runTools + Mac4DSTEMAgentDoor.kernelTools
                       + Mac4DSTEMAgentDoor.calibrationTools)
         door.setEnabled(true)
@@ -30,7 +28,6 @@ final class AgentDoorCalibrationTests: XCTestCase {
     override func tearDown() async throws {
         door?.setEnabled(false)
         door = nil
-        UserDefaults().removePersistentDomain(forName: defaultsSuite)
     }
 
     private func call(_ name: String, _ arguments: [String: Any] = [:]) async throws -> (refused: Bool, text: String) {
@@ -185,6 +182,22 @@ final class AgentDoorCalibrationTests: XCTestCase {
         }
         XCTAssertTrue(state.calibrationSession.calibration.hasFittedOrigin, "Calibrate Origin ran: \(state.statusText)")
         XCTAssertNotNil(state.calibrationSession.calibration.probeRadius)
+
+        // fit_over (#452): a point is refused and leaves the panel as it was; a region starts the step and is what it is fitted over.
+        state.realSpaceShape = .point
+        let point = try await call("run_calibration", ["step": "origin", "fit_over": "selected_region"])
+        XCTAssertTrue(point.refused, point.text)
+        XCTAssertTrue(point.text.contains("region_shape"), point.text)
+        XCTAssertEqual(state.calibrationSession.originFitScope, .wholeScan)
+        state.realSpaceShape = .rectangle
+        state.realSpaceRadius = 1
+        state.selectedScan = ScanPos(x: 1, y: 1)
+        let region = try await call("run_calibration", ["step": "origin", "fit_over": "selected_region"])
+        XCTAssertFalse(region.refused, region.text)
+        for _ in 0..<500 where state.calibrationSession.calibration.origin?.regionFit == nil || state.isBusy {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertEqual(state.agentCalibration["origin_fit_region_positions"] as? Int, 9, state.statusText)
 
         // Flip 180° turns the measured rotation by half a turn and says both angles.
         state.calibrationSession.calibration.rotationRad = nil

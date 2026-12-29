@@ -15,7 +15,7 @@ final class ControlsExplainTests: XCTestCase {
         // Runs whose own check found nothing wrong (#414: the badge asks the run, not only the kind and units).
         state.comField = [0, 0]
         state.dpc.originReasons = []
-        state.strain.publish(try XCTUnwrap(StrainFrameTests.syntheticStrainMap()))
+        state.strain.publish(try XCTUnwrap(SyntheticStrain.map()))
         XCTAssertEqual(state.quantitativeStatus(for: "dpc_magnitude", units: "detector_px"), .relative)
         XCTAssertEqual(state.quantitativeStatus(for: "dpc_com_x", units: "detector_px"), .relative)
         XCTAssertEqual(state.quantitativeStatus(for: "dpc_magnitude_mrad", units: "mrad"), .quantitative)

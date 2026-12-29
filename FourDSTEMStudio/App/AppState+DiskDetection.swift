@@ -39,9 +39,10 @@ extension AppState {
     /// Shared by the two generators below that need a calibrated radius.
     private func ensureProbeRadius() async -> Float? {
         guard calibrationSession.calibration.probeRadius == nil else { return calibrationSession.calibration.probeRadius }
-        // A hand-set origin stays (#364, as #348: a calibration changes only when asked). Calibrate Origin would fit and replace
-        // it, so the radius is measured alone, as py4DSTEM's `get_probe_size` on the mean pattern, and the origin is left as typed.
-        if calibrationSession.calibration.originProvenance == .manual {
+        // An origin that is there stays, set by hand (#364, as #348: a calibration changes only when asked) or from the file or a
+        // session (#610). Calibrate Origin would fit and replace it, so the radius is measured alone, as py4DSTEM's
+        // `get_probe_size` on the mean pattern.
+        if calibrationSession.calibration.hasOrigin {
             if meanPattern == nil {
                 await computeDPStatistics()
                 if statusText == Self.statisticsCancelledStatus { return nil }
@@ -51,7 +52,7 @@ extension AppState {
                   let size = OriginCalibration.probeSize(dp: mean.pixels, qy: mean.qy, qx: mean.qx),
                   size.r.isFinite, size.r > 0 else {
                 statusText = "Build Kernel needs a probe radius. Type one in Prepare, or run Calibrate Origin "
-                    + "(it replaces the hand-set origin)."
+                    + "(it replaces the origin you have)."
                 return nil
             }
             calibrationSession.calibration.probeRadius = size.r
@@ -257,6 +258,7 @@ extension AppState {
         let accessed = url.startAccessingSecurityScopedResource()
         defer { if accessed { url.stopAccessingSecurityScopedResource() } }
         do {
+            try await CompanionFolderAccess.grantFolderIfNeeded(for: url)   // companions of other names need the folder (#120)
             let reader = try await Self.makeReader(for: url)
             let vacuumDescriptor = try await reader.discoverPrimaryDataset()
             let vacuumData = FourDArray(reader: reader, descriptor: vacuumDescriptor)

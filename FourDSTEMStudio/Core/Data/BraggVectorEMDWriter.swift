@@ -262,13 +262,17 @@ package nonisolated enum BraggVectorEMDWriter {
         return false
     }
 
-    /// Why a Preprocess export may not publish to `destination`: it is the source file or that source's session
-    /// sidecar, and the publish renames over it. nil when the destination is safe.
+    /// Why a Preprocess export may not publish to `destination`: it is the source file, another file that the source is read
+    /// from (an ARINA master's data files hold its patterns), or that source's session sidecar, and the publish renames over
+    /// it. nil when the destination is safe.
     package nonisolated static func exportDestinationRefusal(_ destination: URL, sourcePath: String) -> String? {
         let source = URL(fileURLWithPath: sourcePath)
         if isSameFile(destination, source) || isSameFile(destination, sessionSidecarURL(forSourcePath: sourcePath))
             || isSameFile(destination, ownSessionSidecarURL(forSourcePath: sourcePath)) {
             return "Choose a different file: the source is never changed."
+        }
+        if CompanionFolder.isRead(destination, with: source) {
+            return "Choose a different file: \(destination.lastPathComponent) belongs to \(source.lastPathComponent), and the source is never changed."
         }
         return nil
     }

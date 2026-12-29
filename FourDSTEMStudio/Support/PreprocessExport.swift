@@ -88,8 +88,7 @@ extension AppState {
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = false
         // The same types Open Dataset… accepts.
-        panel.allowedContentTypes = FileRouting.openPanelExtensions
-            .compactMap { UTType(filenameExtension: $0) }
+        panel.allowedContentTypes = FileRouting.openPanelTypes
         guard panel.runModal() == .OK else { return nil }
         return panel.url
     }

@@ -1,8 +1,9 @@
 //
 //  AppState+ObjectJoins.swift
 //  Role: composition and strain per precipitate object (suite task 42): when the objects, the quantified maps, the registration or
-//        the strain map change, the two joins (`ObjectJoins.swift`, ImagoKit's labelled means) are recomputed off the main actor and
-//        the result lands only if no newer request was made. The views read the object report, which carries the rows.
+//        the strain map (or the axes it is shown in) change, the two joins (`ObjectJoins.swift`, ImagoKit's labelled means) are
+//        recomputed off the main actor and the result lands only if no newer request was made. The views read the object report,
+//        which carries the rows.
 //
 
 import Foundation
@@ -32,11 +33,13 @@ extension AppState {
     /// Recomputes the composition and strain joins for the standing class map; clears them when there is none. A newer call cancels
     /// the running one and wins, and nothing runs without objects. The composition is one pooled fit per object, so it runs detached.
     func refreshPrecipitateJoins() {
+        if !watchesObjectJoinInputs { watchesObjectJoinInputs = true; watchInputsOfObjectJoins() }
         precipitateJoinGeneration += 1
         let generation = precipitateJoinGeneration
         precipitateJoinTask?.cancel()
         let quantification = Self.objectCompositionInputs(fit: edx.fit, source: edx.source)
         precipitateCompositionKey = quantification?.method.hash
+        precipitateStrainFrame = strain.map == nil ? nil : strainPresentationFrame
         guard let objects = precipitateClassification.result else {
             assignPrecipitateJoins(PrecipitateJoins())
             return
@@ -93,17 +96,21 @@ extension AppState {
 
     /// The composition per object is fitted with the Spectroscopy room's method, so it follows the room: when a fit first stands, goes
     /// away, or the method changes (elements, k-factors, absorption), the joins are recomputed. A new region's fit with the same method
-    /// changes nothing here. Set once (`wirePoolHooks`); each change re-arms the watch.
-    func watchEDSQuantificationForObjectJoins() {
+    /// changes nothing here. The strain per object follows the axes the strain map is shown in, so an R–Q rotation that is measured,
+    /// flipped, typed or cleared joins it again (#591). Armed by the first join, with or without a spectrum image; each change
+    /// arms it again.
+    private func watchInputsOfObjectJoins() {
         withObservationTracking {
             _ = edx.fit?.method
             _ = edx.source == nil
+            _ = strainPresentationFrame
         } onChange: { [weak self] in
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 let key = Self.objectCompositionInputs(fit: self.edx.fit, source: self.edx.source)?.method.hash
-                if key != self.precipitateCompositionKey { self.refreshPrecipitateJoins() }
-                self.watchEDSQuantificationForObjectJoins()
+                let frame = self.strain.map == nil ? nil : self.strainPresentationFrame
+                if key != self.precipitateCompositionKey || frame != self.precipitateStrainFrame { self.refreshPrecipitateJoins() }
+                self.watchInputsOfObjectJoins()
             }
         }
     }

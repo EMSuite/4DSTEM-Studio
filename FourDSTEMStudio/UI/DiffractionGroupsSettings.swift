@@ -140,7 +140,7 @@ struct DiffractionGroupsSection: View {
                         .accessibilityIdentifier("groups.runProvenance")
                 }
             } else {
-                // The pane's own hint (`ImagePanes.pendingInstruction`) renders
+                // The pane's own hint (`RealSpacePane.pendingInstruction`) renders
                 // only when NO image is displayed, and a freshly loaded dataset
                 // already shows its annulus dark-field — so a first-time user
                 // saw three unexplained controls and two buttons and no hint at
@@ -160,7 +160,7 @@ struct DiffractionGroupsSection: View {
     }
 }
 
-// Mirrors MapSettings.swift's private `intBinding`/`floatBinding` helpers —
+// Mirrors AdvancedDiskDetectionSettings.swift's private `intBinding`/`floatBinding` helpers —
 // a manual `Binding(get:set:)` over a settings struct held by a reference
 // type, clamped to the control's own range so a typed-in TextField value
 // (were one added later) can't escape it either.

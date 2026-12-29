@@ -45,26 +45,25 @@ require_free_space() {
   done
 }
 
-# The unit tests' host is the app, unsigned and so unsandboxed: it restores the
-# window and split geometry that whatever unsigned build ran last saved in
-# ~/Library/Preferences. On 2026-09-28 a saved 915-pt window with a 278-pt
-# sidebar made every launch abort in the constraint loop (window − sidebar
-# ≤ 639 pt crashes, ≥ 640 passes; `open-items.md`), turning the gate red on
-# unchanged code. The gate starts from the default geometry instead, and says
-# which keys it cleared. The app's own defect is recorded, not hidden, there.
-clear_test_host_geometry() {
-  local domain="$HOME/Library/Preferences/com.mac4dstem.mac4DSTEM.plist" key
-  [[ -f "$domain" ]] || return 0
-  defaults export "$domain" - | plutil -p - \
-    | sed -n 's/^  "\(NSWindow Frame [^"]*\)" =>.*/\1/p; s/^  "\(NSSplitView Subview Frames [^"]*\)" =>.*/\1/p' \
-    | while IFS= read -r key; do
-        echo "run-tests.sh: clearing the test host's saved geometry: $key"
-        defaults delete "$domain" "$key"
-      done
+# The unit tests' host is the app, unsigned and so unsandboxed, under a bundle id of its own (MACEM_APP_ID[config=Debug] in
+# Config/Version.xcconfig, #580), so its settings and windows are not those that other unsigned builds share. They are emptied before
+# each run: a window size saved by an earlier run once made every launch abort (2026-09-28).
+empty_test_host_settings() {
+  local host
+  host="$(sed -n 's/^MACEM_APP_ID\[config=Debug\] = //p' "$ROOT/Config/Version.xcconfig")"
+  if [[ "$host" != com.mac4dstem.mac4DSTEM.?* ]]; then
+    echo "unit: the test host has no bundle id of its own (MACEM_APP_ID[config=Debug] in Config/Version.xcconfig is '$host');" \
+         "a run would change the settings of every unsigned build of the app on this Mac" >&2
+    return 1
+  fi
+  # By name (a signed build's container, once there is one) and by file (the unsigned unit host's own); none yet on the first run.
+  defaults delete "$host" >/dev/null 2>&1 || true
+  defaults delete "$HOME/Library/Preferences/$host.plist" >/dev/null 2>&1 || true
+  rm -rf "$HOME/Library/Saved Application State/$host.savedState"
 }
 
 unit_tests() (
-  clear_test_host_geometry
+  empty_test_host_settings || return 1
   # Never let an unsigned test build replace the app that Xcode launches from
   # its normal DerivedData directory. HDF5 is loaded lazily, so overwriting a
   # running app can otherwise give the process and bundled dylib different code
@@ -294,7 +293,7 @@ inventory() {
   # NSView tree (SwiftUI's `.bar` hosts no NSVisualEffectView; measured
   # 2026-09-03), so the rule is held here. The scientific panes are exempt.
   if grep -nE '\.background\((\.bar\)|Color\.[a-zA-Z]+\.opacity)' "$ROOT"/FourDSTEMStudio/UI/*.swift \
-       | grep -vE 'ImagePanes|PaneOverlays|PhaseClaimOverlay|LoadConfigurator|MetalImageView|HistogramView'; then
+       | grep -vE 'RealSpacePane|PaneOverlays|PatternFitOverlay|MapLegends|PhaseClaimOverlay|LoadConfigurator|MetalImageView|HistogramView'; then
     echo "  ^ custom bar or opacity wash in the chrome (presentation contract rule 3)"; rc=1
   fi
   # PhaseClaimOverlay (2026-09-30) is a science-pane overlay like PaneOverlays.
@@ -302,7 +301,7 @@ inventory() {
   # `.frame(...)` in the chrome must come from `LayoutPolicy.swift`; the
   # panes, overlays and plots are exempt.
   if grep -nE '\.frame\([^)]*: *[0-9]' "$ROOT"/FourDSTEMStudio/UI/*.swift \
-       | grep -vE 'ImagePanes|PaneOverlays|PhaseClaimOverlay|HistogramView|ResultsWorkspace|LoadConfigurator|LayoutPolicy' \
+       | grep -vE 'DiffractionPane|RealSpacePane|ScanNavigatorInset|PaneOverlays|MapLegends|PhaseClaimOverlay|HistogramView|ResultsWorkspace|LoadConfigurator|LayoutPolicy' \
        | grep -vE 'LayoutPolicy\.|cropPane|// science'; then
     echo "  ^ a fixed frame outside the science (presentation contract rule 4)"; rc=1
   fi
@@ -406,7 +405,7 @@ inventory() {
 
   echo "== bundled folder references (every file must be tracked)"
   local ref bf why
-  for ref in $(grep 'lastKnownFileType = folder' "$ROOT/FourDSTEMStudio.xcodeproj/project.pbxproj" | sed -nE 's/.*path = ([^;]+);.*/\1/p' | tr -d '"'); do
+  for ref in $(grep 'lastKnownFileType = folder;' "$ROOT/FourDSTEMStudio.xcodeproj/project.pbxproj" | sed -nE 's/.*path = ([^;]+);.*/\1/p' | tr -d '"'); do
     if [[ ! -d "$ROOT/$ref" ]]; then echo "  MISSING   $ref"; rc=1; continue; fi
     printf "  %-36s %7s files\n" "$ref" "$(find "$ROOT/$ref" -type f | wc -l | tr -d ' ')"
     for bf in $(cd "$ROOT" && find "$ref" -type f); do
@@ -451,6 +450,14 @@ core_build() (
     echo "core: DSTEMCore + DSTEMSession built"
   fi
   return "$rc"
+)
+
+# The iPad app, built for the Simulator (#599). It needs no certificate and no Simulator that runs.
+ipad_build() (
+  cd "$ROOT"
+  xcodebuild build -project FourDSTEMStudio.xcodeproj -scheme FourDSTEMStudioPad -configuration Debug -destination 'generic/platform=iOS Simulator' \
+    -derivedDataPath "${MAC4DSTEM_GATE_DIR:-${TMPDIR:-/tmp}/mac4dstem-gate}/dd-ipad" CODE_SIGNING_ALLOWED=NO -quiet
+  echo "ipad: FourDSTEMStudioPad built for the Simulator"
 )
 
 # UI journeys (FourDSTEMStudioUITests): signed build, never part of `unit`. CI runs the ones that save and export, nightly and by hand
@@ -517,6 +524,7 @@ ui_tests() (
 case "${1:-unit}" in
   inventory) inventory ;;
   core) core_build ;;
+  ipad) ipad_build ;;
   ui) shift; ui_tests "$@" ;;
   unit) require_free_space 4 "the xcodebuild unit suite"; unit_tests ;;
   campaign) require_free_space 8 "the campaign suite"; unit_tests; run_harnesses "$H" "${campaign[@]}" ;;

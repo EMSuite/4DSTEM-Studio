@@ -144,6 +144,18 @@ final class DatasetLoadingProgressTests: XCTestCase {
         )
         XCTAssertEqual(state.datasetSession.loadingProgress ?? -1, 0.25, accuracy: 1e-12)
         XCTAssertEqual(state.datasetSession.loadingStatus, "Scanning patterns 36 / 144")
+        XCTAssertFalse(state.showsRunInStatusBar, "one bar while a dataset opens: the loading column's (#592)")
+    }
+
+    /// #592, the other half: a run after the load has its bar in the status bar. Mutation: `showsRunInStatusBar` always false, or
+    /// true while loading (the test above) - red.
+    func testARunAfterTheLoadShowsInTheStatusBar() {
+        let state = AppState()
+        XCTAssertFalse(state.showsRunInStatusBar)
+        let token = state.beginCancellableOperation("Virtual detector", status: "Computing…", totalUnits: 144)
+        XCTAssertTrue(state.showsRunInStatusBar)
+        state.finishCancellableOperation(token)
+        XCTAssertFalse(state.showsRunInStatusBar)
     }
 
     /// The mirror is one-directional and scoped: ordinary analysis work run

@@ -409,7 +409,7 @@ jobs:
         run: PYTHON="$(command -v python)" tools/run-tests.sh scientific
 
   # The one job that needs a screen: SavingJourney saves, reopens and exports through the app's own save panels (#602), and
-  # CrystalMapsJourney reads a map's title with the pointer on the map. When it runs and where: as `scientific`, and never on a pull request.
+  # CrystalMapsJourney reads a map's title with the pointer on the map and opens its status. When it runs and where: as `scientific`, and never on a pull request.
   saving:
     name: saving and exporting (UI journeys)
     needs: changes
@@ -457,7 +457,8 @@ jobs:
       - name: Run the journeys
         run: |
           export MAC4DSTEM_GATE_DIR="$RUNNER_TEMP/gate" MAC4DSTEM_UI_SCAN="$RUNNER_TEMP/twinned_nanowire.hdf5" PYTHON="$(command -v python)"
-          tools/run-tests.sh ui SavingJourney CrystalMapsJourney/testTheMapKeepsItsNameUnderThePointer
+          tools/run-tests.sh ui SavingJourney CrystalMapsJourney/testTheMapKeepsItsNameUnderThePointer \
+            CrystalMapsJourney/testTheMapKeepsItsNameInANarrowWindow
       - name: Keep the screenshots, the saved files and the result bundle
         if: always()
         uses: actions/upload-artifact@v7

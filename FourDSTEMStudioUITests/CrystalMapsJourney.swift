@@ -94,5 +94,10 @@ final class CrystalMapsJourney: Journey {
             XCTAssertTrue(app.popovers.firstMatch.waitForExistence(timeout: 10), "no panel with the status's text")
             XCTAssertEqual(element("result.viewer").frame, picture, "the picture moved when the panel opened")
         }
+        step("a second click on the status closes it") {
+            element("result.statusBadge").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
+            XCTAssertTrue(app.popovers.firstMatch.waitForNonExistence(timeout: 10), "the panel stays")
+            XCTAssertFalse(app.popovers.firstMatch.waitForExistence(timeout: 2), "the click that closed the panel opened it again")
+        }
     }
 }

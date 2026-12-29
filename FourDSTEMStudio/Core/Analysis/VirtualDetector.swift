@@ -375,8 +375,7 @@ package nonisolated enum VirtualDetector {
     }
 
     /// Per-position origin measurement after a probe radius has been established: CuboVirtual's iterated-window estimator
-    /// (`OriginMeasurement.measure(estimator: .iteratedWindow)`, CuboKit 0.7.0), on the Metal path (`cubo_measure_origin`) and, on a
-    /// Mac without a Metal device, the CPU one (they agree within relative 1e-5). Returns interleaved [x0, y0] per scan
+    /// (`OriginMeasurement.measure(estimator: .iteratedWindow)`), on the CPU. Returns interleaved [x0, y0] per scan
     /// position, x the detector column and y the detector row, as the former kernel did.
     package static func tiledMeasuredOrigins(
         data: FourDArray,
@@ -400,20 +399,16 @@ package nonisolated enum VirtualDetector {
         return output
     }
 
-    /// The iterated-window origin map of `source`: Metal, else CPU when the Mac has no Metal device.
+    /// The iterated-window origin map of `source`, started at the maximum of the smoothed pattern
+    /// (`OriginCalibration.originEstimator`). The kit has that start on the CPU only. On 4 Linux cores a 256 × 256 pattern takes
+    /// 0.06 to 0.07 ms at every radius from 4 px (0.18 at 3 px), two to three times the former start (CuboKit#134).
     package static func measureIteratedWindow(
         _ source: some CubeSource, radius: Float, scale: Float, tiling: ScanTiling,
         progress: (@Sendable (Double) -> Void)? = nil
     ) async throws -> OriginMap {
-        do {
-            return try await OriginMeasurement.measure(
-                of: source, radius: Double(radius), radiusScale: Double(scale),
-                estimator: .iteratedWindow(), path: .metal, tiling: tiling, progress: progress)
-        } catch CuboVirtualError.noMetalDevice {
-            return try await OriginMeasurement.measure(
-                of: source, radius: Double(radius), radiusScale: Double(scale),
-                estimator: .iteratedWindow(), path: .cpu, tiling: tiling, progress: progress)
-        }
+        try await OriginMeasurement.measure(
+            of: source, radius: Double(radius), radiusScale: Double(scale),
+            estimator: OriginCalibration.originEstimator, path: .cpu, tiling: tiling, progress: progress)
     }
 
     /// Bounded centre-of-mass SHIFT: `CenterOfMass.measure` (py4DSTEM's definition in Double: negative intensities count,

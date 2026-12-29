@@ -111,6 +111,22 @@ final class AgentFolder {
         return candidate.path == url.path || candidate.path.hasPrefix(root)
     }
 
+    /// Whether nothing in `store` (a dataset that is a folder, HyperSpy's `.zspy`) is a symbolic link, which could lead outside the Agent
+    /// folder, over a second one too. HyperSpy writes none. False too for a store that cannot be looked through: more than `visitLimit` entries, or a
+    /// folder in it that may be entered but not listed.
+    nonisolated static func isFreeOfLinks(_ store: URL, visitLimit: Int = AgentFolder.walkLimit) -> Bool {
+        var isListed = true, visited = 0
+        guard let walk = FileManager.default.enumerator(at: store, includingPropertiesForKeys: [.isSymbolicLinkKey], options: [], errorHandler: { _, _ in
+            isListed = false
+            return false
+        }) else { return false }
+        for case let item as URL in walk {
+            visited += 1
+            guard visited <= visitLimit, (try? item.resourceValues(forKeys: [.isSymbolicLinkKey]))?.isSymbolicLink == false else { return false }
+        }
+        return isListed
+    }
+
     /// One page of the files in the folder and its subfolders (hidden ones and packages' insides left out), sorted by path:
     /// relative path, size in bytes (null for a dataset that is a folder) and modification date (ISO 8601). `under` keeps one subfolder; `pattern` is a shell glob
     /// (`*.h5`, `maps/*_strain.*`) matched against the file name, or against the whole relative path when it holds a `/`
@@ -160,7 +176,7 @@ final class AgentFolder {
     }
 
     /// The most files one listing walks before it stops and says `truncated` (the page is cut from these).
-    static let walkLimit = 200_000
+    nonisolated static let walkLimit = 200_000
 
     /// `file`'s path below the folder.
     func relativePath(of file: URL) -> String {

@@ -88,6 +88,10 @@ extension Mac4DSTEMAgentDoor {
                   !isFolder.boolValue || FileRouting.isFolderDataset(file) else {
                 return .refusal(status: 404, message: noFileMessage(file))
             }
+            if isFolder.boolValue, !AgentFolder.isFreeOfLinks(file) {
+                return .refusal(status: 404, message: "\(folder.relativePath(of: file)) holds a symbolic link, which may lead outside the Agent folder, "
+                                + "or cannot be looked through; the person can open it with File > Open.")
+            }
             // Busy from this answer on, not from the moment the open's own loading stage begins (#266: about a second later): the
             // window's open is claimed now (`claimOpen`, the one-load guard of #303, which every open shares).
             guard state.claimOpen() else { return busyRefusal }

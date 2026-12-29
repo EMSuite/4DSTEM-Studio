@@ -19,7 +19,6 @@ import ShellPhaseLibrary
 final class PhaseLibraryUseTests: XCTestCase {
     private var folder: URL!
     private var door: AgentDoor?
-    private var defaultsSuite = ""
     private let session = URLSession(configuration: .ephemeral)
 
     override func setUp() async throws {
@@ -31,7 +30,6 @@ final class PhaseLibraryUseTests: XCTestCase {
     override func tearDown() async throws {
         door?.setEnabled(false)
         door = nil
-        if !defaultsSuite.isEmpty { UserDefaults().removePersistentDomain(forName: defaultsSuite) }
         try? FileManager.default.removeItem(at: folder)
     }
 
@@ -120,9 +118,8 @@ final class PhaseLibraryUseTests: XCTestCase {
     // MARK: - The door
 
     private func openDoor() async throws -> AppState {
-        defaultsSuite = "phase-library-door-\(UUID().uuidString)"
         let door = AgentDoor(appName: "mac4DSTEM", appVersion: "test", preferredPort: 0,
-                             defaults: try XCTUnwrap(UserDefaults(suiteName: defaultsSuite)))
+                             defaults: MemoryDefaults())
         door.register(Mac4DSTEMAgentDoor.tools + Mac4DSTEMAgentDoor.phaseTools + Mac4DSTEMAgentDoor.phaseLibraryTools)
         door.setEnabled(true)
         for _ in 0..<250 where door.status == .starting { try await Task.sleep(for: .milliseconds(20)) }

@@ -60,23 +60,6 @@ final class ThronsenJourney: Journey {
         XCTAssertTrue(element("toolbar.display.idle").waitForExistence(timeout: timeout), "the room never came back to idle after \(what)")
     }
 
-    /// Scrolls the inspector until the element is fully inside the window (macOS UI tests do not scroll a click target into view;
-    /// a button half under the window's bottom edge takes no click).
-    @discardableResult
-    private func reveal(_ e: XCUIElement) -> XCUIElement {
-        guard e.waitForExistence(timeout: 20) else { return e }
-        let window = app.windows.firstMatch.frame
-        for _ in 0..<15 {
-            let f = e.frame
-            if f.minY >= window.minY + 60 && f.maxY <= window.maxY - 40 { break }
-            let down = f.maxY > window.maxY - 40
-            let scroller = app.scrollViews.containing(NSPredicate(format: "identifier == %@ AND label == %@", e.identifier, e.label)).firstMatch
-            let target = scroller.exists ? scroller : e
-            target.scroll(byDeltaX: 0, deltaY: down ? -120 : 120)
-        }
-        return e
-    }
-
     /// Types a relationship as a paper states it (#512): the habit, its axis, then the pairs, which apply it.
     private func typeRelationship(_ pairs: String, habit: String, axis: String) {
         pick(habit, in: wait(for: "precipitates.variants.habit"))

@@ -16,10 +16,7 @@ import ShellLayout
 final class OpeningNoteTests: XCTestCase {
 
     private func openedState(_ reader: any FourDDataSource, initialScan: ScanPos? = nil) async throws -> AppState {
-        let suite = "mac4dstem.tests.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        addTeardownBlock { UserDefaults().removePersistentDomain(forName: suite) }
-        let state = AppState(sessionSidecar: SessionSidecarLocator(defaults: defaults), recents: RecentDatasets(entries: [], persist: { _ in }))
+        let state = AppState(sessionSidecar: SessionSidecarLocator(defaults: MemoryDefaults()), recents: RecentDatasets(entries: [], persist: { _ in }))
         state.recoveryRecord = nil   // never restamp the host's real recovery record
         addTeardownBlock { @MainActor in OpenDatasetRegistry.withdraw(state) }
         let descriptor = try await reader.discoverPrimaryDataset()

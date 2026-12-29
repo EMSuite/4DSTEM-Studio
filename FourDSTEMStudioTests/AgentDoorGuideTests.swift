@@ -13,12 +13,10 @@ import ShellAgentDoor
 final class AgentDoorGuideTests: XCTestCase {
 
     private var door: AgentDoor!
-    private var defaultsSuite = ""
     private let session = URLSession(configuration: .ephemeral)
 
     override func setUp() async throws {
-        defaultsSuite = "agent-door-guide-tests-\(UUID().uuidString)"
-        door = AgentDoor(appName: "mac4DSTEM", appVersion: "test", preferredPort: 0, defaults: try XCTUnwrap(UserDefaults(suiteName: defaultsSuite)))
+        door = AgentDoor(appName: "mac4DSTEM", appVersion: "test", preferredPort: 0, defaults: MemoryDefaults())
         door.register(Mac4DSTEMAgentDoor.allTools)
         door.setEnabled(true)
         for _ in 0..<250 where door.status == .starting { try await Task.sleep(for: .milliseconds(20)) }
@@ -28,7 +26,6 @@ final class AgentDoorGuideTests: XCTestCase {
     override func tearDown() async throws {
         door?.setEnabled(false)
         door = nil
-        UserDefaults().removePersistentDomain(forName: defaultsSuite)
     }
 
     private func call(_ name: String, _ arguments: [String: Any] = [:]) async throws -> (refused: Bool, text: String) {

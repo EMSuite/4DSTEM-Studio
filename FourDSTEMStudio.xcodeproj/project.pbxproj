@@ -200,6 +200,7 @@
 				Core/Data/SessionSidecarReading.swift,
 				Core/Data/SessionSidecarWriting.swift,
 				Core/Data/VendorRawReaders.swift,
+				Core/Data/WorkingMapStore.swift,
 				Core/EDS/EDXCompute.swift,
 				Core/EDS/EDXElements.swift,
 				Core/EDS/EDXExports.swift,
@@ -265,6 +266,9 @@
 				Session/SpectroscopySession.swift,
 				Session/StrainProduct.swift,
 				Session/SystemMonitor.swift,
+				Session/UnsavedWork.swift,
+				Session/WorkingMapCodec.swift,
+				Session/WorkingMapSources.swift,
 				Session/WorkspaceRecovery.swift,
 				Training/DetectionScorer.swift,
 				Training/DetectorFineTuning.swift,
@@ -1661,16 +1665,16 @@
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/EMSuite/DiffractoKit";
 			requirement = {
-				kind = upToNextMajorVersion;
-				minimumVersion = 0.30.0;
+				kind = revision;
+				revision = 2aa8c3bc35dc6de6f530b70c938df1d58439deaf;
 			};
 		};
 		30000000000000000000000D /* XCRemoteSwiftPackageReference "CuboKit" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/EMSuite/CuboKit";
 			requirement = {
-				kind = upToNextMajorVersion;
-				minimumVersion = 0.11.0;
+				kind = revision;
+				revision = 6bc1a5b1548e6299bf562bae9fdc97952cce4228;
 			};
 		};
 		30000000000000000000002E /* XCRemoteSwiftPackageReference "FormatoKit" */ = {
@@ -1693,8 +1697,8 @@
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/EMSuite/EMSuiteUI";
 			requirement = {
-				kind = upToNextMajorVersion;
-				minimumVersion = 0.26.0;
+				kind = revision;
+				revision = c3761ddcf5aaf7b878a288fddc6c8c040b523b30;
 			};
 		};
 /* End XCRemoteSwiftPackageReference section */

@@ -6,8 +6,7 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/EMSuite/CuboKit",
       "state" : {
-        "revision" : "29eb4b29a0d23064c48faecb45d40c36ffff18e7",
-        "version" : "0.13.0"
+        "revision" : "6bc1a5b1548e6299bf562bae9fdc97952cce4228"
       }
     },
     {
@@ -15,8 +14,7 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/EMSuite/DiffractoKit",
       "state" : {
-        "revision" : "a6a11af5f68d777a63e50a9cf62581faa52c3ba0",
-        "version" : "0.30.0"
+        "revision" : "2aa8c3bc35dc6de6f530b70c938df1d58439deaf"
       }
     },
     {
@@ -24,8 +22,7 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/EMSuite/EMSuiteUI",
       "state" : {
-        "revision" : "eb91d06e932c6947d54996f5d463ca8f79cc0243",
-        "version" : "0.26.0"
+        "revision" : "c3761ddcf5aaf7b878a288fddc6c8c040b523b30"
       }
     },
     {

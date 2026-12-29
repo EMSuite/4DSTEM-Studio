@@ -19,7 +19,7 @@ import ShellLayout
 
 extension AppState {
 
-    private func refreshSessionInventory(from url: URL, isCurrent: () -> Bool) async -> String? {
+    func refreshSessionInventory(from url: URL, isCurrent: () -> Bool) async -> String? {
         do {
             let inventory = try await Task.detached(priority: .utility) {
                 try BraggVectorEMDWriter.loadInventory(from: url)
@@ -129,7 +129,7 @@ extension AppState {
     /// Called only AFTER atomic publication: Foundation cannot bookmark a URL
     /// that does not exist yet, which is why this is a separate step rather than
     /// part of `writableSessionSidecarURL`. // v2 S1
-    private func rememberSidecarGrant(_ url: URL, for descriptor: DatasetDescriptor, what: String) {
+    func rememberSidecarGrant(_ url: URL, for descriptor: DatasetDescriptor, what: String) {
         do {
             try sessionSidecar.remember(url, for: descriptor)
         } catch {
@@ -160,7 +160,7 @@ extension AppState {
         static let message = "Choose where \(AppName.display) keeps this dataset's analysis. It is reopened with the dataset."
     }
 
-    private func writableSessionSidecarURL(for descriptor: DatasetDescriptor) -> URL? {
+    func writableSessionSidecarURL(for descriptor: DatasetDescriptor) -> URL? {
         if let granted = sessionSidecar.grant(for: descriptor) { return granted }
         let suggested = sessionSidecar.derivedLocation(forSourcePath: descriptor.filePath)
         guard let url = runSidecarSavePanel(
@@ -514,6 +514,7 @@ extension AppState {
             let verdict = quantitativeVerdict(for: "strain", units: "strain")
             provenance["quantitative_status"] = verdict.status.rawValue
             provenance.merge(verdict.reasonProvenance) { current, _ in current }
+            provenance.merge(verdict.ruleProvenance) { current, _ in current }
             func field(_ kind: String, _ name: String, _ units: String,
                        _ pixels: [Float]) -> ScalarResultMap {
                 ScalarResultMap(
@@ -700,6 +701,9 @@ extension AppState {
         // Disks restored without a recipe are saved as such, or the reopen
         // after this save refuses them (mac4DSTEM#61).
         let vectorsWithoutRecipe = resultPresentation.braggVectorsWithoutRecipe
+        // The picture goes to Results, and the maps the window holds go with it as maps (#576).
+        let maps = heldWorkingMaps()
+        let unsaved = unsavedWork.stamp(for: carriedItems(vectors: vectors, maps: maps))
         let epoch = datasetSession.epoch
         let token = beginCancellableOperation(
             "Session file", status: "Saving \(metadata.displayName)…"
@@ -708,6 +712,7 @@ extension AppState {
             guard let self else { return }
             defer { self.finishCancellableOperation(token) }
             var productMark: (step: String, previous: String?)?
+            var mapMarks: [(step: String, previous: String?)] = []
             do {
                 let progressUpdate: @Sendable (Double) -> Void = { [weak self] fraction in
                     Task { @MainActor [weak self] in
@@ -728,16 +733,18 @@ extension AppState {
                 // carries the map also names its run; undone if the save fails.
                 productMark = self.markLineageProductSaved(
                     productKind: scalarMap?.kind ?? rgbaMap?.kind ?? metadata.kind)
+                mapMarks = self.markLineageMapsKept(maps)
                 let recipe = replay.recordForSaving
                 let sourceStamp = SessionSourceStamp(sourcePath: descriptor.filePath, shape: descriptor.shape)
                 let lineageOmission = try await Task.detached(priority: .userInitiated) { () -> String? in
+                    let workingMaps = try maps.stored()
                     if let scalarMap {
                         return try BraggVectorEMDWriter.mergeResultMap(
                             scalarMap, vectors: vectors,
                             qWidth: descriptor.qx, qHeight: descriptor.qy,
                             calibration: pixelCalibration, to: url,
                             loadSpecification: specification, replayRecord: recipe, source: sourceStamp,
-                            vectorsWithoutRecipe: vectorsWithoutRecipe,
+                            vectorsWithoutRecipe: vectorsWithoutRecipe, workingMaps: workingMaps,
                             cancellation: token, progress: progressUpdate
                         )
                     } else if let rgbaMap {
@@ -746,7 +753,7 @@ extension AppState {
                             qWidth: descriptor.qx, qHeight: descriptor.qy,
                             calibration: pixelCalibration, to: url,
                             loadSpecification: specification, replayRecord: recipe, source: sourceStamp,
-                            vectorsWithoutRecipe: vectorsWithoutRecipe,
+                            vectorsWithoutRecipe: vectorsWithoutRecipe, workingMaps: workingMaps,
                             cancellation: token, progress: progressUpdate
                         )
                     }
@@ -754,8 +761,8 @@ extension AppState {
                 }.value
                 self.reportLineageOmission(lineageOmission)
                 guard self.isCurrentOperation(token), self.datasetSession.epoch == epoch else { return }
+                self.unsavedWork.saved(unsaved)
                 self.sessionSidecar.noteWritten()
-                if vectors != nil { self.unsavedWork.saved(.disks) }   // the file gives them back (#583)
                 self.sessionLoadSpecification = specification   // the file now records this view (review a5)
                 let inventoryRefreshError = await self.refreshSessionInventory(from: url) {
                     self.isCurrentOperation(token) && self.datasetSession.epoch == epoch
@@ -768,6 +775,7 @@ extension AppState {
                 self.rememberSidecarGrant(url, for: descriptor, what: metadata.displayName)
             } catch BraggVectorEMDWriter.WriterError.cancelled {
                 self.undoLineageProductMark(productMark)
+                mapMarks.forEach(self.undoLineageProductMark)
                 guard self.isCurrentOperation(token) else {
                     // Same as the calibration save (review 2026-10-02 c4): a superseded save is logged, never silent.
                     self.activityLog.record("Saving \(metadata.displayName) was cancelled before it was written — "
@@ -777,6 +785,7 @@ extension AppState {
                 self.statusText = "Session file save cancelled"
             } catch {
                 self.undoLineageProductMark(productMark)
+                mapMarks.forEach(self.undoLineageProductMark)
                 guard self.isCurrentOperation(token) else { return }
                 self.present(error)
             }
@@ -819,13 +828,7 @@ extension AppState {
                     pixelSizeRow: map.pixelSizeRow, pixelSizeColumn: map.pixelSizeColumn,
                     pixelUnits: map.pixelUnits, provenance: map.provenance)
             }
-            sessionInventory = SessionSidecarInventory(
-                hasSidecar: sessionInventory.hasSidecar,
-                hasBraggVectors: sessionInventory.hasBraggVectors,
-                hasCalibration: sessionInventory.hasCalibration,
-                results: sessionInventory.results,
-                currentResultID: saved.id
-            )
+            sessionInventory = sessionInventory.viewing(saved.id)
             resultPresentation.bumpResultVersion()
             statusText = "Viewed saved \(saved.displayName) ← \(url.lastPathComponent)"
         } catch {
@@ -854,6 +857,7 @@ extension AppState {
                 await savedResultReadForTesting?(saved)
                 guard let map else { return }
                 let domain = try Self.savedDomain(map.provenance, displayName: map.displayName)
+                let badge = ProductQuantitativeVerdict.saved(map.provenance, otherwise: quantitativeVerdict(for: map.kind, units: map.valueUnits))
                 product = DisplayedProduct(
                     kind: map.kind, displayName: map.displayName,
                     payload: .scalar(FloatImage(width: map.width, height: map.height,
@@ -863,10 +867,8 @@ extension AppState {
                                               column: map.pixelSizeColumn,
                                               units: map.pixelUnits),
                     valueUnits: map.valueUnits,
-                    quantitativeStatus: map.provenance["quantitative_status"]
-                        .flatMap(ProductQuantitativeStatus.init)
-                        ?? quantitativeStatus(for: map.kind, units: map.valueUnits),
-                    provenance: map.provenance
+                    quantitativeStatus: badge.status,
+                    provenance: badge.provenance
                 )
             case .rgba8:
                 let map = try await Task.detached(priority: .utility) {
@@ -874,6 +876,7 @@ extension AppState {
                 }.value
                 await savedResultReadForTesting?(saved)
                 guard let map else { return }
+                let badge = ProductQuantitativeVerdict.saved(map.provenance, otherwise: quantitativeVerdict(for: map.kind, units: map.valueUnits))
                 product = DisplayedProduct(
                     kind: map.kind, displayName: map.displayName,
                     payload: .rgba(RGBAImage(width: map.width, height: map.height,
@@ -884,10 +887,8 @@ extension AppState {
                         units: map.pixelUnits
                     ),
                     valueUnits: map.valueUnits,
-                    quantitativeStatus: map.provenance["quantitative_status"]
-                        .flatMap(ProductQuantitativeStatus.init)
-                        ?? quantitativeStatus(for: map.kind, units: map.valueUnits),
-                    provenance: map.provenance
+                    quantitativeStatus: badge.status,
+                    provenance: badge.provenance
                 )
             }
             guard current(), let product else { return }

@@ -314,6 +314,7 @@ mac4dstem_sources() {
           "$core/Analysis/DiskDetection.swift"
           "$core/Analysis/TiledDiskDetection.swift"
           "$core/Analysis/VirtualDetector.swift"
+          "$core/Analysis/OriginCalibration.swift"   # VirtualDetector takes the origin's start from it (#608); it needs `calibration` beside this group
         )
         ;;
       acom)
@@ -354,7 +355,6 @@ mac4dstem_sources() {
         mac4dstem_sources "$repo" readers analysis calibration
         want+=(
           "${MAC4DSTEM_SOURCES[@]}"
-          "$core/Analysis/OriginCalibration.swift"
           "$core/Analysis/QCalibration.swift"
           "$core/Analysis/OrientationResult.swift"
           "$core/Crystal/Crystal.swift"

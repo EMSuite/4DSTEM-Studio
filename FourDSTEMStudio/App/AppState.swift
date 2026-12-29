@@ -222,7 +222,8 @@ final class AppState {
             guard let self else { return nil }
             return SessionGates.SessionView(
                 recorded: sessionLoadSpecification, loaded: loadedView.specification,
-                savedResults: sessionInventory.results.map { .init(kind: $0.kind, name: $0.displayName) }
+                savedResults: sessionInventory.results.map { .init(kind: $0.kind, name: $0.displayName) },
+                keptMaps: sessionInventory.workingMaps
             )
         }
         // Review a6 / owner card D2 (a): every window's state is known, weakly, to the open-dataset registry.
@@ -418,9 +419,7 @@ final class AppState {
     ) {
         let domain = provenance["display_domain"].flatMap(ProductDomain.init) ?? activeResultDomain
         let verdict = quantitativeVerdict(for: kind, units: valueUnits)
-        let recorded = provenance["quantitative_status"].flatMap(ProductQuantitativeStatus.init)
-        let status = recorded ?? verdict.status
-        let restored = recorded == nil ? provenance.merging(verdict.reasonProvenance) { own, _ in own } : provenance
+        let (status, restored) = ProductQuantitativeVerdict.saved(provenance, otherwise: verdict)
         resultPresentation.replaceProduct(DisplayedProduct(
             origin: .restoredFromSidecar,
             kind: kind, displayName: displayName, payload: payload, domain: domain,
@@ -459,7 +458,10 @@ final class AppState {
         let status = recorded ?? verdict.status
         provenance["quantitative_status"] = status.rawValue
         // A site that decides its own status decides its own reasons too.
-        if recorded == nil { provenance.merge(verdict.reasonProvenance) { own, _ in own } }
+        if recorded == nil {
+            provenance.merge(verdict.reasonProvenance) { own, _ in own }
+            provenance.merge(verdict.ruleProvenance) { own, _ in own }
+        }
         resultPresentation.publish(DisplayedProduct(
             kind: kind, displayName: displayName, payload: payload, domain: domain,
             validityMask: validityMask, qualityFields: qualityFields,
@@ -1122,6 +1124,8 @@ final class AppState {
     /// Owner: the run guard (`AppState+RunGuard.swift`, #313). The question asked before closing the window, opening another file
     /// or quitting stops a running analysis or loses results; nil when none is asked.
     var pendingRunInterruption: RunInterruption?
+    /// The words of that question and what they were about (#576).
+    var askedInterruption: AskedInterruption?
     /// The results that took a run to get, for that question (#583): each full run reports its own when it lands.
     @ObservationIgnored let unsavedWork = UnsavedWork()
     /// Closes this window without asking again, set by the window (`WindowCloseGuard`); the run guard calls it once confirmed.
@@ -1837,7 +1841,7 @@ final class AppState {
             calibration: calibrationSession.calibration,
             ellipseFit: calibrationSession.lastEllipseFit,
             braggVectors: resultPresentation.braggVectors, strainMap: strain.map,
-            orientationPlan: acomSession.orientationPlan,
+            orientationPlan: acomSession.hasOrientationPlan ? acomSession.orientationPlan : nil,   // the flag is the observed one
             orientationMap: acomSession.orientationMap,
             hasOrientationMap: acomSession.hasOrientationMap,
             // The scale the map was matched at: a Q edit keeps a stale map, and its

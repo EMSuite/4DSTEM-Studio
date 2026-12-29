@@ -852,6 +852,8 @@ extension AppState {
         // stage lines) would otherwise overwrite the one sentence that says
         // what happened to the stored disks.
         let peaksNote = await restoreSessionPeaks(from: sessionSnapshot, for: descriptor)
+        await restoreWorkingMaps(from: sessionSnapshot, for: descriptor)
+        if await unwindLoadIfNeeded(owner: loadOwner) { return }
         if runInitialAnalysis {
             await runOpeningAnalysis()
         }
@@ -925,7 +927,7 @@ extension AppState {
             diskDetection.diskParams = controls.params
             learnedDetection.detectorClass = controls.detectorClass
             if let threshold = controls.learnedThreshold { learnedDetection.threshold = threshold }
-            // The warnings the counts and settings give stand with the disks (#568); how many positions failed is not saved.
+            // The warnings the counts and settings give stand with the disks (#568), and so does how many positions failed (#569).
             // `completedDiskSummary` stays "computed this session".
             restoredDiskSummary = DiskDetectionScanSummary(
                 vectors: grid.vectors, maximumPeaks: controls.params.maxNumPeaks, parameters: controls.params)

@@ -136,12 +136,11 @@ for test in fixture.cases {
 
 let fieldSource = SyntheticDataSource(descriptor: d, cube: cube)
 let fieldData = FourDArray(reader: fieldSource, descriptor: d)
-// The kit's CPU path of the same estimator is the reference for the tiled Metal one (they agree within relative 1e-5; the
-// tolerance here is 1e-4 px on this fixture), and a forced one-row tiling gives the same origins as the whole cube.
+// The kit's own call on the whole cube is the reference: a forced one-row tiling through the app gives the same origins.
 let kitCPUOrigins: [Float] = try await {
     let memory = try MemoryCube(shape: try CubeShape([d.ry, d.rx, d.qy, d.qx]), values: cube)
     let map = try await OriginMeasurement.measure(of: memory, radius: 1.5, radiusScale: 1.2,
-                                                  estimator: .iteratedWindow(), path: .cpu)
+                                                  estimator: .iteratedWindow(seed: .smoothedPeak), path: .cpu)
     var out = [Float](repeating: 0, count: d.ry * d.rx * 2)
     for i in 0..<(d.ry * d.rx) { out[2 * i] = Float(map.column.values[i]); out[2 * i + 1] = Float(map.row.values[i]) }
     return out
@@ -151,7 +150,7 @@ let tiledOrigins = try await VirtualDetector.tiledMeasuredOrigins(
     maximumTileRows: 1
 )
 compare(tiledOrigins, expected: kitCPUOrigins,
-        caseName: "origin_measurement", path: "forced 1-row tiles, Metal vs the kit's CPU path", tolerance: 1e-4)
+        caseName: "origin_measurement", path: "forced 1-row tiles vs the kit on the whole cube", tolerance: 0)
 
 // Origin measurement against a KNOWN centre (Gate D 2026-09-05). The beam is
 // a smooth blob the size of WS2's — plateau ~2 px, soft 1 px edge — centred

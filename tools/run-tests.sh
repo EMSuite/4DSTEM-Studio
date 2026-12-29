@@ -243,6 +243,7 @@ inventory() {
   (( ${#macemui_sources} )) || echo "  NOTE  no EMSuiteUI sources ($ROOT/../EMSuiteUI/Sources, $ROOT/.build/checkouts/EMSuiteUI/Sources); run swift package resolve"
   for id in $(grep -rhoE '"[a-z][A-Za-z]*\.[A-Za-z][A-Za-z0-9.]*"' "$ROOT/FourDSTEMStudioUITests" 2>/dev/null | tr -d '"' | sort -u); do
     [[ "$id" == workspace.* || "$id" == task.* || "$id" == detector.preset.* || "$id" == edx.export.* || "$id" == *.xcresult ]] && continue   # built from an enum raw value in the source
+    [[ "$id" == *.h5 || "$id" == *.png || "$id" == *.csv ]] && continue   # a file SavingJourney writes
     # the window shell's identifiers (toolbar, sidebar, inspector frames) are EMSuiteUI's (MacEMUI until 2026-11) since 2026-10-22
     # EMSuiteUI: the sibling checkout on the developer's Mac, else the copy `swift package resolve` puts in .build/checkouts (CI).
     grep -rqF "\"$id\"" "$ROOT/FourDSTEMStudio" "${macemui_sources[@]}" 2>/dev/null || { echo "  MISSING identifier $id"; rc=1; }
@@ -452,8 +453,9 @@ core_build() (
   return "$rc"
 )
 
-# UI journeys (FourDSTEMStudioUITests): signed build, never part of `unit`. `tools/run-tests.sh ui [Journey ...]`; screenshots are exported
-# from the result bundle into the gate dir (tools/lib/ui-screenshots.sh). The first run asks for Accessibility permission for Xcode Helper.
+# UI journeys (FourDSTEMStudioUITests): signed build, never part of `unit`. CI runs the ones that save and export, nightly and by hand
+# (ci.yml, `saving`). `tools/run-tests.sh ui [Journey ...]`; screenshots are exported from the result bundle into the gate dir
+# (tools/lib/ui-screenshots.sh). The first run asks for Accessibility permission for Xcode Helper.
 ui_tests() (
   local gate="${MAC4DSTEM_GATE_DIR:-${TMPDIR:-/tmp}/mac4dstem-gate}" sha only=()
   sha="$(git -C "$ROOT" rev-parse --short HEAD)"
@@ -466,6 +468,19 @@ ui_tests() (
     for j in "$@"; do [[ "$j" == Performance ]] && j=PerformanceJourney; only+=(-only-testing:FourDSTEMStudioUITests/$j); done
   fi
   cd "$ROOT"
+  # SavingJourney saves beside the scan it opens and exports into that folder (#602): a copy of the scan, in a folder of its own under
+  # /private/tmp, which the app reads and its save panels reach. MAC4DSTEM_UI_SCAN names another scan than the committed one. What
+  # was saved is kept under $gate/ui-saved.
+  local scan="${MAC4DSTEM_UI_SCAN:-$ROOT/FourDSTEMStudioUITests/Fixtures/disk-scan.h5}" saved
+  saved="$(mktemp -d /private/tmp/4dstem-ui-saved.XXXXXX)"
+  trap 'rm -rf "${saved:?}"' EXIT
+  cp "$scan" "$saved/"
+  mkdir "$saved/origin"; cp "$scan" "$saved/origin/"   # the journey that saves an origin has a session of its own (#608)
+  scan="$saved/${scan:t}"
+  export TEST_RUNNER_MAC4DSTEM_UI_SCAN="$scan"
+  # GitHub's Macs hold no certificate: there the app, its helpers and the journeys are signed to run locally, with the same sandbox.
+  local -a signing=()
+  [[ "${GITHUB_ACTIONS:-}" == true ]] && signing=(CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM=)
   # The UI runner lives in a predictable DerivedData (`$gate/dd-ui`, or MAC4DSTEM_UI_DERIVED_DATA), not Xcode's per-project folder: macOS
   # grants Screen Recording to the runner by where it is, and a runner under ~/Library/Developer/Xcode/DerivedData got "Failed to create
   # screenshot" on 2026-10-22 while the same journeys under another location captured (macTEM's gate does the same).
@@ -474,9 +489,28 @@ ui_tests() (
   lockf -k -t 1200 "${TMPDIR:-/tmp}/macem-ui-tests.lock" \
     xcodebuild test -project "$ROOT/FourDSTEMStudio.xcodeproj" -scheme FourDSTEMStudioUI -configuration Debug \
     -destination 'platform=macOS' -derivedDataPath "${MAC4DSTEM_UI_DERIVED_DATA:-$gate/dd-ui}" -resultBundlePath "$gate/ui.xcresult" "${only[@]}" \
-    SWIFT_OPTIMIZATION_LEVEL=-O -quiet && rc=0 || rc=$?
+    SWIFT_OPTIMIZATION_LEVEL=-O "${signing[@]}" -quiet && rc=0 || rc=$?
+  # A journey name that matches no test passes with nothing run, and a red SavingJourney has said why itself.
+  local ran
+  ran="$(xcrun xcresulttool get test-results summary --path "$gate/ui.xcresult" --format json 2>/dev/null \
+    | /usr/bin/python3 -I -c 'import json, sys; print(json.load(sys.stdin).get("totalTestCount", 0))' 2>/dev/null)" || ran=0
+  if (( rc == 0 && ${ran:-0} == 0 )); then echo "ui: no journey ran (${*:-all})"; rc=1; fi
+  if (( rc == 0 )) && [[ $# -eq 0 || " $* " == *" all "* || " $* " == *" SavingJourney "* ]] && { [[ ! -f "$saved/after.h5" ]] || [[ -z "$(print -l "$saved"/origin/*.mac4dstem.h5(N))" ]]; }; then
+    echo "ui: SavingJourney passed and left no after.h5, or no session with an origin, in $saved"; rc=1
+  fi
+  if [[ -f "$saved/after.h5" || -n "$(print -l "$saved"/origin/*.mac4dstem.h5(N))" ]]; then
+    . "$ROOT/tools/lib/python.sh"
+    resolve_mac4dstem_python "$ROOT" && "$PYTHON_BIN" "$ROOT/tools/lib/check-saved-files.py" "$scan" "$saved" || rc=1
+  fi
+  rm -f "$scan" "$saved/origin/${scan:t}"   # the copies
+  rm -rf "$gate/ui-saved"; cp -R "$saved" "$gate/ui-saved"
   "$ROOT/tools/lib/ui-screenshots.sh" "$gate/ui.xcresult" "$gate/ui-screenshots/$sha" || true
   echo "ui: screenshots in $gate/ui-screenshots/$sha"
+  # A red run says why in its own log; `-quiet` leaves only the journeys' names there.
+  if (( rc != 0 )); then
+    xcrun xcresulttool get test-results summary --path "$gate/ui.xcresult" --format json \
+      | /usr/bin/python3 -I "$ROOT/tools/lib/ui-failures.py" "$gate/ui-screenshots/$sha" || true
+  fi
   return "$rc"
 )
 

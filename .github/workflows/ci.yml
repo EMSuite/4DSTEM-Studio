@@ -132,7 +132,8 @@ on:
 
 concurrency:
   # The nightly run has its own group, so it never queues behind, or holds up, a main push run.
-  group: ci-${{ github.event_name == 'schedule' && 'nightly-' || '' }}${{ github.ref }}
+  # A run started by hand has the group of its commit: it cancels no run of another commit of the branch that still waits for a runner.
+  group: ci-${{ github.event_name == 'schedule' && 'nightly-' || '' }}${{ github.event_name == 'workflow_dispatch' && format('{0}-', github.sha) || '' }}${{ github.ref }}
   # Superseded branch/PR runs cancel; main runs (push and nightly) always complete — on
   # main each commit's finished run IS the record (and an S17-intermittent observation).
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}

@@ -10,6 +10,7 @@
 import XCTest
 import DSTEMCore
 import DSTEMSession
+import FormatoHDF5
 @testable import FourDSTEMStudio
 
 @MainActor
@@ -278,16 +279,13 @@ final class SavedResultRemovalTests: XCTestCase {
 
     // MARK: - P5c: one sentence for an unreadable sidecar, naming the remedy that exists
 
-    /// The error the sandbox raised on 2026-08-19 (errno 1), as `SessionSidecarLocatorTests` carries it.
-    private static let sandboxDenial = """
-        HDF5 failed while opening the session sidecar — HDF5 reported: unable to open file: \
-        name = '/Users/someone/data/sim_Au.mac4dstem.h5', errno = 1, \
-        error message = 'Operation not permitted', flags = 0, o_flags = 0
-        """
+    /// The error a file the sandbox refuses raises, through the call that raises it (`SessionSidecarLocatorTests`).
+    private static let sandboxDenial: Error = BraggVectorEMDWriter.openFailure(
+        "opening the session file", HDF5FileError.notPermitted(String(cString: strerror(EPERM))))
 
     /// Mutation: `reason` returns the raw detail for both classes (the HEAD behaviour of the later writer) -> red.
     func testASandboxRefusalIsWordedAsTheRemedyAndNotTheMechanism() {
-        let reason = SessionSidecarReadFailure.reason(sidecar: "sim_Au.mac4dstem.h5", error: SimpleError(Self.sandboxDenial))
+        let reason = SessionSidecarReadFailure.reason(sidecar: "sim_Au.mac4dstem.h5", error: Self.sandboxDenial)
         XCTAssertTrue(reason.contains("sim_Au.mac4dstem.h5"), reason)
         XCTAssertTrue(reason.contains("not been granted access"), "the cause, in the user's terms: \(reason)")
         XCTAssertTrue(reason.contains("Allow Access…"), "the control that exists: \(reason)")
@@ -314,9 +312,9 @@ final class SavedResultRemovalTests: XCTestCase {
     /// This is the open-time writer for the sandbox class: the same sentence, then what the app did about it.
     func testTheOpenTimeWriterUsesTheSameReason() {
         let outcome = SessionSidecarLocator.recordedOutcome(
-            from: .failure(SimpleError(Self.sandboxDenial)), sidecar: "sim_Au.mac4dstem.h5")
+            from: .failure(Self.sandboxDenial), sidecar: "sim_Au.mac4dstem.h5")
         guard case .unreadable(let message) = outcome else { return XCTFail("expected .unreadable, got \(outcome)") }
-        let reason = SessionSidecarReadFailure.reason(sidecar: "sim_Au.mac4dstem.h5", error: SimpleError(Self.sandboxDenial))
+        let reason = SessionSidecarReadFailure.reason(sidecar: "sim_Au.mac4dstem.h5", error: Self.sandboxDenial)
         XCTAssertEqual(message, reason + " Loading the whole dataset.")
         XCTAssertFalse(message.contains("HDF5") || message.contains("errno"), message)
     }

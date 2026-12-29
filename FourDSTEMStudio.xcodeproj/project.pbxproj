@@ -1669,8 +1669,8 @@
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/EMSuite/CuboKit";
 			requirement = {
-				kind = upToNextMajorVersion;
-				minimumVersion = 0.11.0;
+				kind = revision;
+				revision = 6bc1a5b1548e6299bf562bae9fdc97952cce4228;
 			};
 		};
 		30000000000000000000002E /* XCRemoteSwiftPackageReference "FormatoKit" */ = {
@@ -1693,8 +1693,8 @@
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/EMSuite/EMSuiteUI";
 			requirement = {
-				kind = upToNextMajorVersion;
-				minimumVersion = 0.26.0;
+				kind = revision;
+				revision = c3761ddcf5aaf7b878a288fddc6c8c040b523b30;
 			};
 		};
 /* End XCRemoteSwiftPackageReference section */

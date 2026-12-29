@@ -37,6 +37,7 @@ final class TypedZonesSlabRecordTests: XCTestCase {
         state.navigation.analysisMode = .phaseMapping
         _ = await state.runPhaseMapping()
         XCTAssertNotNil(state.phaseMapping.map, state.statusText)
+        XCTAssertTrue(state.unsavedResults.contains(.phase), "another dataset would lose this map, so it is asked about (#583)")
         let slabs = try XCTUnwrap(state.phaseMapping.lastRun?.excitationSlabs)
         XCTAssertEqual(slabs.count, candidates.count, "one entry per candidate phase: \(slabs)")
         XCTAssertEqual(slabs.filter { $0.hasSuffix(": 0.3") }.count, 1, "the phase's own slab: \(slabs)")

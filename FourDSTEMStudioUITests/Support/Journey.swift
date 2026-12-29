@@ -44,7 +44,7 @@ class Journey: XCTestCase {
             try body()
             // The app's own window, never the whole screen: the desk around it is not the test's to keep.
             let window = app.windows.firstMatch
-            guard window.exists else { return }   // no window, no picture: never the whole screen
+            guard app.state != .notRunning, window.exists else { return }   // no window, no picture: never the whole screen
             let shot = XCTAttachment(screenshot: window.screenshot())
             shot.name = name
             shot.lifetime = .keepAlways
@@ -64,6 +64,35 @@ class Journey: XCTestCase {
     /// The element with this identifier, found anywhere in the window.
     func element(_ identifier: String) -> XCUIElement {
         app.descendants(matching: .any).matching(identifier: identifier).firstMatch
+    }
+
+    /// What the element with this identifier and everything inside it say, read in one look; in brackets, why it could not be read.
+    func words(in identifier: String) -> String {
+        func read(_ part: XCUIElementSnapshot) -> [String] {
+            [part.label, part.value as? String ?? ""] + part.children.flatMap(read)
+        }
+        do {
+            return read(try element(identifier).snapshot()).filter { !$0.isEmpty }.joined(separator: " ")
+        } catch {
+            return "(\(error.localizedDescription))"
+        }
+    }
+
+    /// Scrolls the inspector until the element is fully inside the window (macOS UI tests do not scroll a click target into view;
+    /// a button half under the window's bottom edge takes no click).
+    @discardableResult
+    func reveal(_ e: XCUIElement) -> XCUIElement {
+        guard e.waitForExistence(timeout: 20) else { return e }
+        let window = app.windows.firstMatch.frame
+        for _ in 0..<15 {
+            let f = e.frame
+            if f.minY >= window.minY + 60 && f.maxY <= window.maxY - 40 { break }
+            let down = f.maxY > window.maxY - 40
+            let scroller = app.scrollViews.containing(NSPredicate(format: "identifier == %@ AND label == %@", e.identifier, e.label)).firstMatch
+            let target = scroller.exists ? scroller : e
+            target.scroll(byDeltaX: 0, deltaY: down ? -120 : 120)
+        }
+        return e
     }
 
     @discardableResult

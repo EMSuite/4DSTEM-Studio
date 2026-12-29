@@ -47,4 +47,36 @@ final class CrystalMapsJourney: Journey {
             XCTAssertFalse(app.staticTexts["No Result Yet"].exists, "Strain lost its map after an Orientation visit")
         }
     }
+
+    /// The title says which strain component the picture shows, also while the value under the pointer shares its row (#589). The
+    /// window is as wide as a 13-inch laptop's, both side panels open.
+    func testTheMapKeepsItsNameUnderThePointer() {
+        step("launch with the demo") { launch(arguments: ["--demo-fixture", "--ui-window-width", "1280"]) }
+        step("detect all disks") {
+            waitForLoadingToEnd()
+            wait(for: "workspace.braggDisks").click()
+            wait(for: "workspace.primaryAction").click()
+            waitGone("toolbar.display.busy", timeout: 120)
+        }
+        step("compute strain") {
+            wait(for: "workspace.map").click()
+            wait(for: "task.Strain").click()
+            wait(for: "workspace.primaryAction").click()
+            waitGone("toolbar.display.busy", timeout: 120)
+            wait(for: "result.viewer", timeout: 30)
+        }
+        var whole: CGFloat = 0
+        step("the pointer is off the map") {
+            wait(for: "workspace.map").hover()
+            waitGone("result.cursorReadout", timeout: 10)
+            whole = wait(for: "result.title").frame.width
+        }
+        step("the pointer is on the map") {
+            wait(for: "result.viewer").hover()
+            let value = wait(for: "result.cursorReadout").frame
+            let title = element("result.title").frame
+            XCTAssertGreaterThanOrEqual(title.width, whole - 1, "the title is cut: \(title.width) of \(whole) points")
+            XCTAssertFalse(title.intersects(value), "the value lies over the title")
+        }
+    }
 }

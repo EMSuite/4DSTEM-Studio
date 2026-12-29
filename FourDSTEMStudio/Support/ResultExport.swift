@@ -514,6 +514,7 @@ extension AppState {
             let verdict = quantitativeVerdict(for: "strain", units: "strain")
             provenance["quantitative_status"] = verdict.status.rawValue
             provenance.merge(verdict.reasonProvenance) { current, _ in current }
+            provenance.merge(verdict.ruleProvenance) { current, _ in current }
             func field(_ kind: String, _ name: String, _ units: String,
                        _ pixels: [Float]) -> ScalarResultMap {
                 ScalarResultMap(
@@ -755,6 +756,7 @@ extension AppState {
                 self.reportLineageOmission(lineageOmission)
                 guard self.isCurrentOperation(token), self.datasetSession.epoch == epoch else { return }
                 self.sessionSidecar.noteWritten()
+                if vectors != nil { self.unsavedWork.saved(.disks) }   // the file gives them back (#583)
                 self.sessionLoadSpecification = specification   // the file now records this view (review a5)
                 let inventoryRefreshError = await self.refreshSessionInventory(from: url) {
                     self.isCurrentOperation(token) && self.datasetSession.epoch == epoch
@@ -1112,9 +1114,9 @@ extension AppState {
         if let recoveryRecord, let recent = recents.entry(withID: recoveryRecord.datasetID) {
             statusText = "Access granted — reopening \(descriptor.fileName) with its session"
             openRecent(recent)
-        } else {
-            statusText = "Access to \(url.lastPathComponent) granted; reopen the dataset to restore its session"
+            if pendingRunInterruption == nil { return }   // reopening, unless the question about unsaved results stands (#583)
         }
+        statusText = "Access to \(url.lastPathComponent) granted; reopen the dataset to restore its session"
     }
 
     /// Re-offer the save panel that `writableSessionSidecarURL` only shows

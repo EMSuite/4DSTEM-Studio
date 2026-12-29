@@ -2,8 +2,11 @@ Version 5.6.0
 
 Some results change:
 • EDS: quantification now fits the background with exSpy's sixth-order polynomial. Saved results stay as they are; quantifying again uses the new background unless you choose Al K edge.
+• EDS maps in wt% and at% no longer show the main element reversed when a pixel has few counts.
+• Calibrate Origin finds the beam beside strong Bragg disks, where it could take a disk for the beam, and comes much closer to the middle of a patterned probe. Calibrating again can move the origin, and with it strain, orientation and virtual images. A saved session opens with the origin it was saved with.
 • A result is called Quantitative only when its calibration supports it. Orientation angle maps now read Exploratory.
-• Ptychography starts from the calibrated probe radius, no longer from the virtual detector's outer radius.
+• Ptychography starts from the calibrated probe radius, no longer from the virtual detector's outer radius. When the convergence angle, voltage and Q scale give a clearly different radius, it says so and offers that one.
+• Measure R–Q Rotation keeps an origin that you set by hand, so its angle can differ.
 • Fit Distortion from Spots and Find Matrix Zone Axis use improved methods and can give slightly different results.
 
 New:
@@ -12,4 +15,6 @@ New:
 • Q calibration from the spots of one crystal on a zone axis you state. When two scales fit equally well it says so, and writes one only if the scale already set decides.
 • Precipitate outlines and labels stay sharp at any zoom. An exported phase map image carries its legend.
 • Settings go back to their defaults when you open another dataset, and Cancel stops a long load at once.
+• A strain map's badge also names the detector axes while the R–Q rotation is not calibrated, and the share of positions indexed.
+• Opening another dataset, closing the window or quitting asks first when detected disks, a strain, orientation or phase map or a reconstruction would be lost.
 • Agents: give each one its own access that expires or can be revoked, let it map part of a scan to try a setting, and let it run a whole recipe as one job.

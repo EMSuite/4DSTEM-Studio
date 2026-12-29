@@ -213,6 +213,7 @@ final class AgentDoorPhasesTests: XCTestCase {
         let run = try XCTUnwrap(Mac4DSTEMAgentDoor.phaseMappingLastRun(of: state) as? [String: Any])
         XCTAssertEqual(run["region"] as? [Int], [2, 1, 4, 5])
         XCTAssertEqual(run["positions"] as? Int, 20)
+        XCTAssertFalse(state.unsavedResults.contains(.phase), "a trial on part of the scan is not asked about (#583)")
         XCTAssertEqual(run["no_data"] as? Int, 0, "a position outside the region is not one without peaks")
         XCTAssertNil(state.precipitateClassification.result, "no objects from part of a scan")
         XCTAssertFalse(state.replay.lineage.activeNodes().contains { $0.kind == "phase_mapping" }, "a trial is not replayed")
@@ -228,7 +229,6 @@ final class AgentDoorPhasesTests: XCTestCase {
         let export = try XCTUnwrap(state.recordExportRun(format: "png", fileName: "part.png", productKind: "phase_map"))
         let sink = try XCTUnwrap(state.replay.lineage.nodes.first { $0.id == export })
         XCTAssertFalse((sink.inputs ?? []).contains { $0.step == whole }, "the export names a run that made another map")
-
         // #517: match_pattern refuses where the run did not go, outside the scan and where nothing can be compared, each in words.
         // Mutation: the position read as x * width + y, or a refusal swallowed - red.
         let notRun = try await call("match_pattern", ["x": 0, "y": 5])
@@ -237,6 +237,11 @@ final class AgentDoorPhasesTests: XCTestCase {
         XCTAssertTrue(away.refused && away.text.contains("outside the map"), away.text)
         let covered = try await call("match_pattern", ["x": 5, "y": 1])
         XCTAssertFalse(covered.text.contains("did not cover"), covered.text)
+
+        // The same run on the whole scan is one another dataset would lose. Mutation: its `landed` line removed - red.
+        let full = await state.runPhaseMapping()
+        XCTAssertEqual(full, .published, state.statusText)
+        XCTAssertTrue(state.unsavedResults.contains(.phase), "asked about (#583)")
 
         // The same disks: the axis of aluminium's four 200 spots is <100>, one row for the family, clear of the next one (#341).
         let axis = await state.findMatrixZoneAxis()

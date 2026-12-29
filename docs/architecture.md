@@ -150,8 +150,9 @@ CSV, py4DSTEM `BraggVectors`, calibrated reduced `DataCube` with the recipe.
    the app itself flags about the run. `AppState.quantitativeVerdict` is the
    one rule; it reads the run's snapshot and gives its reasons, which travel
    in provenance as `quantitative_status_reason`. Strain needs a measured,
-   unflagged origin and a detection without warnings; a missing ellipse is
-   named beside the badge. DPC and iDPC need the fitted origin (the DPC angle
+   unflagged origin and a detection without warnings; a missing ellipse, a
+   missing R–Q rotation ("detector axes") and the share of positions indexed
+   are named beside the badge. DPC and iDPC need the fitted origin (the DPC angle
    also the rotation). ACOM angle maps stay "Exploratory" while
    `ACOMAccuracy` says their error is degrees or unmeasured. The rule has no
    threshold of its own: strain's basis RMS, support and condition number are
@@ -211,7 +212,7 @@ arch(arm64)`, so a bare `#if` cannot ship a broken x86_64 slice
 file where ad hoc drawing geometry is expected — "none of it sizes text for
 a form," per its header.
 
-Science with a kit equivalent is the kit's, imported by version range (`Package.swift`; `Package.resolved` holds the versions built): standalone EDS (the fit, quantification) is SpectroKit's (`SpectroCore`, `SpectroEDX`); the file readers, the HDF5 lock (`HDF5Serial`) and libhdf5 are FormatoKit's; the crystallography, ring and ellipse fit, phase mapping and the ACOM matcher are DiffractoKit's; the 4D core (virtual imaging, centre of mass, origins, strain, DPC/iDPC, parallax, ptychography) is CuboKit's; the exact-length FFTs are ImagoKit's. 4D × spectroscopy correlation stays here
+Science with a kit equivalent is the kit's, imported by version range, or by commit where a release needs a fix its kit has not released (`Package.swift` says which; `Package.resolved` holds what was built): standalone EDS (the fit, quantification) is SpectroKit's (`SpectroCore`, `SpectroEDX`); the file readers, the HDF5 lock (`HDF5Serial`) and libhdf5 are FormatoKit's; the crystallography, ring and ellipse fit, phase mapping and the ACOM matcher are DiffractoKit's; the 4D core (virtual imaging, centre of mass, origins, strain, DPC/iDPC, parallax, ptychography) is CuboKit's; the exact-length FFTs are ImagoKit's. 4D × spectroscopy correlation stays here
 (`Core/Spectroscopy/Registration/`, `Session/Spectroscopy*`, the App/UI Spectroscopy room). A fix to EDS science goes to
 SpectroKit and arrives by a tag bump; the same holds for each kit.
 
@@ -383,7 +384,11 @@ deadlock and never held across an `await`. The HDF5, SZ and AEC binaries are For
   cancelled run's result immediately while the in-flight command finishes;
   a streaming pass waits out at most one tile.
 - Session rehydration is pixel and metadata level; transient arrays are not reconstructed.
-- Origin coarse search deviates from py4DSTEM (binned block-sum argmax); the
+- The origin search starts at the maximum of the smoothed pattern as py4DSTEM's
+  `get_origin` does, but counts nothing outside the detector (py4DSTEM repeats the
+  edge pixels) and then runs four passes, not one (CuboKit#134). A beam
+  whose own middle lies within about half a radius of the detector's edge can lose
+  to a strong Bragg disk. The
   probe-size fallback can look usable where py4DSTEM would return NaN.
 - No non-Metal fallback; `MetalEngine` (EMSuiteUI) fails fatally without a device.
 - R–Q rotation has an inherent 180° ambiguity (Flip 180° in Calibration).

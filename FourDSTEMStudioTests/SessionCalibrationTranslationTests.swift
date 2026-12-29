@@ -179,6 +179,14 @@ final class ProductStatusNegativeControlTests: XCTestCase {
         let product = try XCTUnwrap(app.displayedProduct)
         XCTAssertEqual(product.quantitativeStatus, .quantitative)
         XCTAssertNil(product.provenance[ProductQuantitativeVerdict.reasonKey])
+        // What is saved says that the badge was checked, so a later version need not ask for the run again (#570).
+        let rule = ProductQuantitativeVerdict.ruleKey
+        XCTAssertEqual(product.provenance[rule], ProductQuantitativeVerdict.checkedRule)
+        XCTAssertEqual(app.currentResultPersistenceMetadata.provenance[rule], ProductQuantitativeVerdict.checkedRule)
+        XCTAssertEqual(app.scientificBundleMaps()?.first?.provenance[rule], ProductQuantitativeVerdict.checkedRule)
+        XCTAssertTrue(ProvenanceKeyLabel.hiddenKeys.contains(rule), "the badge says it; the key is for the file")
+        let older = product.removingProvenance([rule])
+        XCTAssertTrue(ProductComparison.provenanceDifferences(product, older).isEmpty, "nor is it a difference between two results")
     }
 
     /// Red before: strain was Quantitative from its kind alone.
@@ -201,6 +209,8 @@ final class ProductStatusNegativeControlTests: XCTestCase {
         XCTAssertTrue(app.displayedStatusNote?.contains(reason) == true)
         let bundle = try XCTUnwrap(app.scientificBundleMaps()?.first)
         XCTAssertEqual(bundle.provenance["quantitative_status"], "exploratory")
+        XCTAssertNil(bundle.provenance[ProductQuantitativeVerdict.ruleKey])
+        XCTAssertNil(product.provenance[ProductQuantitativeVerdict.ruleKey], "only a quantitative needs the mark")
     }
 
     /// The readiness row reads "Flagged" and the map on that origin wore the green badge. The verdict is the run's: a better

@@ -375,8 +375,7 @@ package nonisolated enum VirtualDetector {
     }
 
     /// Per-position origin measurement after a probe radius has been established: CuboVirtual's iterated-window estimator
-    /// (`OriginMeasurement.measure(estimator: .iteratedWindow)`, CuboKit 0.7.0), on the Metal path (`cubo_measure_origin`) and, on a
-    /// Mac without a Metal device, the CPU one (they agree within relative 1e-5). Returns interleaved [x0, y0] per scan
+    /// (`OriginMeasurement.measure(estimator: .iteratedWindow)`), on the CPU. Returns interleaved [x0, y0] per scan
     /// position, x the detector column and y the detector row, as the former kernel did.
     package static func tiledMeasuredOrigins(
         data: FourDArray,
@@ -400,20 +399,16 @@ package nonisolated enum VirtualDetector {
         return output
     }
 
-    /// The iterated-window origin map of `source`: Metal, else CPU when the Mac has no Metal device.
+    /// The iterated-window origin map of `source`, started at the maximum of the smoothed pattern
+    /// (`OriginCalibration.originEstimator`). The kit has that start on the CPU only. On 4 Linux cores a 256 × 256 pattern takes
+    /// 0.06 to 0.07 ms at every radius from 4 px (0.18 at 3 px), two to three times the former start (CuboKit#134).
     package static func measureIteratedWindow(
         _ source: some CubeSource, radius: Float, scale: Float, tiling: ScanTiling,
         progress: (@Sendable (Double) -> Void)? = nil
     ) async throws -> OriginMap {
-        do {
-            return try await OriginMeasurement.measure(
-                of: source, radius: Double(radius), radiusScale: Double(scale),
-                estimator: .iteratedWindow(), path: .metal, tiling: tiling, progress: progress)
-        } catch CuboVirtualError.noMetalDevice {
-            return try await OriginMeasurement.measure(
-                of: source, radius: Double(radius), radiusScale: Double(scale),
-                estimator: .iteratedWindow(), path: .cpu, tiling: tiling, progress: progress)
-        }
+        try await OriginMeasurement.measure(
+            of: source, radius: Double(radius), radiusScale: Double(scale),
+            estimator: OriginCalibration.originEstimator, path: .cpu, tiling: tiling, progress: progress)
     }
 
     /// Bounded centre-of-mass SHIFT: `CenterOfMass.measure` (py4DSTEM's definition in Double: negative intensities count,
@@ -422,11 +417,17 @@ package nonisolated enum VirtualDetector {
     /// column), else the one `center`; the shift is `measured - reference` in both. CPU path: the kit advises it for
     /// dark-subtracted cubes, whose small sums the Metal kernel does not resolve. Returns interleaved [x, y], as before.
     /// C2 (2026-10-15): the Metal kernel clamped each pixel at 0 and answered a non-positive sum with the reference.
+    ///
+    /// `lessFittedPlane` (the R-Q rotation about ONE centre, #584): the reference is the plane fitted to each component, as in
+    /// py4DSTEM's phase methods (`_calculate_intensities_center_of_mass`: `fit_origin`, "plane"). The constant is the centre, the
+    /// slope the descan, which has a curl of its own. A pattern without a centre of mass (blank) is left out of the fit and is 0
+    /// after it. Where no plane can be fitted the one centre stays the reference.
     package static func tiledCenterOfMass(
         data: FourDArray,
         descriptor d: DatasetDescriptor,
         center: (x: Float, y: Float),
         origins: [Float]? = nil,
+        lessFittedPlane: Bool = false,
         maximumTileRows: Int? = nil,
         cancellation: AnalysisCancellationToken? = nil,
         progress: (@Sendable (Double) -> Void)? = nil
@@ -450,7 +451,8 @@ package nonisolated enum VirtualDetector {
                                             row: [Double](repeating: Double(center.y), count: count),
                                             column: [Double](repeating: Double(center.x), count: count))
         }
-        let shift = try CenterOfMassReference.normalize(measured, reference: .given(reference)).normalized
+        let lessPlane = lessFittedPlane ? try? CenterOfMassReference.normalize(measured, reference: .planeFit).normalized : nil
+        let shift = try lessPlane ?? CenterOfMassReference.normalize(measured, reference: .given(reference)).normalized
         guard cancellation?.isCancelled != true else { throw CancellationError() }
         var output = [Float](repeating: 0, count: count * 2)
         for i in 0..<count {

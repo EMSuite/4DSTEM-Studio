@@ -49,12 +49,14 @@ let package = Package(
         // The crystallography (cells, CIF, structure factors, the ring and ellipse fit) is DiffractoKit's and the 4D core
         // (virtual imaging, mean and max, centre of mass, origins) CuboKit's since 2026-10-15.
         .package(url: "https://github.com/EMSuite/DiffractoKit", from: "0.30.0"),
-        .package(url: "https://github.com/EMSuite/CuboKit", from: "0.11.0"),
+        // One commit, not a version: 0.13.0 with the origin's start at the smoothed maximum (CuboKit#134), which no release has yet.
+        .package(url: "https://github.com/EMSuite/CuboKit", revision: "6bc1a5b1548e6299bf562bae9fdc97952cce4228"),
         // The exact-length 2D FFT (FFT2D) is ImagoKit's ImagoCore since 2026-10-15 (GPL-3.0 from 0.1.1; the app's copy was its origin,
         // the same arithmetic) and FFT1D (ACOM) is ImagoFFT's since 0.1.1. Only DSTEMCore uses it.
         .package(url: "https://github.com/EMSuite/ImagoKit", from: "0.9.1"),
         // The window shell, controls and Metal image view both apps share (suite task 8). DSTEMCore takes ShellMetal only, for MetalEngine and ColormapKind.
-        .package(url: "https://github.com/EMSuite/EMSuiteUI", from: "0.26.0"),
+        // One commit, not a version: 0.26.0 with the fix of the wt% and at% maps (EMSuiteUI#357), which no release has yet.
+        .package(url: "https://github.com/EMSuite/EMSuiteUI", revision: "c3761ddcf5aaf7b878a288fddc6c8c040b523b30"),
     ],
     targets: [
         .target(

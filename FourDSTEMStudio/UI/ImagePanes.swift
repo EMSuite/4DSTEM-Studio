@@ -873,7 +873,9 @@ struct RealSpacePane: View {
     // MARK: Header
 
     /// Single-line on purpose: a wrapping title or cursor readout changes the
-    /// header's height, which moves the image. The title yields first.
+    /// header's height, which moves the image. What yields when the row is
+    /// short: the gap, then a strain map's long badge, then a long title. The
+    /// value under the pointer stands whole.
     ///
     /// Two layouts, the first that fits wins (`PaneSplit` residual (a)): the
     /// full row, or — below the ~420 pt its `.fixedSize()` controls need —
@@ -903,6 +905,7 @@ struct RealSpacePane: View {
 
     private var cursorReadout: some View {
         CursorReadout(model: cursor)
+            .layoutPriority(1)   // before the title, which comes before a long badge (-1) and the gap (-2)
     }
 
     private var compactHeader: some View {
@@ -911,7 +914,7 @@ struct RealSpacePane: View {
             statusBadge
             staleBadge
             zoomModeBadge
-            Spacer(minLength: 8)
+            Spacer(minLength: 8).layoutPriority(-2)
             cursorReadout
             compactControls
         }
@@ -962,7 +965,7 @@ struct RealSpacePane: View {
             orientationControl
             zoomModeBadge
 
-            Spacer(minLength: 8)
+            Spacer(minLength: 8).layoutPriority(-2)
 
             if let dims = resultSize {
                 Text("\(dims.width) × \(dims.height)")
@@ -1001,10 +1004,17 @@ struct RealSpacePane: View {
                 .accessibilityIdentifier("result.statusBadge")
         } else if let status = appState.displayedProduct?.quantitativeStatus {
             let note = appState.displayedStatusNote
-            badge(text: status.rawValue.capitalized + (appState.strainWithoutEllipseNote == nil ? "" : " · no ellipse"),
-                  color: statusColor(status))
-                .help(note ?? "Interpretation status of the displayed result")
-                .accessibilityLabel("Interpretation status: \(status.rawValue.capitalized)" + (note.map { ". " + $0 } ?? ""))
+            // The strain notes make it long: in a narrow pane it cuts off, and its tooltip has all.
+            let notes = appState.strainBadgeNotes
+            let text = ([status.rawValue.capitalized] + notes).joined(separator: " · ")
+            Text(text)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(statusColor(status))
+                .lineLimit(1)
+                .fixedSize(horizontal: notes.isEmpty, vertical: false)
+                .layoutPriority(notes.isEmpty ? 0 : -1)   // sharing the row evenly, it cut "Strain · ε_xx" under the pointer
+                .help([text, note ?? "Interpretation status of the displayed result"].joined(separator: "\n"))
+                .accessibilityLabel("Interpretation status: \(text)" + (note.map { ". " + $0 } ?? ""))
                 .accessibilityIdentifier("result.statusBadge")
         }
     }

@@ -21,17 +21,15 @@
 //  detector pixel it no longer holds.
 //
 //  WHY "MEASURE IT AGAIN ON THE CROP" IS NOT THE WHOLE ARBITER, and this is the
-//  finding that shaped the harness. the estimator is FRAME-DEPENDENT by
-//  construction: its coarse step takes an argmax over blocks of side
-//  `bin = round(probeRadius)` tiled from pixel (0, 0), so a crop offset that is
-//  not a multiple of `bin` slides that block grid under the disk and moves the
-//  coarse centre, and with it the windowed centre of mass. Measured here
-//  2026-08-18 on this fixture (bin = 4): a crop at offset (8, 4) — both
-//  multiples of 4 — reproduces the full-frame origin EXACTLY, while (6, 4)
-//  differs by 0.68 px and (8, 5) by 1.13 px. That is the estimator moving, not
-//  the re-reference. py4DSTEM's own coarse step, `argmax(gaussian_filter(dp,
-//  sigma=r))`, is translation-equivariant and would not do this; the binned-block
-//  substitution is the DELIBERATE DEVIATION recorded in CuboKit's `IteratedWindowOrigin.swift` (the former OriginMeasure.metal).
+//  finding that shaped the harness. The estimator was FRAME-DEPENDENT when it was
+//  written: its coarse step took an argmax over blocks of side
+//  `bin = round(probeRadius)` tiled from pixel (0, 0), and one centre of mass
+//  followed, so a crop offset that is not a multiple of `bin` slid that block grid
+//  under the disk. Measured 2026-08-18 on this fixture (bin = 4): a crop at offset
+//  (8, 4) reproduced the full-frame origin EXACTLY, while (6, 4) differed by
+//  0.68 px and (8, 5) by 1.13 px. That was the estimator moving, not the
+//  re-reference. Four passes since 2026-09-05 and the start at the maximum of the
+//  smoothed pattern since #608 leave little of it; the two checks stay as they are.
 //
 //  So the claim is checked two ways, neither of which is the arithmetic under
 //  test:
@@ -51,10 +49,9 @@
 //  correctly — or the reverse — every unit test in
 //  `CalibrationReReferenceTests` would still pass and this one would not.
 //
-//  Tolerance: 1.0 px, and it is loose on purpose. `measureOrigin` performs a
-//  SINGLE centre-of-mass refinement from its coarse block centre rather than
-//  iterating, so its output is systematically ~0.6 px from the converged centre
-//  on this fixture — a property of the estimator that predates this stage. The
+//  Tolerance: 1.0 px, and it is loose on purpose. When it was set, `measureOrigin`
+//  performed a SINGLE centre-of-mass refinement from its coarse block centre, so its
+//  output was systematically ~0.6 px from the converged centre on this fixture. The
 //  defect being guarded against displaces the origin by the crop offset (4-8 px
 //  here), so the separation is large: the control asserts a miss of more than
 //  3 px.
@@ -170,7 +167,7 @@ func windowedCenterOfMass(
 }
 
 /// Measure the beam origin at every scan position of `view`, through the real
-/// reader crop and the production estimator (CuboKit, Metal).
+/// reader crop and the production estimator (CuboKit).
 func measuredOrigins(_ reader: DiskCubeSource, view: LoadView) async throws -> OriginMaps {
     let data = FourDArray(reader: reader, view: view)
     let interleaved = try await VirtualDetector.tiledMeasuredOrigins(
@@ -204,9 +201,9 @@ func measuredOrigins(_ reader: DiskCubeSource, view: LoadView) async throws -> O
         let meanY = full.fittedY.reduce(0, +) / Float(full.fittedY.count)
 
         // ---- 1. The same physical feature, under every kind of crop ---------
-        // `binAligned` says whether the crop offset is a multiple of the coarse
-        // block size, i.e. whether `measureOrigin` can be expected to reproduce
-        // the full-frame answer exactly. See the header.
+        // `binAligned` says whether the crop offset is a multiple of the former
+        // coarse block size (4 px), where the estimator reproduces the full-frame
+        // answer. See the header.
         let crops: [(name: String, specification: LoadSpecification, binAligned: Bool)] = [
             ("detector crop, bin-aligned", LoadSpecification(
                 detectorCrop: AxisCrop(yOffset: 8, xOffset: 4, height: 28, width: 24)

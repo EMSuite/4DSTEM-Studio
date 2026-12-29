@@ -225,6 +225,33 @@ final class UnsavedWorkTests: XCTestCase {
         XCTAssertEqual(replies, [true], quitting.statusText)
     }
 
+    /// Load in the Open with Options sheet (#606) can be answered with a save too: the map is in the file before the other dataset comes. A
+    /// sheet that went while the file was written loads nothing. Mutations: loading before the save; loading without its sheet.
+    func testSaveAnswersLoadToo() async throws {
+        let reader = DemoFourDDataSource(), next = folder.appendingPathComponent("next.h5")
+        func sheet() async throws -> PendingLoad {
+            PendingLoad(source: try await reader.discoverPrimaryDataset(), reader: reader, url: next, accessedSecurityScope: false, fileByteCount: nil)
+        }
+        let state = try window("scan.h5"), file = folder.appendingPathComponent("scan.h5.mac4dstem.h5")
+        state.promotionRun.replace(with: try await sheet())
+        state.loadPending()
+        XCTAssertEqual(state.pendingRunInterruption, .load(next))
+        state.confirmRunInterruption(saving: true)
+        XCTAssertNotNil(state.promotionRun.pendingLoad, "the file is written first")
+        try await waitUntil("the load begins") { state.promotionRun.pendingLoad == nil }
+        XCTAssertEqual(try BraggVectorEMDWriter.loadWorkingMaps(from: file).count, 1)
+        try await waitUntil("the other dataset is in") { !state.datasetSession.isLoading && state.descriptor?.filePath != folder.appendingPathComponent("scan.h5").path }
+
+        let left = try window("left.h5")
+        left.promotionRun.replace(with: try await sheet())
+        left.loadPending()
+        left.confirmRunInterruption(saving: true)
+        left.discardPendingLoad()
+        try await waitUntil("the map is saved") { left.unsavedResults.isEmpty && !left.isBusy }
+        XCTAssertEqual(left.descriptor?.fileName, "left.h5")
+        XCTAssertNotNil(left.strain.map)
+    }
+
     /// Whatever would replace the dataset waits for a save that is being written: going ahead would cancel it.
     /// Mutation: the save counted as an idle window.
     func testNothingReplacesTheDatasetDuringASave() async throws {

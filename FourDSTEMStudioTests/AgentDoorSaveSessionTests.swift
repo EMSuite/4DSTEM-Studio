@@ -145,6 +145,30 @@ final class AgentDoorSaveSessionTests: XCTestCase {
         withExtendedLifetime(state) {}
     }
 
+    /// Whether an .emd holds a scan or an EDS spectrum image, only a look into it says, and a tool answers at once: the refusal says what
+    /// to do for spectra, which open in a window of their own. Mutations: the sentence left out, or said of a file that holds no spectra.
+    func testAnEDSFileIsRefusedWithTheWayOn() async throws {
+        let state = try window(place: "scan.mac4dstem.h5")
+        var routed: [String] = []
+        state.openInNewWindow = { url, _ in routed.append(url.lastPathComponent) }
+        try FileManager.default.copyItem(
+            at: URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Fixtures/velox-tiny.emd"),
+            to: root.appendingPathComponent("eds.emd"))
+        try Data("not hdf5".utf8).write(to: root.appendingPathComponent("next.h5"))
+        let sentence = "holds an EDS spectrum image and no 4D scan"
+        let refused = try await call("open_file", ["path": "eds.emd"])
+        XCTAssertTrue(refused.refused && refused.text.contains("strain map") && refused.text.contains(sentence), refused.text)
+        let scan = try await call("open_file", ["path": "next.h5"])
+        XCTAssertTrue(scan.refused && !scan.text.contains(sentence), scan.text)
+
+        let opened = try await call("open_file", ["path": "eds.emd", "discard_unsaved": true])
+        XCTAssertFalse(opened.refused, opened.text)
+        _ = try await finishedRun(state)
+        XCTAssertEqual(routed, ["eds.emd"])
+        XCTAssertEqual(try sessionPart(state, "unsaved_results"), ["strain"])
+        withExtendedLifetime(state) {}
+    }
+
     /// The other two ways to lose the map: the whole file opened again, and a reduced copy that is opened once it is written.
     /// Mutations: either tool without the check; the copy written although its opening was refused.
     func testReopeningAndACopyThatOpensAreRefusedToo() async throws {

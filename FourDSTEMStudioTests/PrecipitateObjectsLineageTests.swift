@@ -92,6 +92,93 @@ final class PrecipitateObjectsLineageTests: XCTestCase {
         XCTAssertEqual(state.displayedProduct?.provenance["lineage_step"], second.id)
     }
 
+    // MARK: - #625: a changed setting while the phase map is off the active path
+
+    /// The objects counted from a recorded map (d1 -> p1 -> objects), then the disks detected again: the window still shows map and
+    /// objects, out of date.
+    private func stateWithItsMapOffThePath() async throws -> (AppState, objects: SessionLineage.Node) {
+        let state = await classifiedState()
+        state.recordReplayStep(kind: "disk_detection", parameters: ["corr_power": "1"], replaying: false)
+        state.recordLineageRun(kind: "phase_mapping", parameters: ["phases": "Al|Mg5Si6"])
+        await state.publishPrecipitateClassificationFromPhaseMap()
+        state.publishPrecipitateObjectsProduct()
+        let objects = try XCTUnwrap(activeObjectsNode(state))
+        XCTAssertEqual(objects.inputs?.map(\.role), ["phases"], "precondition: counted from the recorded map")
+        state.recordReplayStep(kind: "disk_detection", parameters: ["corr_power": "0.8"], replaying: false)
+        XCTAssertNil(activeObjectsNode(state), "precondition: map and objects left the path")
+        return (state, objects)
+    }
+
+    /// Mutation: ask only whether a run made the objects, as before - each setting then records a run with no input, "made from
+    /// nothing" in the record's own words.
+    func testNoChangedSettingRecordsARunWithoutItsPhaseMap() async throws {
+        let changes: [(String, (AppState) -> Void)] = [
+            ("thickness", { $0.setPrecipitateThickness(ThicknessEntry(nanometres: 80, sigmaNanometres: 5, source: "CBED fringes")) }),
+            ("variants", { $0.setPrecipitateVariantSettings(VariantSettings()) }),
+            ("minimum size", { $0.precipitateClassification.minimumObjectAreaPx = 3; $0.refreshPrecipitateObjectsProductIfShown() }),
+        ]
+        for (name, change) in changes {
+            let (state, objects) = try await stateWithItsMapOffThePath()
+            let before = state.replay.lineage.nodes
+            change(state)
+            XCTAssertEqual(state.replay.lineage.nodes, before, "\(name): nothing is recorded")
+            state.publishPrecipitateObjectsProduct()
+            XCTAssertNotEqual(state.displayedProduct?.provenance["lineage_step"], objects.id,
+                              "\(name): the picture does not name a run with other settings")
+            XCTAssertNil(state.displayedProduct?.provenance["lineage_step"], name)
+        }
+    }
+
+    /// With another map's run on the path (a rewind), the run would have named a map these objects were not counted from.
+    func testAChangedSettingAfterARewindDoesNotNameTheOtherMap() async throws {
+        let state = await classifiedState()
+        state.recordReplayStep(kind: "disk_detection", parameters: ["corr_power": "1"], replaying: false)
+        let older = try XCTUnwrap(state.recordLineageRun(kind: "phase_mapping", parameters: ["phases": "Al|Mg5Si6"]))
+        await state.publishPrecipitateClassificationFromPhaseMap()
+        let olderObjects = try XCTUnwrap(activeObjectsNode(state)?.id)
+        state.recordReplayStep(kind: "disk_detection", parameters: ["corr_power": "0.8"], replaying: false)
+        state.recordLineageRun(kind: "phase_mapping", parameters: ["phases": "Al|Mg5Si6"])
+        await state.publishPrecipitateClassificationFromPhaseMap()
+        state.replay.apply(try state.replay.lineage.rewindPlan(to: olderObjects).get())
+        XCTAssertEqual(state.replay.lineage.activeNodes().first { $0.kind == "phase_mapping" }?.id, older, "precondition")
+        XCTAssertEqual(activeObjectsNode(state)?.id, olderObjects, "precondition")
+        let before = state.replay.lineage.nodes
+        state.setPrecipitateThickness(ThicknessEntry(nanometres: 80, sigmaNanometres: 5, source: "CBED fringes"))
+        XCTAssertEqual(state.replay.lineage.nodes, before)
+
+        // Nor do a save and an export. Mutation: fall back to the active run of the kind, as before - both name the older map's objects.
+        state.publishPrecipitateObjectsProduct()
+        XCTAssertNil(state.markLineageProductSaved(productKind: "precipitate_objects"))
+        let export = try XCTUnwrap(state.recordExportRun(format: "png", fileName: "objects.png", productKind: "precipitate_objects"))
+        XCTAssertNil(state.replay.lineage.node(id: export)?.inputs?.first { $0.role == "product" })
+    }
+
+    /// The rewind brings the objects' own run back, without the thickness typed meanwhile. Mutation: ask for the map alone - a save
+    /// and an export name a run whose record lacks the thickness.
+    func testAfterARewindTheObjectsNameNoRunWithOtherSettings() async throws {
+        let (state, objects) = try await stateWithItsMapOffThePath()
+        state.setPrecipitateThickness(ThicknessEntry(nanometres: 80, sigmaNanometres: 5, source: "CBED fringes"))
+        state.replay.apply(try state.replay.lineage.rewindPlan(to: objects.id).get())
+        XCTAssertEqual(activeObjectsNode(state)?.id, objects.id, "precondition")
+        XCTAssertNil(state.markLineageProductSaved(productKind: "precipitate_objects"))
+        let export = try XCTUnwrap(state.recordExportRun(format: "png", fileName: "objects.png", productKind: "precipitate_objects"))
+        XCTAssertNil(state.replay.lineage.node(id: export)?.inputs?.first { $0.role == "product" })
+        // Cleared again, the objects are that run's.
+        state.setPrecipitateThickness(nil)
+        XCTAssertNotNil(state.markLineageProductSaved(productKind: "precipitate_objects"))
+    }
+
+    /// The map on the path, as in every ordinary session: a changed setting is recorded and names it.
+    func testAChangedSettingOnThePathNamesItsPhaseMap() async throws {
+        let state = await classifiedState()
+        let map = try XCTUnwrap(state.recordLineageRun(kind: "phase_mapping", parameters: ["phases": "Al|Mg5Si6"]))
+        await state.publishPrecipitateClassificationFromPhaseMap()
+        state.setPrecipitateThickness(ThicknessEntry(nanometres: 80, sigmaNanometres: 5, source: "CBED fringes"))
+        let node = try XCTUnwrap(activeObjectsNode(state))
+        XCTAssertEqual(node.parameters["thickness_nm"], "80.0")
+        XCTAssertEqual(node.inputs, [SessionLineage.Input(step: map, role: "phases")])
+    }
+
     /// #128: a reopened session carries the phase-mapping run in its lineage (and the map's picture), but this window holds no
     /// map and often no phases, and the Phases section said nothing about it. The note names what the run was made with and what
     /// to do; with a map in hand, or no run, there is none. Mutation: `savedPhaseMappingRunNote` returning nil always - red.

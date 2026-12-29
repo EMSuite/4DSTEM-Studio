@@ -31,7 +31,7 @@ final class ReplayContractTests: XCTestCase {
         acom["material_fingerprint"] = "0123456789abcdef"
         return [
             "virtual_detector": Aperture.replayParameters(shape: VirtualShapeMode.annulus.rawValue, aperture: aperture),
-            "dpc": ["origin_reference": "calibrated origins"],
+            "dpc": DPCReference.point(.init(x: 30.5, y: 31.25)).replayParameters,
             "disk_detection": disk.replayParameters(kernel: kernel).merging(learnedParameters) { _, new in new },
             "strain": StrainProduct.recordedParameters(
                 referenceMaskApplied: false, automaticBasis: false,
@@ -156,7 +156,7 @@ final class ReplayContractTests: XCTestCase {
                 ProductWorkflow.settingsSignature(
                     for: mode, virtualDetectorShape: VirtualShapeMode.circle.rawValue,
                     aperture: Aperture(centerX: 16, centerY: 16, inner: 0, outer: 4),
-                    dpcOriginReference: "global center", diskKernel: kernel, diskParams: DiskDetectionParams(),
+                    dpcReference: .point(.init(x: 16, y: 16)), diskKernel: kernel, diskParams: DiskDetectionParams(),
                     learnedDetectorParameters: learnedParameters, strainSignature: strain.currentReplaySignature,
                     acomSignature: acom, diskPeaksProvenance: [:], ptychographySettings: ptychographySettings,
                     parallaxSignature: parallaxSignature)
@@ -174,7 +174,7 @@ final class ReplayContractTests: XCTestCase {
             XCTAssertEqual(ProductWorkflow.currentReplaySignature(
                 for: mode, virtualDetectorShape: VirtualShapeMode.circle.rawValue,
                 aperture: Aperture(centerX: 16, centerY: 16, inner: 0, outer: 4),
-                dpcOriginReference: "global center", diskKernel: kernel, diskParams: DiskDetectionParams(),
+                dpcReference: .point(.init(x: 16, y: 16)), diskKernel: kernel, diskParams: DiskDetectionParams(),
                 learnedDetectorParameters: learnedParameters, strainSignature: strain.currentReplaySignature,
                 acomSignature: acom, diskPeaksProvenance: [:], ptychographySettings: ptychographySettings,
                 parallaxSignature: parallaxSignature), built,

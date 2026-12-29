@@ -25,8 +25,11 @@ extension AppState {
     /// render the selected DPC view. The field is cached so switching between
     /// magnitude / angle / color-wheel / iDPC is instant (no GPU re-run).
     /// Returns the typed run verdict — see `runVirtualDetector`'s note.
+    ///
+    /// `about`: the point the shifts are measured from where no fitted origin is in force, in detector pixels of the loaded view.
+    /// Nil is the one in force; a replay gives the recorded one.
     @discardableResult
-    func runDPC(replaying: Bool = false) async -> AnalysisRunOutcome {
+    func runDPC(about recordedPoint: DPCReference.Point? = nil, replaying: Bool = false) async -> AnalysisRunOutcome {
         guard let descriptor else { return .failed("No dataset is loaded") }
         let cancellation = beginCancellableOperation(
             "DPC", status: "Computing DPC (center of mass)…",
@@ -36,8 +39,10 @@ extension AppState {
 
         do {
             let epoch = datasetSession.epoch
-            let originReasons = dpcOriginReasons   // of the origin this run subtracts, before anything can change it
-            let field = try await computeCoMField(cancellation: cancellation)
+            // The origin this run subtracts, before anything can change it.
+            let reference = recordedPoint.map(DPCReference.point) ?? dpcReferenceInForce(descriptor: descriptor)
+            let originReasons = dpcOriginReasons(reference)
+            let field = try await computeCoMField(about: reference.point, cancellation: cancellation)
             guard epoch == datasetSession.epoch else { return .failed("The dataset changed during the run") }
             if cancellation.isCancelled {
                 statusText = "DPC cancelled"
@@ -53,6 +58,8 @@ extension AppState {
             }
             comField = field
             dpc.originReasons = originReasons
+            dpc.reference = reference
+            replay.forgetProducedStep(kind: "dpc")   // the field of the run before is gone, whatever comes of the display below
             // A failed display derivation (an iDPC integration refusal) must
             // not be papered over with "DPC ✓", must not become a recipe
             // step, and must not report `.published` over a blank pane —
@@ -63,18 +70,10 @@ extension AppState {
             if let displayFailure = applyDPCDisplay() {
                 return .failed(displayFailure)
             }
-            let ref = calibrationSession.calibration.hasFittedOrigin ? "calibrated origins" : "global center"
-            statusText = "DPC ✓  (\(dpc.dpcDisplay.rawValue) vs \(ref))"
-            // Recipe step. ONLY the origin source: `computeCoMField` takes no
-            // aperture at all — its parameterization is which origin it
-            // subtracts (fitted per-position maps / mean origin, or the
-            // geometric fallback), and those come from `calibration` at run
-            // time exactly as they will at replay time. The first version
-            // recorded the aperture here; refuted (Gate B-lite F2) —
-            // recording values the computation never used is false precision
-            // a replay would faithfully reproduce wrongly.
-            recordReplayStep(kind: "dpc", parameters: ["origin_reference": ref], replaying: replaying,
-                             stampsDisplayedProduct: true)
+            statusText = "DPC ✓  (\(dpc.dpcDisplay.rawValue), \(reference.phrase))"
+            // Recipe step: which origin the field was measured about and, without fitted ones, the point. Not the aperture: its
+            // radii take no part (recording values the computation never used is false precision, Gate B-lite F2).
+            recordReplayStep(kind: "dpc", parameters: reference.replayParameters, replaying: replaying, stampsDisplayedProduct: true)
             return .published
         } catch {
             if cancellation.isCancelled {
@@ -209,23 +208,40 @@ extension AppState {
         // carrier, as strain does (`strainFrameProvenance`). iDPC is not
         // listed in the finding and keeps its own provenance.
         let frameKeys = kind == "idpc_phase" || kind == "idpc_qualitative" ? [:] : dpcFrameProvenance
+        // The point too, on iDPC as well: a field about another point integrates to another slope (#626).
+        let pointKeys = dpc.reference?.productProvenance ?? [:]
         let own = scalarPersistenceMetadata(for: .dpc)   // its own keys, whatever the current mode
         publishProduct(kind: kind, displayName: name, valueUnits: units, payload: payload,
                        sampling: ProductSampling(row: own.row, column: own.column, units: own.units),
-                       extraProvenance: own.provenance.merging(frameKeys) { _, frame in frame },
+                       extraProvenance: own.provenance.merging(frameKeys) { _, frame in frame }.merging(pointKeys) { _, point in point },
                        ownProvenanceOnly: true)
         return nil
     }
 
     /// What keeps DPC measured against the origin in force from being quantitative (#414). It needs the per-position fit, as
     /// physical iDPC does: a single centre leaves the descan in the values.
-    private var dpcOriginReasons: [String] {
+    private func dpcOriginReasons(_ reference: DPCReference) -> [String] {
         let calibration = calibrationSession.calibration
-        guard calibration.hasFittedOrigin else {
-            return ["No fitted origin was subtracted, so descan is still in the values. "
+        guard reference == .fittedOrigins else {
+            return ["No fitted origin was subtracted, so descan is still in the values, \(reference.phrase). "
                 + "Run Calibrate Origin in Prepare, then run DPC again."]
         }
         return gates.originReasons(kind: .fittedMaps, calibration: calibration, provenance: calibrationSession.provenance)
+    }
+
+    /// Without a measured, recorded or typed centre DPC is measured about the virtual detector's, a control that a replay and a
+    /// rewind put back.
+    var dpcPointIsTheDetectorsCentre: Bool {
+        let calibration = calibrationSession.calibration
+        return !calibration.hasFittedOrigin && calibration.meanOrigin == nil && calibration.recordedMeanOrigin == nil
+    }
+
+    /// What DPC would be measured about now: the fitted origins, or one point for every position (`beamPositionGuess`: the centre
+    /// that was measured, recorded or typed, else the virtual detector's).
+    func dpcReferenceInForce(descriptor: DatasetDescriptor) -> DPCReference {
+        guard !calibrationSession.calibration.hasFittedOrigin else { return .fittedOrigins }
+        let centre = beamPositionGuess(descriptor: descriptor)
+        return .point(.init(x: centre.x, y: centre.y))
     }
 
     /// The frame a DPC magnitude / angle / colour wheel is measured in:

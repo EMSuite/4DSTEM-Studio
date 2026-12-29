@@ -43,8 +43,9 @@ extension FinishedResultsAppStateTests {
     }
 
     /// The whole of #590's check. Mutations: a run missing from the list or listed twice, a map opened with another map's numbers,
-    /// the changed origin not said or said of the groups, which use none, or an entry that differs
-    /// after the reopen in more than being read from the file - red.
+    /// the changed origin not said or said of the groups, which use none, or an entry that after the reopen has another id, title,
+    /// extent, run, finishing time or state - red. `caption` and `saved_pictures` are not compared: the caption of an orientation
+    /// map is made from the held run, and the reopened window has only its picture.
     func testFourRunsAreFourResultsBeforeAndAfterAReopen() async throws {
         let suite = "mac4dstem.tests.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))

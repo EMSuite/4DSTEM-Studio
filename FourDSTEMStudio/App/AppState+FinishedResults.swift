@@ -102,7 +102,8 @@ extension AppState {
 
     /// The virtual image the window holds and the run it is, nil when it is no result. The image made by itself when a file
     /// opens records no run, and nobody asked for it, unless the recipe names that very detector: then it is the recipe's image
-    /// again (after a reopen or a replay), of the recipe's run when that run was recorded with these numbers.
+    /// again (after a reopen or a replay), of the recipe's run when that run was recorded with these numbers on this detector
+    /// view. A run on another part of the scan is still taken for it: the record does not say the part.
     private var resultVirtualImage: (product: DisplayedProduct, run: SessionLineage.Node?)? {
         guard let image = resultPresentation.heldVirtualImage, image.epoch == datasetSession.epoch else { return nil }
         let kind = "virtual_detector"

@@ -271,6 +271,7 @@ if Context.environment["DSTEM_PACKAGE_TESTS"] != nil {
             "SidecarSourceStampTests.swift",
             "SpectroQuantFixtures.swift",
             "StrainBaselineTests.swift",
+            "SyntheticSources.swift",
             "TiledDiskDetectionErrorTests.swift",
             "TrainingDoseScaleTests.swift",
             "TrainingTestSupport.swift",

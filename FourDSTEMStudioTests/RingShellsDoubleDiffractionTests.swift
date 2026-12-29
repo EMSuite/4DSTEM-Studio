@@ -7,6 +7,7 @@
 
 import XCTest
 import DSTEMCore
+import DiffractoScattering
 
 final class RingShellsDoubleDiffractionTests: XCTestCase {
     private func ring(_ id: String) throws -> (shells: [Double], labels: [String], doubleDiffraction: [Double]) {

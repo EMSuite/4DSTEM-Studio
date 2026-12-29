@@ -11,6 +11,7 @@ import DiffractoOrientation
 import DSTEMCore
 import simd
 import DiffractoCore
+import DiffractoScattering
 
 final class ACOMKitCallSiteTests: XCTestCase {
 

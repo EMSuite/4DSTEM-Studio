@@ -459,7 +459,7 @@ enum ProductWorkflow {
             return hasProduct ? .stale(changedKeys: []) : .unknown
         }
         let changedKeys = currentSignature.keys
-            .filter { recordedStep.parameters[$0] != currentSignature[$0] }
+            .filter { ReplayContract.differs($0, recorded: recordedStep.parameters, current: currentSignature) }
             .sorted()
         return changedKeys.isEmpty ? .current : .stale(changedKeys: changedKeys)
     }
@@ -476,10 +476,16 @@ enum ProductWorkflow {
     /// `changedKeys` is the "recorded step is gone" case: there is nothing to
     /// name, the recipe moved on without this task.
     static func staleReason(changedKeys: [String]) -> String {
-        changedKeys.isEmpty
+        if !changedKeys.isEmpty, DPCReference.pointKeys.isSuperset(of: changedKeys) { return otherDPCPointReason }
+        let names = changedKeys.filter { !DPCReference.pointKeys.contains($0) }   // another origin calibration already says it
+        return names.isEmpty
             ? "Computed from a step that is no longer part of the recipe. Run this task again to bring it up to date."
-            : "Computed with different \(changedKeys.joined(separator: ", ")). Run this task again to bring it up to date."
+            : "Computed with different \(names.joined(separator: ", ")). Run this task again to bring it up to date."
     }
+
+    /// DPC's point alone: the origin was typed again, or, without one, the virtual detector moved.
+    static let otherDPCPointReason = "Measured about another point than a new run would use: the origin set in Prepare or, without one, "
+        + "the virtual detector's centre. Check that this point is on the direct beam, then run this task again."
 
     static func productState(
         for mode: AnalysisMode, hasProduct: Bool,
@@ -509,7 +515,7 @@ enum ProductWorkflow {
     static func currentReplaySignature(
         for mode: AnalysisMode,
         virtualDetectorShape: String, aperture: Aperture,
-        dpcOriginReference: String,
+        dpcReference: DPCReference?,
         diskKernel: ProbeKernel?, diskParams: DiskDetectionParams, learnedDetectorParameters: [String: String],
         strainSignature: [String: String],
         acomSignature: [String: String]?,
@@ -520,7 +526,7 @@ enum ProductWorkflow {
     ) -> [String: String]? {
         let signature = settingsSignature(
             for: mode, virtualDetectorShape: virtualDetectorShape, aperture: aperture,
-            dpcOriginReference: dpcOriginReference, diskKernel: diskKernel, diskParams: diskParams,
+            dpcReference: dpcReference, diskKernel: diskKernel, diskParams: diskParams,
             learnedDetectorParameters: learnedDetectorParameters, strainSignature: strainSignature,
             acomSignature: acomSignature, diskPeaksProvenance: diskPeaksProvenance,
             ptychographySettings: ptychographySettings, ptychographyProbeRadius: ptychographyProbeRadius,
@@ -540,7 +546,7 @@ enum ProductWorkflow {
     static func settingsSignature(
         for mode: AnalysisMode,
         virtualDetectorShape: String, aperture: Aperture,
-        dpcOriginReference: String,
+        dpcReference: DPCReference?,
         diskKernel: ProbeKernel?, diskParams: DiskDetectionParams, learnedDetectorParameters: [String: String],
         strainSignature: [String: String],
         acomSignature: [String: String]?,
@@ -553,7 +559,7 @@ enum ProductWorkflow {
         case .virtualDetector:
             return Aperture.replayParameters(shape: virtualDetectorShape, aperture: aperture)
         case .dpc:
-            return ["origin_reference": dpcOriginReference]
+            return dpcReference?.replayParameters
         case .diffractionGroups:
             // The run is reproducible from its own Settings alone: it reads
             // the raw cube and needs no calibration, no origin and no Bragg

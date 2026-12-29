@@ -302,7 +302,18 @@ extension AppState {
     /// The step also carries the calibration nodes the run consumed
     /// (`lineageCalibrationSignatures`), so a re-fit, a typed value or a new
     /// calibration after the run reads "Computed with different … calibration".
+    ///
+    /// DPC's point is the one of the field in memory, not the record's: a promoted recipe has it in the rehearsal's pixels, and a
+    /// reopened session holds no field and does not put the detector back, so there the point is not compared.
     func recordedReplayStep(for mode: AnalysisMode) -> SessionReplayRecord.Step? {
+        guard mode == .dpc, let step = recordedStep(for: mode) else { return recordedStep(for: mode) }
+        let measured = comField == nil ? [:] : dpc.reference?.replayParameters ?? [:]
+        let parameters = step.parameters.filter { !DPCReference.pointKeys.contains($0.key) }
+            .merging(measured.filter { DPCReference.pointKeys.contains($0.key) }) { _, point in point }
+        return SessionReplayRecord.Step(kind: step.kind, parameters: parameters, recorded: step.recorded)
+    }
+
+    private func recordedStep(for mode: AnalysisMode) -> SessionReplayRecord.Step? {
         let active = ProductWorkflow.recordedReplayStep(for: mode, in: replay.record.steps)
         guard let kind = mode.replayKind, let producer = lineageProducer(ofKind: kind) else { return active }
         let calibration = lineageCalibrationSignatures(ofKind: kind)?.recorded ?? [:]
@@ -455,6 +466,8 @@ extension AppState {
     /// One control write a rewind will make, parsed and checked BEFORE any write.
     private enum RewindRestore {
         case virtualDetector(shape: VirtualShapeMode, aperture: Aperture)
+        /// The point a DPC run was measured about without an origin.
+        case detectorCentre(DPCReference.Point)
         case diskDetection(DiskDetectionParams, detector: ReplayStepPlan.DiskDetectorReplay, kernel: KernelRestore)
         case strain(ReplayStepPlan.StrainReplayPlan)
         case acom(ReplayStepPlan.ACOMReplayPlan)
@@ -561,6 +574,9 @@ extension AppState {
             case .virtualDetector(let shape, let recorded):
                 resultPresentation.virtualShape = shape
                 aperture = recorded
+            case .detectorCentre(let point):
+                aperture.centerX = point.x
+                aperture.centerY = point.y
             case .diskDetection(let params, _, _):
                 diskDetection.diskParams = params
             case .strain(let strainPlan):
@@ -767,9 +783,14 @@ extension AppState {
             }
             if !frameMatches() { return failure(frameReason) }
             return .success(.qScale(size: size, units: p["q_units"], provenance: recordedProvenance(p["source"])))
+        case "dpc":
+            // A run of 5.6.0 or older names no point, and one on another detector view names it in other pixels: nothing to put back.
+            guard dpcPointIsTheDetectorsCentre, frameMatches(), case .success(.dpc(let reference)) = ReplayPlanner.parse(step),
+                  let point = reference.point else { return .success(nil) }
+            return .success(.detectorCentre(point))
         default:
             // Origin calibration (only its mean is recorded), phase mapping,
-            // objects, diffraction groups, unknown kinds, DPC: no control to restore.
+            // objects, diffraction groups, unknown kinds: no control to restore.
             return .success(nil)
         }
     }

@@ -873,8 +873,8 @@ struct PromoteRunCaption: View {
             // A re-referenced replay is never a silent substitution: the
             // numbers the entry points will receive are exact re-expressions
             // of the rehearsal's, and the caption says so BEFORE the click —
-            // shown only when a step actually carries detector numbers, so a
-            // DPC-only recipe does not claim a mapping it never uses.
+            // shown only when a step actually carries detector numbers (DPC
+            // about fitted origins carries none).
             if let note = frame?.reReferenceDescription,
                planned.contains(where: {
                    if case .success(let plan) = $0.result {

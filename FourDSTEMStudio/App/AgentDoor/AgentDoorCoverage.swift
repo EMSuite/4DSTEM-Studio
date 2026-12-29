@@ -240,6 +240,7 @@ enum AgentDoorCoverage {
         "result.scanNavigator": .tool("get_scan_map"),
         "result.staleBadge": .seen,
         "result.statusBadge": .seen,
+        "result.statusDetails": .seen,
         "result.title": .seen,
         "result.viewOrientation": .tool("set_view"),
         "result.viewer": .tool("get_result_image"),

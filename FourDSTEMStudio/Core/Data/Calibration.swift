@@ -174,11 +174,18 @@ package nonisolated struct Calibration: Sendable {
         origin?.beamStopCoversBeam != true
     }
 
-    /// The reach test of a surface fitted over a region of the scan (#452): its standard error at the worst scan position at most the
-    /// probe radius, the scatter test's own limit, since the origin there is as wrong by that much. True for a fit over the whole scan.
+    /// The reach test of a surface fitted over a region of the scan (#452): its standard error at the worst scan position at most
+    /// `originRegionReachLimit`, since the origin there is as wrong by that much. True for a fit over the whole scan. It cannot see that
+    /// the origin moves in another way outside the region than the chosen surface does: the words beside the number say so.
     package var originRegionReachIsAcceptable: Bool {
-        guard let error = origin?.regionFit?.largestError, let probeRadius else { return true }
-        return error.isFinite && error <= probeRadius
+        guard let error = origin?.regionFit?.largestError, let limit = originRegionReachLimit else { return true }
+        return error.isFinite && error <= limit
+    }
+
+    /// The scatter test's own limit for the same run: the probe radius, or a Friedel run's 1 px where that is less. nil: not known.
+    package var originRegionReachLimit: Float? {
+        guard origin?.measuredByFriedel == true else { return probeRadius }
+        return min(probeRadius ?? .infinity, Self.friedelFallbackResidualLimitPixels)
     }
 
     /// The most the Friedel fallback's RMS residual may be for the refusal to
@@ -368,9 +375,9 @@ package nonisolated struct Calibration: Sendable {
         }
         if originResidualIsAcceptable, !originRegionReachIsAcceptable, let fit = origin?.regionFit {
             return String(
-                format: "The origin was fitted over %d positions and extended over the scan, where it is uncertain by up to %.3g px, "
-                    + "more than the %.4g px probe radius — Bragg vectors are re-centred on this origin, so a value measured from "
-                    + "them could be wrong.", fit.positions, Double(fit.largestError), Double(probeRadius ?? .nan))
+                format: "The origin was fitted over %d positions and extended over the scan, where its standard error reaches %.3g px, "
+                    + "more than the %.4g px allowed — Bragg vectors are re-centred on this origin, so a value measured from "
+                    + "them could be wrong.", fit.positions, Double(fit.largestError), Double(originRegionReachLimit ?? .nan))
         }
         guard !originResidualIsAcceptable, let residual = judgedOriginResidual else { return nil }
         let excluded = origin?.excludedFraction
@@ -420,7 +427,8 @@ package nonisolated struct Calibration: Sendable {
             return judgement + " " + Self.friedelRunRemedy(manualQ: true)
         }
         if originResidualIsAcceptable, !originRegionReachIsAcceptable {
-            return judgement + " Make the ROI larger, choose a simpler Origin fit, or enter the reciprocal pixel size manually to proceed."
+            // Not "a simpler Origin fit": a constant fitted to a corner has a small standard error and is off by the whole descan.
+            return judgement + " Make the ROI larger, or enter the reciprocal pixel size manually to proceed."
         }
         // The diagnosis says only what was OBSERVED. The first version drew an
         // inference from an excluded fraction of zero — "the origin measurement

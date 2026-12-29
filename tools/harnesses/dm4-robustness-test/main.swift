@@ -549,8 +549,8 @@ func testOverflowDims(in dir: URL) async throws {
     do {
         _ = try await DM4Reader(path: url.path)
         fail("overflow dims: discovery unexpectedly succeeded")
-    } catch DM4Error.noDatacube {
-        print("PASS: overflow-scale dims reject via noDatacube, no Int trap")
+    } catch DM4Error.truncated {   // since #605: the array states more data than the file holds, and the refusal says so
+        print("PASS: overflow-scale dims reject via truncated, no Int trap")
     } catch {
         fail("overflow dims: wrong error \(error)")
     }

@@ -668,9 +668,12 @@ package nonisolated struct SessionLineage: Codable, Equatable, Sendable {
         if kind.hasPrefix("strain") { return "strain" }
         if kind.hasPrefix("acom") { return "acom" }
         if kind.hasPrefix("dpc") || kind.hasPrefix("idpc") { return "dpc" }
-        if kind == "phase_map" || kind == "phase_match_distance" { return "phase_mapping" }
+        if ["phase_map", "phase_match_distance", "phase_orientation_ipf_z", "phase_reliability"].contains(kind) {
+            return "phase_mapping"
+        }
         if kind == "precipitate_objects" { return "precipitate_objects" }
-        if kind == "diffraction_groups" { return "diffraction_groups" }
+        // The similarity map is read from the grouping's own components.
+        if kind == "diffraction_groups" || kind == "diffraction_similarity" { return "diffraction_groups" }
         if kind == "bragg_vector_map" { return "disk_detection" }
         if kind.hasPrefix("ptychography_") { return "ptychography" }
         if kind.hasPrefix("parallax_") { return "parallax" }

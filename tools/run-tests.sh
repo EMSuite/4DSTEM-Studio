@@ -46,14 +46,14 @@ require_free_space() {
 }
 
 # The unit tests' host is the app, unsigned and so unsandboxed, under a bundle id of its own (MACEM_APP_ID[config=Debug] in
-# Config/Version.xcconfig, #580), so its settings and windows are never those of the 4DSTEM Studio on this Mac. They are emptied before
+# Config/Version.xcconfig, #580), so its settings and windows are not those that other unsigned builds share. They are emptied before
 # each run: a window size saved by an earlier run once made every launch abort (2026-09-28).
 empty_test_host_settings() {
   local host
   host="$(sed -n 's/^MACEM_APP_ID\[config=Debug\] = //p' "$ROOT/Config/Version.xcconfig")"
   if [[ "$host" != com.mac4dstem.mac4DSTEM.?* ]]; then
     echo "unit: the test host has no bundle id of its own (MACEM_APP_ID[config=Debug] in Config/Version.xcconfig is '$host');" \
-         "a run would change the settings of the 4DSTEM Studio on this Mac" >&2
+         "a run would change the settings of every unsigned build of the app on this Mac" >&2
     return 1
   fi
   # By name (a signed build's container, once there is one) and by file (the unsigned unit host's own); none yet on the first run.

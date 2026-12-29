@@ -199,9 +199,11 @@ extension AppState {
             let image = try await Task.detached(priority: .userInitiated) {
                 try read(path, kind, { load.isCancelled }, progress)
             }.value
+            guard datasetSession.owns(load) else { return true }   // another open took the window meanwhile
             if load.isCancelled || datasetSession.loadWasCancelled { statusText = "Load cancelled"; return true }
             openSpectrumImage(image)
         } catch {
+            guard datasetSession.owns(load) else { return true }
             if load.isCancelled { statusText = "Load cancelled" } else { present(error) }
         }
         return true

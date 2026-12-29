@@ -445,6 +445,28 @@ final class FigureExportTests: XCTestCase {
         check(try raster(pdf: state.figurePDF(chosen: ids).data, scale: 2), 2, "PDF")
     }
 
+    /// The strip and the "no data" swatch carry the bytes the map itself has for the same value: a strip 256 pt high has one row per
+    /// step of the colormap. Mutation: a colour made in another colour space than the map's image - red.
+    func testTheColourScaleHasTheMapsOwnBytes() throws {
+        let height = 300
+        let ctx = try XCTUnwrap(CGContext(data: nil, width: 80, height: height, bitsPerComponent: 8, bytesPerRow: 320,
+                                          space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: false)
+        FigureColorbar(low: 0, high: 1, units: "", colormap: .viridis, masksNoData: true)
+            .draw(bar: NSRect(x: 0, y: 20, width: 14, height: 256), unitsWidth: 62)
+        NSGraphicsContext.restoreGraphicsState()
+        let drawn = raster(try XCTUnwrap(ctx.makeImage()))
+        let map = AppState.applyColormap([0, 0.25, 0.5, 0.75, 1, -1], colormap: .viridis, lo: 0, hi: 1, gamma: 1)
+        for (i, value) in [0, 0.25, 0.5, 0.75, 1].enumerated() {
+            let seen = drawn.rgb(5, height - 1 - (20 + Int((value * 255).rounded())))
+            let want = (Int(map[4 * i]), Int(map[4 * i + 1]), Int(map[4 * i + 2]))
+            XCTAssertTrue(abs(seen.r - want.0) <= 2 && abs(seen.g - want.1) <= 2 && abs(seen.b - want.2) <= 2, "\(value): \(seen), not \(want)")
+        }
+        let swatch = drawn.rgb(5, height - 1 - (20 + 256 + 5 + 5))
+        XCTAssertTrue(abs(swatch.r - Int(map[20])) <= 1 && abs(swatch.g - Int(map[21])) <= 1 && abs(swatch.b - Int(map[22])) <= 1, "no data: \(swatch)")
+    }
+
     /// While the ACOM region reference is shown, the export's colours, key, name and unit are the reference's, not those of the result
     /// kept behind it. Red before: the pixels took the kept result's diverging map and clipped window.
     func testTheRegionReferenceIsExportedInItsOwnColours() throws {
@@ -469,6 +491,11 @@ final class FigureExportTests: XCTestCase {
             XCTAssertTrue(abs(seen.r - Int(lut[4 * i])) < 14 && abs(seen.g - Int(lut[4 * i + 1])) < 14 && abs(seen.b - Int(lut[4 * i + 2])) < 14, "(\(x), \(y)): \(seen)")
         }
         XCTAssertEqual(state.exportedImageProvenanceRecord()["value_units"] as? String, "intensity")
+        // An agent's scan map is the same picture. Red before: the kept result's colours and window.
+        let agent = try state.agentScanMapRGBA()
+        XCTAssertEqual(agent.width, 4); XCTAssertEqual(agent.height, 2)
+        XCTAssertEqual(Array(agent.bytes[0..<3]), Array(lut[0..<3]))
+        XCTAssertEqual(Array(agent.bytes[28..<31]), Array(lut[1020..<1023]))
     }
 
     /// A key wider than nothing widens its column only, and one taller than its image deepens the row. Mutation: `plan` ignores `keys`.

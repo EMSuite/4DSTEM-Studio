@@ -401,15 +401,20 @@ package nonisolated enum OriginCalibration {
     /// with its terms taken off the count. `positions`: the region's measured ones, trimmed too.
     nonisolated static func regionFit(measuredX: [Float], measuredY: [Float], fittedX: [Float], fittedY: [Float],
                                       positions: [Int], used: [Int], width: Int, fitFunction: OriginFitFunction) throws -> OriginRegionFit {
-        let count: Int, surface: String
+        let count: Int, surface: String, least: Int   // of scan rows and of columns
         switch fitFunction {
-        case .constant: (count, surface) = (1, "a constant origin")
-        case .plane: (count, surface) = (3, "a plane")
-        case .parabola: (count, surface) = (6, "a parabola")
+        case .constant: (count, surface, least) = (1, "a constant origin", 1)
+        case .plane: (count, surface, least) = (3, "a plane", 2)
+        case .parabola: (count, surface, least) = (6, "a parabola", 3)
         }
+        // No region of a line scan fixes a plane, however large.
+        let across = min(width, measuredX.count / width)
+        let remedy = measuredX.count == 1 ? "The scan has one position: set Fit over to \(OriginFitScope.wholeScan.rawValue)." : across < least
+            ? "The scan is only \(across == 1 ? "one position" : "\(across) positions") across: set Origin fit to \((across == 1 ? OriginFitFunction.constant : .plane).rawValue)."
+            : "Make the ROI larger."
         let refusal = OriginFitRefusal(
             "The origin could not be fitted: the ROI's \(used.count == 1 ? "one usable position does" : "\(used.count) usable positions do") "
-                + "not fix \(surface). Make the ROI larger.")
+                + "not fix \(surface). \(remedy)")
         guard used.count > count else { throw refusal }
         func squares(_ indices: [Int]) -> Double {
             indices.reduce(0) { sum, k in

@@ -156,6 +156,7 @@
 				Core/Analysis/StrainMapping.swift,
 				Core/Analysis/TiledDiskDetection.swift,
 				Core/Analysis/VirtualDetector.swift,
+				Core/AppName.swift,
 				Core/Compute/AnalysisCancellationToken.swift,
 				Core/Crystal/CIFModelImport.swift,
 				Core/Crystal/Crystal.swift,

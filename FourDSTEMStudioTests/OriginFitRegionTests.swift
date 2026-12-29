@@ -53,66 +53,128 @@ final class OriginFitRegionTests: XCTestCase {
         XCTAssertThrowsError(try OriginCalibration.fitOriginTrimmedOrRefuse(
             measuredX: nan, measuredY: nan, width: 3, height: 2, fitFunction: .plane, region: region)) { error in
             XCTAssertEqual(error.localizedDescription,
-                           "The origin could not be fitted: no scan position in the region has a measured origin.")
+                           "The origin could not be fitted: no scan position in the ROI has a measured origin.")
         }
         XCTAssertThrowsError(try OriginCalibration.fitOriginTrimmedOrRefuse(
             measuredX: nan, measuredY: nan, width: 3, height: 2, fitFunction: .plane, region: [true]))
     }
 
-    /// The residual judges the fit on the positions it was asked to describe. Mutation: counted over the whole scan, 2.9 px here.
-    func testTheResidualReadsTheRegionOnly() throws {
-        var calibration = Calibration()
-        calibration.origin = OriginMaps(
-            width: Self.width, height: Self.height, measuredX: Self.measured.x, measuredY: Self.measured.y,
-            fittedX: (0..<Self.count).map { Self.beam($0).x }, fittedY: (0..<Self.count).map { Self.beam($0).y }, fitRegion: Self.region)
-        calibration.originProvenance = .fitted
-        calibration.probeRadius = 2
-        XCTAssertEqual(try XCTUnwrap(calibration.origin?.rmsResidual), 0, accuracy: 1e-5)
-        XCTAssertEqual(calibration.origin?.fitRegionCount, 135)
-        XCTAssertTrue(calibration.originFitIsSane)
-        let row = try XCTUnwrap(CalibrationReadinessReport.make(calibration: calibration, provenance: CalibrationProvenance())
-            .items.first { $0.kind == .originProbe })
-        XCTAssertTrue(row.detail.contains("over the 135 positions of the chosen region"), row.detail)
+    /// Regions that do not fix the surface are refused with the count and what to do; before, the kit's mean of them passed for a plane.
+    /// Two disks beside each other, a cross (the circle of radius 1), two columns, one row and one point.
+    func testARegionThatDoesNotFixTheSurfaceIsRefused() throws {
+        func fit(_ function: OriginFitFunction, _ inside: (_ column: Int, _ row: Int) -> Bool) throws -> OriginRegionFit? {
+            let region = (0..<Self.count).map { inside($0 % Self.width, $0 / Self.width) }
+            return try OriginCalibration.fitOriginTrimmedOrRefuse(
+                measuredX: (0..<Self.count).map { Self.beam($0).x }, measuredY: (0..<Self.count).map { Self.beam($0).y },
+                width: Self.width, height: Self.height, fitFunction: function, region: region).regionFit
+        }
+        let cross: (Int, Int) -> Bool = { abs($0 - 5) + abs($1 - 5) <= 1 }
+        XCTAssertEqual(try fit(.plane) { $0 < 4 && $1 < 4 }?.positions, 16)
+        XCTAssertThrowsError(try fit(.parabola, cross)) {
+            XCTAssertEqual($0.localizedDescription, "The origin could not be fitted: the ROI's 5 usable positions do not fix a parabola. "
+                + "Make the ROI larger, or choose a simpler Origin fit.")
+        }
+        XCTAssertNotNil(try fit(.plane) { column, row in column < 2 && row < 9 })
+        XCTAssertThrowsError(try fit(.parabola) { column, row in column < 2 && row < 9 }, "two columns fix no curvature across them")
+        XCTAssertThrowsError(try fit(.plane) { _, row in row == 4 }, "one row fixes no slope across it")
+        XCTAssertNotNil(try fit(.constant) { _, row in row == 4 })
+        XCTAssertThrowsError(try fit(.constant) { $0 == 3 && $1 == 3 }) {
+            XCTAssertEqual($0.localizedDescription, "The origin could not be fitted: the ROI's one usable position does not fix "
+                + "a constant origin. Make the ROI larger.")
+        }
+    }
 
-        calibration.origin?.fitRegion = nil
+    /// The error of the extended surface against its closed form for a plane over an n × n square with a known scatter,
+    /// σ²(1/n² + u²/Σu² + v²/Σv²), at the far corner; and it falls when the region grows. Mutation: read inside the region only - red.
+    func testTheErrorFarFromTheRegionIsThePredictionsStandardError() throws {
+        func fit(side: Int) throws -> (fit: OriginRegionFit, expected: Double) {
+            // A checkerboard scatter of ±0.2 px: no plane follows it on an even side.
+            func scatter(_ k: Int) -> Float { (k % Self.width + k / Self.width) % 2 == 0 ? 0.2 : -0.2 }
+            let region = (0..<Self.count).map { $0 % Self.width < side && $0 / Self.width < side }
+            let result = try OriginCalibration.fitOriginTrimmedOrRefuse(
+                measuredX: (0..<Self.count).map { Self.beam($0).x + scatter($0) }, measuredY: (0..<Self.count).map { Self.beam($0).y },
+                width: Self.width, height: Self.height, fitFunction: .plane, region: region)
+            let n = Double(side), centre = (n - 1) / 2
+            let offsets: [Double] = (0..<side).map { Double($0) - centre }
+            let squares: Double = n * offsets.reduce(0) { $0 + $1 * $1 }
+            let far = (x: Double(Self.width - 1) - centre, y: Double(Self.height - 1) - centre)
+            let fit = try XCTUnwrap(result.regionFit)
+            let count = n * n, rms = Double(fit.rmsResidual)
+            let variance = rms * rms * count / (count - 3), distance = far.x * far.x + far.y * far.y
+            let share = 1 / count + distance / squares
+            return (fit, (variance * share).squareRoot())
+        }
+        let small = try fit(side: 4), large = try fit(side: 12)
+        XCTAssertEqual(small.fit.rmsResidual, 0.2, accuracy: 0.03)
+        XCTAssertEqual(Double(small.fit.largestError), small.expected, accuracy: 1e-4)
+        XCTAssertEqual(Double(large.fit.largestError), large.expected, accuracy: 1e-4)
+        XCTAssertGreaterThan(small.fit.largestError, 1)
+        XCTAssertLessThan(large.fit.largestError, 0.2)
+    }
+
+    /// The residual judges the fit on the positions it was asked to describe, and how far it reaches is judged by the probe radius too.
+    /// Mutation: counted over the whole scan, 2.9 px here.
+    func testTheResidualReadsTheRegionOnly() throws {
+        var calibration = try fitted()
+        XCTAssertEqual(try XCTUnwrap(calibration.origin?.rmsResidual), 0, accuracy: 1e-4)
+        XCTAssertEqual(calibration.origin?.regionFit?.positions, 135)
+        XCTAssertTrue(calibration.originFitIsSane)
+        func detail() throws -> String {
+            try XCTUnwrap(CalibrationReadinessReport.make(calibration: calibration, provenance: CalibrationProvenance())
+                .items.first { $0.kind == .originProbe }).detail
+        }
+        var text = try detail()
+        XCTAssertTrue(text.contains("over the ROI's 135 positions"), text)
+
+        calibration.origin?.regionFit = OriginRegionFit(positions: 5, rmsResidual: 0.1, largestError: 2.5)
+        XCTAssertFalse(calibration.originFitIsSane, "2.5 px uncertain at the far corner against a 2 px probe")
+        text = try detail()
+        XCTAssertTrue(text.contains("make the ROI larger"), text)
+        XCTAssertTrue(try XCTUnwrap(calibration.originFitRefusal).contains("uncertain by up to 2.5 px"))
+
+        calibration.origin?.regionFit = nil
         XCTAssertGreaterThan(try XCTUnwrap(calibration.origin?.rmsResidual), 2)
         XCTAssertFalse(calibration.originFitIsSane, "the same maps judged over the whole scan")
     }
 
-    /// The saved text: run lengths, the positions outside first. Anything else reads as no region.
-    func testTheRegionsTextRoundTrips() {
-        for mask in [Self.region, [true, true, false], [false, false], [true], (0..<Self.count).map { $0 % 2 == 0 }] {
-            XCTAssertEqual(PixelOriginMaps.mask(runs: PixelOriginMaps.runs(mask), count: mask.count), mask)
-        }
-        XCTAssertEqual(PixelOriginMaps.runs([false, true, true, false]), "1 2 1")
-        for text in ["", "1 2", "1 2 9", "1 -1 4", "one", "4 1"] {
-            XCTAssertNil(PixelOriginMaps.mask(runs: text, count: 4), text)
+    /// The saved text reads back as it was; anything else reads as no region.
+    func testTheRegionFitsTextRoundTrips() {
+        let fit = OriginRegionFit(positions: 135, rmsResidual: 0.0123, largestError: 1.5e-5)
+        XCTAssertEqual(OriginRegionFit(text: fit.text), fit)
+        for text in ["", "135", "135 0.1", "0 0.1 0.1", "135 -0.1 0.1", "135 nan 0.1", "135 0.1 inf", "135 0.1 0.1 0.1"] {
+            XCTAssertNil(OriginRegionFit(text: text), text)
         }
     }
 
-    /// A cropped load keeps the region's part of the crop, a binned one the whole region. A crop with none of it left is judged on all
-    /// its positions, as before the region existed: the stricter reading.
-    func testACroppedLoadKeepsTheRegionsPart() throws {
+    private func fitted() throws -> Calibration {
+        let fit = try OriginCalibration.fitOriginTrimmedOrRefuse(
+            measuredX: Self.measured.x, measuredY: Self.measured.y, width: Self.width, height: Self.height, fitFunction: .plane,
+            region: Self.region)
         var calibration = Calibration()
-        calibration.origin = OriginMaps(
-            width: Self.width, height: Self.height, measuredX: Self.measured.x, measuredY: Self.measured.y,
-            fittedX: (0..<Self.count).map { Self.beam($0).x }, fittedY: (0..<Self.count).map { Self.beam($0).y }, fitRegion: Self.region)
+        calibration.origin = OriginMaps(width: Self.width, height: Self.height, measuredX: Self.measured.x, measuredY: Self.measured.y,
+                                        fittedX: fit.fittedX, fittedY: fit.fittedY, regionFit: fit.regionFit)
         calibration.originProvenance = .fitted
         calibration.probeRadius = 2
+        return calibration
+    }
+
+    /// A load cropped to the particle keeps what the fit over the vacuum beside it rests on, and a binned one its lengths in its own
+    /// pixels. Red before the fit's own numbers were carried: the crop was judged on the particle's origins, 4.5 px off, and refused.
+    func testACropToTheParticleKeepsTheVacuumsFit() throws {
+        var calibration = try fitted()
         let source = DatasetDescriptor(filePath: "/tmp/x.h5", datasetPath: "/d", shape: [Self.height, Self.width, 128, 128],
                                        dtypeDescription: "float32", chunkShape: nil)
-        func origin(_ specification: LoadSpecification) throws -> OriginMaps {
+        func reopened(_ specification: LoadSpecification) throws -> Calibration {
             let view = try LoadView(source: source, specification: specification)
-            return try XCTUnwrap(CalibrationReReference.apply(view, to: calibration, provenance: CalibrationProvenance(), apertureCenter: nil)
-                .calibration.origin)
+            return CalibrationReReference.apply(view, to: calibration, provenance: CalibrationProvenance(), apertureCenter: nil).calibration
         }
-        let cropped = try origin(LoadSpecification(scanCrop: AxisCrop(yOffset: 0, xOffset: 6, height: 4, width: 6)))
-        XCTAssertEqual(cropped.fitRegion, (0..<24).map { $0 % 6 < 3 && $0 / 6 >= 2 })
-        XCTAssertEqual(try origin(LoadSpecification(detectorBin: 2)).fitRegion, Self.region)
+        let particle = try reopened(LoadSpecification(scanCrop: AxisCrop(yOffset: 0, xOffset: 16, height: 4, width: 6)))
+        XCTAssertEqual(particle.origin?.regionFit, calibration.origin?.regionFit)
+        XCTAssertTrue(particle.originFitIsSane)
 
-        let outside = try origin(LoadSpecification(scanCrop: AxisCrop(yOffset: 0, xOffset: 16, height: 4, width: 6)))
-        XCTAssertNil(outside.fitRegion)
-        XCTAssertGreaterThan(try XCTUnwrap(outside.rmsResidual), 4)
+        calibration.origin?.regionFit = OriginRegionFit(positions: 135, rmsResidual: 0.5, largestError: 1)
+        XCTAssertEqual(try reopened(LoadSpecification(detectorBin: 2)).origin?.regionFit,
+                       OriginRegionFit(positions: 135, rmsResidual: 0.25, largestError: 0.5))
     }
 }
 
@@ -155,7 +217,7 @@ final class OriginFitOverTheROITests: XCTestCase {
         let state = try await opened()
         await state.calibrateOrigin()
         let whole = try XCTUnwrap(state.calibrationSession.calibration.origin, state.statusText)
-        XCTAssertNil(whole.fitRegion)
+        XCTAssertNil(whole.regionFit)
         XCTAssertGreaterThan(try XCTUnwrap(whole.fittedX.map { abs($0 - 33) }.max()), 1, "fixture: the particle pulls the surface")
 
         state.calibrationSession.originFitScope = .selectedRegion
@@ -164,7 +226,7 @@ final class OriginFitOverTheROITests: XCTestCase {
         state.selectedScan = ScanPos(x: 1, y: 3)
         await state.calibrateOrigin()
         let origin = try XCTUnwrap(state.calibrationSession.calibration.origin, state.statusText)
-        XCTAssertEqual(origin.fitRegion, (0..<64).map { $0 % 8 < 3 && (2...4).contains($0 / 8) })
+        XCTAssertEqual(origin.regionFit?.positions, 9, "columns 0 to 2, rows 2 to 4")
         XCTAssertLessThan(try XCTUnwrap(origin.fittedX.map { abs($0 - 33) }.max()), 0.05, "extended over the particle")
         XCTAssertLessThan(try XCTUnwrap(origin.rmsResidual), 0.05)
         XCTAssertNil(origin.originValidity, "a position outside the region is not an outlier")

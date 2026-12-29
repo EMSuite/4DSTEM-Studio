@@ -34,7 +34,8 @@ what a choice does while you make it.
 
 - **Prepare**: inspect the dataset, crop, bin or filter hot pixels without touching the source file, and calibrate:
   probe and origin, elliptical distortion, the rotation between real and reciprocal space, and the reciprocal pixel
-  size from a known crystal, by its rings or by the spots of a zone axis you state.
+  size from a known crystal, by its rings or by the spots of a zone axis you state. The origin can be fitted over a part of the
+  scan, such as the vacuum around a particle.
 - **Imaging**: bright field, ADF and HAADF, and annular, rectangular or point detectors you place by hand.
 - **Bragg Disks**: find the disks by cross-correlation with subpixel refinement, with diagnostics to judge the result.
   A learned disk detector runs on the Neural Engine.

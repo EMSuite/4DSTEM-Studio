@@ -74,14 +74,17 @@ final class CalibratedCubeOriginGateTests: XCTestCase {
         XCTAssertEqual(maps.measuredByFriedel, true)
     }
 
-    /// #452: the region an origin was fitted over goes with the maps, or a reopened fit over the vacuum beside a particle would be
-    /// judged on the particle too. Mutation: the attribute is not written, or not read - red.
-    func testTheFitRegionReopens() async throws {
+    /// #452: what an origin fitted over a region rests on goes with the maps, or a reopened fit over the vacuum beside a particle would
+    /// be judged on the particle too; its lengths are divided by the bin. Mutation: the attribute is not written, or not read - red.
+    func testTheRegionFitReopens() async throws {
         var calibration = calibration(pull: nil, stop: nil, fallback: nil, friedel: false)
-        calibration.originMaps?.fitRegion = [true, true, false, true, true, false]
+        let fit = OriginRegionFit(positions: 4, rmsResidual: 0.123, largestError: 0.25)
+        calibration.originMaps?.regionFit = fit
         let reopened = try await exportAndReopen(calibration, qBin: 1)
-        XCTAssertEqual(reopened.originMaps?.fitRegion, [true, true, false, true, true, false])
-        XCTAssertEqual(reopened.originMaps?.appOriginMaps(width: 3, height: 2)?.fitRegionCount, 4)
+        XCTAssertEqual(reopened.originMaps?.regionFit, fit)
+        XCTAssertEqual(reopened.originMaps?.appOriginMaps(width: 3, height: 2)?.rmsResidual, 0.123)
+        let binned = try await exportAndReopen(calibration, qBin: 2)
+        XCTAssertEqual(binned.originMaps?.regionFit, OriginRegionFit(positions: 4, rmsResidual: 0.0615, largestError: 0.125))
     }
 
     /// A calibration without the fields (and so every cube exported before they were written) reopens unknown, which
@@ -94,7 +97,7 @@ final class CalibratedCubeOriginGateTests: XCTestCase {
         XCTAssertNil(maps.beamStopCoversBeam)
         XCTAssertNil(maps.friedelFallbackResidualPixels)
         XCTAssertNil(maps.measuredByFriedel)
-        XCTAssertNil(maps.fitRegion)
+        XCTAssertNil(maps.regionFit)
         var gate = DSTEMCore.Calibration()
         gate.origin = try XCTUnwrap(maps.appOriginMaps(width: 3, height: 2))
         gate.probeRadius = 1

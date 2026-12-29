@@ -55,7 +55,10 @@ extension AppState {
             keys["origin_fit_excluded_fraction"] = String(excluded)
             keys["origin_fit_positions_used_fraction"] = String(1 - excluded)
         }
-        if let region = calibrationSession.calibration.origin?.fitRegionCount { keys["origin_fit_region_positions"] = String(region) }
+        if let region = calibrationSession.calibration.origin?.regionFit {
+            keys["origin_fit_region_positions"] = String(region.positions)
+            keys["origin_fit_region_largest_error_px"] = String(region.largestError)
+        }
         return keys
     }
 
@@ -135,7 +138,7 @@ extension AppState {
             snapshot.originMaps?.beamStopCoversBeam = maps.beamStopCoversBeam
             snapshot.originMaps?.friedelFallbackResidualPixels = maps.friedelFallbackResidualPixels.map(Double.init)
             snapshot.originMaps?.measuredByFriedel = maps.measuredByFriedel
-            snapshot.originMaps?.fitRegion = maps.fitRegion
+            snapshot.originMaps?.regionFit = maps.regionFit
         }
         if let mean = calibrationSession.calibration.meanOrigin {
             snapshot.qx0Mean = Double(mean.y)

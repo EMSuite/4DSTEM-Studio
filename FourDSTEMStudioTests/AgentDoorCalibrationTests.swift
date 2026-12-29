@@ -194,7 +194,7 @@ final class AgentDoorCalibrationTests: XCTestCase {
         state.selectedScan = ScanPos(x: 1, y: 1)
         let region = try await call("run_calibration", ["step": "origin", "fit_over": "selected_region"])
         XCTAssertFalse(region.refused, region.text)
-        for _ in 0..<500 where state.calibrationSession.calibration.origin?.fitRegion == nil || state.isBusy {
+        for _ in 0..<500 where state.calibrationSession.calibration.origin?.regionFit == nil || state.isBusy {
             try await Task.sleep(for: .milliseconds(20))
         }
         XCTAssertEqual(state.agentCalibration["origin_fit_region_positions"] as? Int, 9, state.statusText)

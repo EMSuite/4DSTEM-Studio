@@ -70,16 +70,21 @@ final class BraggPeakOriginTests: XCTestCase {
         }
         let whole = try OriginCalibration.fromBraggPeaks(vectors, qy: Self.qy, qx: Self.qx)
         XCTAssertGreaterThan(largestError(whole), 1, "fixture")
-        XCTAssertNil(whole.fitRegion)
+        XCTAssertNil(whole.regionFit)
 
         let region = (0..<(Self.rows * Self.columns)).map { $0 % Self.columns < 6 }
         let maps = try OriginCalibration.fromBraggPeaks(vectors, qy: Self.qy, qx: Self.qx, region: region)
         XCTAssertLessThan(largestError(maps), 1e-3)
-        XCTAssertEqual(maps.fitRegion, region)
+        XCTAssertEqual(maps.regionFit?.positions, 6 * Self.rows)
         XCTAssertLessThan(try XCTUnwrap(maps.rmsResidual), 1e-3)
+        XCTAssertLessThan(try XCTUnwrap(maps.regionFit?.largestError), 1e-2)
 
         XCTAssertThrowsError(try OriginCalibration.fromBraggPeaks(vectors, qy: Self.qy, qx: Self.qx, region: region.map { _ in false }))
         XCTAssertThrowsError(try OriginCalibration.fromBraggPeaks(vectors, qy: Self.qy, qx: Self.qx, region: [true]))
+        // One scan row fixes no plane: the fit would be one of many.
+        XCTAssertThrowsError(try OriginCalibration.fromBraggPeaks(vectors, qy: Self.qy, qx: Self.qx, region: region.indices.map { $0 < 6 })) {
+            XCTAssertTrue($0.localizedDescription.contains("do not fix a plane"), $0.localizedDescription)
+        }
     }
 
     /// #575: the mean origin and the fit residual of a large scan are sums of a million numbers. Red before: summed in Float32,

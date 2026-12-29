@@ -5,6 +5,40 @@
 
 import Foundation
 
+/// What an origin surface fitted over a chosen region of the scan rests on (py4DSTEM's `fit_origin(mask=)`, #452), read when it was fitted.
+/// It stays with the maps through a crop: how good the surface is does not depend on which positions are kept.
+package nonisolated struct OriginRegionFit: Sendable, Equatable {
+    /// The region's positions with a measured origin, those the robust trim left out too.
+    package let positions: Int
+    /// RMS of measured minus fitted origins over them, in detector pixels.
+    package let rmsResidual: Float
+    /// The standard error of the fitted surface at the scan position where it is largest, in detector pixels: a surface held by a small
+    /// region grows uncertain with the distance from it. From the scatter about the surface, taken as independent between positions, so
+    /// a slow drift inside the region is not in it.
+    package let largestError: Float
+
+    package init(positions: Int, rmsResidual: Float, largestError: Float) {
+        self.positions = positions
+        self.rmsResidual = rmsResidual
+        self.largestError = largestError
+    }
+
+    /// The same fit on a detector binned by `bin`.
+    package func binned(by bin: Float) -> OriginRegionFit {
+        OriginRegionFit(positions: positions, rmsResidual: rmsResidual / bin, largestError: largestError / bin)
+    }
+
+    /// As the files carry it (`SessionSidecarFormat.originRegionFitAttribute`): the three numbers, separated by spaces.
+    package var text: String { "\(positions) \(rmsResidual) \(largestError)" }
+
+    package init?(text: String) {
+        let parts = text.split(separator: " ")
+        guard parts.count == 3, let positions = Int(parts[0]), positions > 0, let rms = Float(parts[1]), rms.isFinite, rms >= 0,
+              let error = Float(parts[2]), error.isFinite, error >= 0 else { return nil }
+        self.init(positions: positions, rmsResidual: rms, largestError: error)
+    }
+}
+
 /// Per-scan-position position of the unscattered beam, in detector pixels.
 package nonisolated struct OriginMaps: Sendable {
     package let width: Int
@@ -90,30 +124,26 @@ package nonisolated struct OriginMaps: Sendable {
     /// the probe-radius residual alone.
     package var measuredByFriedel: Bool?
 
-    /// The scan positions the surface was fitted over when the user chose a region (py4DSTEM's `fit_origin(mask=)`, #452), row by row;
-    /// nil for a fit over the whole scan. The measured origins outside it are known not to be the beam (a particle on vacuum), so they
-    /// are not evidence about the fit: `rmsResidual` reads the region only.
-    package var fitRegion: [Bool]?
-    /// How many positions `fitRegion` holds; nil for a fit over the whole scan.
-    package var fitRegionCount: Int? { fitRegion.map { $0.reduce(0) { $0 + ($1 ? 1 : 0) } } }
+    /// Set when the surface was fitted over a region the user chose; nil for a fit over the whole scan. The measured origins outside it
+    /// are known not to be the beam (a particle on vacuum), so they are no evidence about the fit: `rmsResidual` is the region's.
+    package var regionFit: OriginRegionFit?
 
-    /// RMS of measured minus fitted origins, over EVERY scan position the fit was asked to describe: the whole scan, or `fitRegion`.
-    /// The positions the robust trim left out count too.
+    /// RMS of measured minus fitted origins, over EVERY scan position the fit was asked to describe: the whole scan, or the region of
+    /// `regionFit`. The positions the robust trim left out count too.
     package var rmsResidual: Float? {
+        if let regionFit { return regionFit.rmsResidual }
         guard let measuredX, let measuredY,
               measuredX.count == fittedX.count,
               measuredY.count == fittedY.count,
               !measuredX.isEmpty else { return nil }
-        let region = fitRegion.flatMap { $0.count == measuredX.count ? $0 : nil }
 
-        var accumulator = 0.0, count = 0   // Double, as in `Calibration.meanOrigin`
-        for index in measuredX.indices where region?[index] ?? true {
+        var accumulator = 0.0   // Double, as in `Calibration.meanOrigin`
+        for index in measuredX.indices {
             let dx = Double(measuredX[index]) - Double(fittedX[index])
             let dy = Double(measuredY[index]) - Double(fittedY[index])
             accumulator += dx * dx + dy * dy
-            count += 1
         }
-        return count == 0 ? nil : Float((accumulator / Double(count)).squareRoot())
+        return Float((accumulator / Double(measuredX.count)).squareRoot())
     }
 
     /// Fitted origins interleaved as [x0, y0, x1, y1, ...].
@@ -127,8 +157,8 @@ package nonisolated struct OriginMaps: Sendable {
     }
 
     // Explicit so the memberwise initializer is `package` (synthesized ones are internal). // v2.5 step 2b
-    package nonisolated init(width: Int, height: Int, measuredX: [Float]?, measuredY: [Float]?, fittedX: [Float], fittedY: [Float], excludedFraction: Float? = nil, robustResidual: Float? = nil, originValidity: [Bool]? = nil, windowPullBoundPixels: Float? = nil, beamStopCoversBeam: Bool? = nil, friedelFallbackResidualPixels: Float? = nil, measuredByFriedel: Bool? = nil, fitRegion: [Bool]? = nil) {
-        self.fitRegion = fitRegion
+    package nonisolated init(width: Int, height: Int, measuredX: [Float]?, measuredY: [Float]?, fittedX: [Float], fittedY: [Float], excludedFraction: Float? = nil, robustResidual: Float? = nil, originValidity: [Bool]? = nil, windowPullBoundPixels: Float? = nil, beamStopCoversBeam: Bool? = nil, friedelFallbackResidualPixels: Float? = nil, measuredByFriedel: Bool? = nil, regionFit: OriginRegionFit? = nil) {
+        self.regionFit = regionFit
         self.windowPullBoundPixels = windowPullBoundPixels
         self.measuredByFriedel = measuredByFriedel
         self.beamStopCoversBeam = beamStopCoversBeam
@@ -163,7 +193,7 @@ extension PixelOriginMaps {
             beamStopCoversBeam: beamStopCoversBeam,
             friedelFallbackResidualPixels: friedelFallbackResidualPixels.flatMap { $0.isFinite && $0 >= 0 ? Float($0) : nil },
             measuredByFriedel: measuredByFriedel,
-            fitRegion: fitRegion.flatMap { $0.count == width * height ? $0 : nil }
+            regionFit: regionFit
         )
     }
 }

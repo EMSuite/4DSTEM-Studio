@@ -144,6 +144,7 @@ extension AppState {
                 calibrationSession.calibration.originProvenance = .fitted
             }
             let rms = result.origin.rmsResidual ?? 0
+            let fit = "fit RMS \(Num.fixed(Double(rms), 3)) px" + (region == nil ? "" : " over the ROI")
             let radius = Double(calibrationSession.calibration.probeRadius ?? result.probeRadius)
             // mac4DSTEM#203: with several disks as bright as the beam no probe radius was measured; say so and say what to do,
             // in the status line, which the log keeps (the origin itself was fitted).
@@ -159,11 +160,11 @@ extension AppState {
             if !standing, result.meanProbeRadius == nil, brightDisks > 1 {
                 let note = OriginCalibration.severalBrightDisksNote(count: brightDisks)
                 calibrationSession.provenance.probeNotMeasuredNote = "several disks are as bright as the beam; type it in Bragg Disks"
-                statusText = "Origin ✓  fit RMS \(Num.fixed(Double(rms), 3)) px. \(note)"
+                statusText = "Origin ✓  \(fit). \(note)"
             } else if scattered {
-                statusText = "Origin ✓  fit RMS \(Num.fixed(Double(rms), 3)) px, scattered: on a spot pattern try Origin from Bragg Peaks (Prepare)"
+                statusText = "Origin ✓  \(fit), scattered: on a spot pattern try Origin from Bragg Peaks (Prepare)"
             } else {
-                statusText = "Origin ✓  r ≈ \(Num.fixed(radius, 1)) px, fit RMS \(Num.fixed(Double(rms), 3)) px (\(fitFn.rawValue)\(region == nil ? "" : " over the ROI"))"
+                statusText = "Origin ✓  r ≈ \(Num.fixed(radius, 1)) px, \(fit) (\(fitFn.rawValue))"
             }
             // The lineage node (ADR 047): what the next disk detection, DPC and
             // strain run will name as their calibration input.

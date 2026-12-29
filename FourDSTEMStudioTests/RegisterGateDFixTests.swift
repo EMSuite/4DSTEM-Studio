@@ -196,11 +196,11 @@ final class DiskDetectionNonFinitePixelTests: XCTestCase {
 
     /// The fill is the neighbour median (0 with none), counted — including at
     /// index 0, which the refuter found poisoned every learned-detector input.
-    func testTheFillIsTheNeighbourMedianAndIsCounted() {
+    func testTheFillIsTheNeighbourMedianAndIsCounted() throws {
         var image: [Float] = [.nan, 2, 9,
                               4, 6, 1,
                               7, 8, .infinity]
-        let count = BraggDetector.fillNonFinite(&image, rows: 3, columns: 3)
+        let count = try BraggDetector.fillNonFinite(&image, rows: 3, columns: 3)
         XCTAssertEqual(count, 2)
         XCTAssertEqual(image[0], 4, "median of 2, 4, 6")
         XCTAssertEqual(image[8], 6, "median of 6, 1, 8")

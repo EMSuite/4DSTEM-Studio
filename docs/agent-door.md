@@ -91,8 +91,12 @@ Notes from the first real-agent run (#237):
 - Pictures come back inside the tool's answer (PNG); the agent can keep them itself. The Agent folder is only for saving
   results beside the data, behind its own switch.
 - A copy of the app with another bundle id (a test or drive build) keeps its own settings, so both switches start off there.
+  Never have its door open together with the app's own: both ask for port 47811, and an app that finds its port answered by a
+  program it doesn't know shuts out every key it handed out, the connection command's and each named access. Settings says so,
+  and every agent must be connected again. (Two copies of the same app are exempt.)
   A build signed only ad hoc does not launch (library validation); sign it with the team.
 - An agent should call `get_workflow_guide` first (#236).
+- A tool refuses an input that it does not have and names it, instead of running without it.
 
 ## How it is kept local
 

@@ -7,7 +7,8 @@ import SpectroCore
 package enum H5Error: LocalizedError {
     case libraryUnavailable(String)
     case symbolMissing(String)
-    case cannotOpenFile(String)
+    /// The file, and why in HDF5's words where it gave a reason.
+    case cannotOpenFile(String, reason: String? = nil)
     case noDatasetFound([String])
     /// The opened file is one of this app's own session sidecars — recognised
     /// by its root schema attribute. Hit twice in one afternoon (2026-08-19):
@@ -25,8 +26,10 @@ package enum H5Error: LocalizedError {
             return "Could not load the bundled HDF5 library: \(detail)"
         case .symbolMissing(let name):
             return "The HDF5 library is missing required symbol \(name)."
-        case .cannotOpenFile(let path):
-            return "Could not open \(displayFileName(path)). Is it a valid .h5 file?"
+        case .cannotOpenFile(let path, let reason):
+            // HDF5's own words can name the file by its whole path.
+            let why = reason.map { " (" + $0.replacingOccurrences(of: path, with: displayFileName(path)) + ")" } ?? ""
+            return "\(displayFileName(path)) cannot be opened as an HDF5 file\(why). If it was copied, copy it again."
         case .noDatasetFound(let paths):
             // Capped: the full wall (30+ probed paths on a real sidecar) buries
             // the one sentence that matters. The first few say what was tried;
@@ -87,6 +90,8 @@ package actor H5Reader: FourDDataSource {
             reader = try HDF5Reader(url: URL(fileURLWithPath: path))
         } catch HDF5FileError.library(let detail) {
             throw H5Error.libraryUnavailable(detail)
+        } catch HDF5FileError.cannotOpen(let detail), HDF5FileError.notPermitted(let detail) {
+            throw H5Error.cannotOpenFile(path, reason: detail)
         } catch {
             throw H5Error.cannotOpenFile(path)
         }

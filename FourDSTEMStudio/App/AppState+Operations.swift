@@ -109,9 +109,9 @@ extension AppState {
     }
 
     /// Session-level failure (file open/read, dataset activation, export
-    /// write): raises the window-modal "Something went wrong" alert in
-    /// addition to the status bar + log.
-    func present(_ error: Error) {
+    /// write): raises the window-modal alert in addition to the status
+    /// bar + log. `title` says what failed where the sentence alone does not.
+    func present(_ error: Error, title: String = AppState.generalErrorTitle) {
         // The user's own Cancel at a folder prompt is not a failure: a status line, no alert.
         if let declined = error as? CompanionFolderAccess.Declined {
             statusText = declined.message
@@ -120,10 +120,14 @@ extension AppState {
             return
         }
         errorMessage = Self.errorDetail(error)
+        errorTitle = title
         presentedErrorCount += 1
         lastPresentedError = errorMessage
         statusText = "Error: \(Self.errorDetail(error))"
     }
+
+    /// A file that did not open: the alert says so in its title, and why below it (#605).
+    func presentOpenFailure(_ error: Error) { present(error, title: "\(AppName.display) can't open this file") }
 
     /// Recoverable compute failure (an analysis step that did not converge or
     /// whose preconditions are not met, e.g. no strain basis found): surfaces

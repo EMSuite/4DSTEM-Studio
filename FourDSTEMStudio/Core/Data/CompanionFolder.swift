@@ -41,7 +41,7 @@ package nonisolated enum CompanionFolder {
             guard (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) == nil else { return nil }
             return Need(description: "the header of a Merlin acquisition (its .mib files hold the data)", folder: folder)
         case "xml":
-            guard let raw = empadRawFile(named: url), raw.deletingPathExtension().lastPathComponent != url.deletingPathExtension().lastPathComponent,
+            guard let raw = empadRawFile(named: url), raw.standardizedFileURL.deletingPathExtension() != url.standardizedFileURL.deletingPathExtension(),
                   FileManager.default.fileExists(atPath: raw.path), !canOpen(raw.path) else { return nil }
             return Need(description: "the EMPAD header of \(raw.lastPathComponent)", folder: url.deletingLastPathComponent())
         case "h5", "hdf5":
@@ -73,7 +73,7 @@ package nonisolated enum CompanionFolder {
         case "xml":
             // A path in the name counts only without a scan in the header (`EMPADReader`): the file it leads to and the one beside it.
             guard let raw = rawFileName(in: url) else { return [] }
-            return [folder.appendingPathComponent((raw as NSString).lastPathComponent), URL(fileURLWithPath: raw, relativeTo: folder).standardizedFileURL]
+            return [folder.appendingPathComponent(lastName(raw)), URL(fileURLWithPath: raw, relativeTo: folder).standardizedFileURL]
         case "raw":
             let xml = stem.appendingPathExtension("xml")
             return [xml] + files(readWith: xml)
@@ -128,11 +128,17 @@ package nonisolated enum CompanionFolder {
         return names
     }
 
-    /// The raw file an EMPAD XML names (`<raw_file filename="…">`), resolved against the XML's folder; nil when it names none.
+    /// The raw file an EMPAD XML names (`<raw_file filename="…">`), where `EMPADReader` looks for it: in a folder below the XML's when it
+    /// is there, else under its own name beside the XML; nil when the XML names none.
     package static func empadRawFile(named xml: URL) -> URL? {
-        guard let name = rawFileName(in: xml), !name.contains("/") else { return nil }
-        return xml.deletingLastPathComponent().appendingPathComponent(name)
+        guard let place = rawFileName(in: xml) else { return nil }
+        let folder = xml.deletingLastPathComponent(), below = folder.appendingPathComponent(place)
+        let isBelow = !place.hasPrefix("/") && !place.hasPrefix("~") && !place.split(separator: "/").contains("..")
+        return isBelow && FileManager.default.fileExists(atPath: below.path) ? below : folder.appendingPathComponent(lastName(place))
     }
+
+    /// The file's own name in a path as the microscope's computer wrote it: Windows writes backslashes.
+    private static func lastName(_ place: String) -> String { place.split { $0 == "/" || $0 == "\\" }.last.map(String.init) ?? place }
 
     private static func rawFileName(in xml: URL) -> String? {
         guard let parser = XMLParser(contentsOf: xml) else { return nil }

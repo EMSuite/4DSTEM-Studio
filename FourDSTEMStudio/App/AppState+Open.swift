@@ -35,7 +35,7 @@ extension AppState {
         // the open claims its file while in flight. A Preprocess source is only read — never a session, never its
         // sidecar — so it is neither refused nor claimed.
         if !preprocess, let refusal = OpenDatasetRegistry.refusal(opening: url, by: self) {
-            present(SimpleError(refusal))
+            presentOpenFailure(SimpleError(refusal))
             return
         }
         if !preprocess { guard claimOpen() else { return } }   // the one-load guard (mac4DSTEM#303)
@@ -53,7 +53,7 @@ extension AppState {
                 let source = try await reader.discoverPrimaryDataset()
                 guard source.is4D else {
                     if accessed { url.stopAccessingSecurityScopedResource() }
-                    present(H5Error.unsupportedRank(source.shape.count))
+                    presentOpenFailure(H5Error.unsupportedRank(source.shape.count))
                     return
                 }
                 // Asked again by the dataset's own file: a reader can resolve another one (an EMPAD .xml names its .raw).
@@ -61,7 +61,7 @@ extension AppState {
                     opening: URL(fileURLWithPath: source.filePath), by: self
                 ) {
                     if accessed { url.stopAccessingSecurityScopedResource() }
-                    present(SimpleError(refusal))
+                    presentOpenFailure(SimpleError(refusal))
                     return
                 }
                 if datasetSession.loadWasCancelled {
@@ -122,7 +122,7 @@ extension AppState {
                 finishDatasetLoading(owner: load)
             } catch {
                 if accessed { url.stopAccessingSecurityScopedResource() }
-                present(error)
+                presentOpenFailure(error)
             }
         }
     }
@@ -302,7 +302,7 @@ extension AppState {
         // session sidecar. Refused before anything of this window changes; this window's own dataset (a reopen,
         // Open with Options…) is never refused. The open claims its file while in flight (`OpenDatasetRegistry`).
         if let refusal = OpenDatasetRegistry.refusal(opening: url, by: self) {
-            present(SimpleError(refusal))
+            presentOpenFailure(SimpleError(refusal))
             return
         }
         OpenDatasetRegistry.beginOpening(url, by: self)
@@ -330,7 +330,7 @@ extension AppState {
             if let refusal = OpenDatasetRegistry.refusal(opening: URL(fileURLWithPath: descriptor.filePath), by: self) {
                 if accessed { url.stopAccessingSecurityScopedResource() }
                 finishDatasetLoading(owner: load)
-                present(SimpleError(refusal))
+                presentOpenFailure(SimpleError(refusal))
                 return
             }
             if let previousOpenURL {
@@ -377,7 +377,7 @@ extension AppState {
             await attachGMSSpectrumImage(of: url, descriptor: descriptor)   // after the cube shows (round 2)
         } catch {
             if accessed { url.stopAccessingSecurityScopedResource() }
-            present(error)
+            presentOpenFailure(error)
         }
     }
 
@@ -390,7 +390,7 @@ extension AppState {
         initialScan: ScanPos? = nil
     ) async {
         guard sourceDescriptor.is4D else {
-            present(H5Error.unsupportedRank(sourceDescriptor.shape.count))
+            presentOpenFailure(H5Error.unsupportedRank(sourceDescriptor.shape.count))
             return
         }
         // The load this activation belongs to: every caller brackets it with
@@ -415,7 +415,7 @@ extension AppState {
         do {
             view = try LoadView(source: sourceDescriptor, specification: specification)
         } catch {
-            present(error)
+            presentOpenFailure(error)
             return
         }
         self.descriptor = view.descriptor

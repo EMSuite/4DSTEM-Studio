@@ -24,6 +24,20 @@ package nonisolated func displayFileName(_ path: String) -> String {
     return name.isEmpty ? path : name
 }
 
+/// Why the file at `path` cannot be opened for reading (the system's words, e.g. "Operation not permitted"), or nil when it can.
+package nonisolated func fileUnreadableReason(_ path: String) -> String? {
+    let descriptor = open(path, O_RDONLY)
+    guard descriptor < 0 else { close(descriptor); return nil }
+    return String(cString: strerror(errno))
+}
+
+/// The sentence for a file of 0 bytes, as a copy that was stopped at once leaves it (#605), or nil. A folder dataset is never one.
+package nonisolated func emptyFileRefusal(_ path: String) -> String? {
+    guard let facts = try? FileManager.default.attributesOfItem(atPath: (path as NSString).resolvingSymlinksInPath),
+          facts[.type] as? FileAttributeType == .typeRegular, facts[.size] as? NSNumber == 0 else { return nil }
+    return "\(displayFileName(path)) is empty (0 bytes). The copy may not have finished."
+}
+
 /// Contiguous scan-row tile in app order `[tileRy,Rx,Qy,Qx]`.
 package nonisolated struct FourDScanTile: Sendable {
     package let yRange: Range<Int>

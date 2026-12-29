@@ -131,7 +131,16 @@ struct PaneColormapChip<Chip: View>: View {
             identifier: pane == .diffraction ? "pane.colormap.diffraction" : "pane.colormap.result",
             popoverWidth: LayoutPolicy.popoverWidth,
             chip: { chip },
-            popover: { popoverContent })
+            popover: {
+                if pane == .result, let note = appState.regionReferenceColourNote {
+                    Text(note)
+                        .font(.callout)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding()
+                } else {
+                    popoverContent
+                }
+            })
     }
 
     /// The chip's popover as a grouped Form: the swatch rows (D3), the

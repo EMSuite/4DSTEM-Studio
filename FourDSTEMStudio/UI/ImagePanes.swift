@@ -112,6 +112,7 @@ struct DiffractionPane: View {
         Text("Diffraction (CBED)")
             .font(.headline)
             .lineLimit(1)
+            .minimumScaleFactor(0.85)   // beside both badges and the menu in the narrowest window
             .layoutPriority(-1)
     }
 
@@ -204,32 +205,17 @@ struct DiffractionPane: View {
             headerText
 
             // Mean/max become meaningful once calibration computes them.
-            if appState.meanPattern != nil {
-                Picker("Pattern source", selection: $appState.patternDisplayMode) {
-                    ForEach(PatternDisplayMode.allCases) { mode in
-                        Text(mode.rawValue).tag(mode)
-                    }
-                }
-                .labelsHidden()
-                .fixedSize()
-                .accessibilityIdentifier("pattern.displayMode")   // spoken name = the hidden title (a label would double it)
-            }
+            if appState.meanPattern != nil { PatternSourceMenu(selection: $appState.patternDisplayMode) }
 
             if appState.fitOverlays.isAvailable {
-                Toggle("Fit overlay", isOn: $appState.showFitOverlay)
-                    .toggleStyle(.switch)
+                TargetSwitch(title: "Fit overlay", isOn: $appState.showFitOverlay)
                     .controlSize(.small)
-                    .fixedSize()
-                    .accessibilityLabel("Fit overlay")
                     .help("Draw the fitted model (origin/ellipse, strain lattice, or matched template) over the pattern. In Prepare it also greys, in the real-space image, the scan positions the origin fit's robust trim excluded.")
             }
 
             if claimedDisksAvailable {
-                Toggle("Show claimed disks", isOn: $showClaimedDisks)
-                    .toggleStyle(.switch)
+                TargetSwitch(title: "Show claimed disks", isOn: $showClaimedDisks)
                     .controlSize(.small)
-                    .fixedSize()
-                    .accessibilityLabel("Show claimed disks")
                     .help("Ring each detected disk at this scan position in the colour of the phase that claimed it: the matrix, a precipitate phase, or unexplained.")
                     .accessibilityIdentifier("pattern.showClaimedDisks")
             }
@@ -1501,6 +1487,33 @@ struct ActivePaneOutline: View {
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
         }
+    }
+}
+
+/// Which pattern the pane shows. A menu and not a pop-up button, whose target is as low as it is drawn.
+struct PatternSourceMenu: View {
+    @Binding var selection: PatternDisplayMode
+
+    var body: some View {
+        Menu {
+            Picker("Pattern source", selection: $selection) {
+                ForEach(PatternDisplayMode.allCases) { Text($0.rawValue).tag($0) }
+            }
+            .pickerStyle(.inline)
+        } label: {
+            HStack(spacing: 4) {
+                Text(selection.rawValue)
+                Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+            }
+            .paneHeaderTarget()
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("Which pattern the pane shows: the one at the selected position, or the mean or maximum of the whole scan")
+        .accessibilityLabel("Pattern source, " + selection.rawValue)
+        .accessibilityIdentifier("pattern.displayMode")
     }
 }
 

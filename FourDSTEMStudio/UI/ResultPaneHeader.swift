@@ -4,7 +4,6 @@
 //        It reads no session state: `RealSpacePane` hands it plain values, so `ResultPaneHeaderTests` can measure it at any width.
 //
 
-import AppKit   // the panel's background colour, which SwiftUI has no name for
 import ShellControls
 import ShellLayout
 import SwiftUI
@@ -228,7 +227,7 @@ struct ResultPaneHeader: View {
             } label: {
                 HStack(spacing: 2) {
                     Image(systemName: status.symbol).foregroundStyle(status.color)
-                    if withWord { Text(status.short).font(.caption.weight(.semibold)).foregroundStyle(status.color) }
+                    if withWord { Text(status.short).font(.caption.weight(.semibold)) }
                     Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
                 }
                 .fixedSize()
@@ -249,9 +248,9 @@ struct ResultPaneHeader: View {
         VStack(alignment: .leading, spacing: 10) {
             Text(title).font(.headline)
             if let status {
-                Label(status.words, systemImage: status.symbol)
+                // The colour is the symbol's: green words this small are too pale on white.
+                Label { Text(status.words) } icon: { Image(systemName: status.symbol).foregroundStyle(status.color) }
                     .font(.callout.weight(.semibold))
-                    .foregroundStyle(status.color)
                 Text(status.detail).font(.callout)
             }
             ForEach(marks) { mark in
@@ -270,19 +269,19 @@ struct ResultPaneHeader: View {
         .padding()
         .frame(width: LayoutPolicy.popoverWidth, alignment: .leading)
         // Solid: the panel hangs over the picture, and through the popover's glass a pale map leaves its words without contrast.
-        .background(Color(nsColor: .windowBackgroundColor))
+        .background(.windowBackground)
     }
 
     @ViewBuilder
     private var panelControls: some View {
-        if offersQualityField { PanelSwitch(title: "Inspect quality field", isOn: $inspectsQualityField) }
+        if offersQualityField { TargetSwitch(title: "Inspect quality field", isOn: $inspectsQualityField, fillsWidth: true).font(.callout) }
         if offersOrientation {
             Text("View orientation, display only").font(.callout)
             SegmentedPicker(label: "View orientation, display only",
                             items: RealSpaceDisplayOrientation.allCases.map { ($0, SegmentedControl.Segment.title($0.displayName)) },
                             selection: $orientation)
                 .environment(\.roomyControls, true)
-            PanelSwitch(title: "Mirror horizontally", isOn: $mirrored)
+            TargetSwitch(title: "Mirror horizontally", isOn: $mirrored, fillsWidth: true).font(.callout)
         }
     }
 
@@ -342,24 +341,26 @@ struct ResultPaneHeader: View {
     }
 }
 
-/// A switch whose whole row is the target, 44 points high.
-private struct PanelSwitch: View {
+/// A switch whose whole row is the target, 44 points high: as wide as its words in a header, as wide as the panel in a panel.
+struct TargetSwitch: View {
     let title: String
     @Binding var isOn: Bool
+    var fillsWidth = false
 
     var body: some View {
         Button {
             isOn.toggle()
         } label: {
-            HStack {
-                Text(title).font(.callout)
-                Spacer(minLength: 8)
+            HStack(spacing: 8) {
+                Text(title)
+                if fillsWidth { Spacer(minLength: 0) }
                 Toggle(title, isOn: $isOn).toggleStyle(.switch).labelsHidden().allowsHitTesting(false)
             }
-            .frame(maxWidth: .infinity)
+            .frame(maxWidth: fillsWidth ? .infinity : nil)
             .paneHeaderTarget()
         }
         .buttonStyle(.plain)
+        .fixedSize(horizontal: !fillsWidth, vertical: true)
         .accessibilityRepresentation { Toggle(title, isOn: $isOn) }
     }
 }

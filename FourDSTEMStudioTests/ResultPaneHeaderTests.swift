@@ -256,7 +256,10 @@ final class ResultPaneHeaderTests: XCTestCase {
     func testTheControlsAreAFingersTargets() {
         let header = header()
         for (name, size) in [("symbol", whole(header.statusSymbol)), ("status words", whole(header.statusWords)),
-                             ("quality field", whole(header.qualityToggle)), ("orientation", whole(header.orientationMenu))] {
+                             ("status word", whole(header.statusOpener(withWord: true))),
+                             ("quality field", whole(header.qualityToggle)), ("orientation", whole(header.orientationMenu)),
+                             ("pattern source", whole(PatternSourceMenu(selection: .constant(.max)))),
+                             ("fit overlay", whole(TargetSwitch(title: "Fit overlay", isOn: .constant(true)).controlSize(.small)))] {
             XCTAssertGreaterThanOrEqual(size.width, 44, name)
             XCTAssertGreaterThanOrEqual(size.height, 44, name)
         }

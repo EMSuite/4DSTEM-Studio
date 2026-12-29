@@ -268,11 +268,10 @@ private struct DatasetCommands: Commands {
                       || !MenuActionRelay.isEnabled(
                           hasFocusedWindow: appState != nil,
                           blocked: appState?.datasetSession.isLoading == true || sidecarSaveInFlight))
-            if let recovery = appState?.recoveryRecord {
-                Button("Reopen \(recoveryName(recovery))") { appState?.reopenLastDataset() }
-                    .keyboardShortcut("o", modifiers: [.command, .shift])
-                    .disabled(sidecarSaveInFlight)
-            }
+            // Always in the menu, dimmed when the window has nothing to reopen or none is open (HIG, Menus): an item that comes and goes is hard to learn.
+            Button("Reopen \(appState?.recoveryRecord.map(recoveryName) ?? "Last Dataset")") { appState?.reopenLastDataset() }
+                .keyboardShortcut("o", modifiers: [.command, .shift])
+                .disabled(appState?.recoveryRecord == nil || sidecarSaveInFlight)
             Divider()
             Button("Show in Finder") {
                 if let path = appState?.descriptor?.filePath { DatasetLocationActions.reveal(path: path) }
@@ -394,14 +393,13 @@ private struct DatasetCommands: Commands {
                 appState?.reopenIgnoringSessionSidecar()
             }
             .disabled(appState?.hasDataset != true || appState?.isBusy == true)
-            if let controls = appState?.selectedSavedControlRehydration {
-                Divider()
-                Button("Apply Saved Controls") {
-                    appState?.applySelectedSavedControls()
-                }
-                .disabled(appState?.isBusy == true)
-                .help("Apply \(controls.summary). This does not rerun or restore transient arrays.")
+            Divider()
+            Button("Apply Saved Controls") {
+                appState?.applySelectedSavedControls()
             }
+            .disabled(appState?.selectedSavedControlRehydration == nil || appState?.isBusy == true)
+            .help(appState?.selectedSavedControlRehydration.map { "Apply \($0.summary). This does not rerun or restore transient arrays." }
+                ?? "Select a saved result that was kept with its settings.")
         }
         CommandMenu("Workspace") {
             // ⌘1…⌘7 in list order: the rooms follow the pipeline,
@@ -517,6 +515,9 @@ struct FourDSTEMStudioApp: App {
                 SoftwareUpdateCommands(update: softwareUpdate)   // mac4DSTEM > Check for Updates…
                 #endif
             }
+            // The Dock's list of recent files follows the app's (#306). On the scene, not on the window's content: the list can be
+            // cleared with no dataset window open.
+            .onChange(of: recents.entries.first) { old, new in SystemRecents.follow(from: old, to: new, in: .shared) }
         // The object table (`UI/PrecipitateObjectsWindow.swift`): a snapshot
         // value, so it needs no reference to the dataset window's AppState and
         // can stay open beside the map. Opened from the Precipitates section.

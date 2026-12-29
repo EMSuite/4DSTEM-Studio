@@ -4,6 +4,7 @@
 //        It reads no session state: `RealSpacePane` hands it plain values, so `ResultPaneHeaderTests` can measure it at any width.
 //
 
+import ShellControls
 import ShellLayout
 import SwiftUI
 import DSTEMCore
@@ -51,9 +52,9 @@ private struct PaneHeaderFrame: ViewModifier {
 
 /// Two layouts, the first that fits wins: the title with its status in words and the view controls beside it, or the title and one
 /// symbol that opens all of that. So the status is whole or a symbol, never a cut word.
-/// Which one fits depends on the title, the status and the width alone, never on the pointer, and both are one height, so the
-/// picture under the header stays where it is. A title wider than the pane shrinks a little, then ends in "…"; the symbol's panel
-/// has it whole.
+/// Which one fits never depends on the pointer or on a passing mark, and both are one height, so the picture under the header stays
+/// where it is. A title wider than the pane takes two smaller lines; one longer than that ends in "…", and the symbol's panel has it
+/// whole.
 struct ResultPaneHeader: View {
 
     /// The interpretation status of the picture, or the quality field that stands in for it.
@@ -81,8 +82,6 @@ struct ResultPaneHeader: View {
         var height: Int
         var words: String { "\(width) × \(height)" }
     }
-
-    static let smallestTitle: CGFloat = 0.8
 
     let title: String
     let status: Status?
@@ -119,6 +118,9 @@ struct ResultPaneHeader: View {
         }
     }
 
+    /// Two lines of it and the pointer's line under them fit the header's 44 points.
+    static let longTitleFont = Font.subheadline.bold()
+
     // MARK: The two rows
 
     var fullRow: some View {
@@ -141,30 +143,34 @@ struct ResultPaneHeader: View {
 
     private var text: some View {
         PaneHeaderText(reserve: widestReadout) {
-            Text(title)
-                .font(.headline)
-                .lineLimit(1)
-                .minimumScaleFactor(ResultPaneHeader.smallestTitle)
-                .truncationMode(.tail)
-                .help(title)
-                .accessibilityIdentifier("result.title")
+            titleText
         } second: {
             ResultPaneSecondLine(marks: marks, size: size, showsDetectorAxes: showsDetectorAxes, cursor: cursor)
         }
     }
 
-    /// The widest position and value this picture can have (`ProductSample.headerLines.short`), so that the full row is taken only
+    var titleText: some View {
+        ViewThatFits(in: .horizontal) {
+            Text(title).font(.headline).lineLimit(1)
+            Text(title).font(Self.longTitleFont).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+        }
+        .help(title)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("result.title")
+    }
+
+    /// A position and value as wide as this picture's get (`ProductSample.headerLines.short`), so that the full row is taken only
     /// where both fit under the title.
     var widestReadout: String {
         guard let size else { return " " }
-        return ProductSample(x: size.width - 1, y: size.height - 1, value: -8.888e-08, units: units, quality: [:]).headerLines.short
+        return ProductSample(x: size.width - 1, y: size.height - 1, value: -0.0008888, units: units, quality: [:]).headerLines.short
     }
 
     // MARK: Status
 
     /// The status in its colour, not in a capsule. A click opens what its tooltip says, for a finger has no tooltip.
     @ViewBuilder
-    private var statusWords: some View {
+    var statusWords: some View {
         if let status {
             Button {
                 showsStatus = true
@@ -177,6 +183,7 @@ struct ResultPaneHeader: View {
             }
             .buttonStyle(.plain)
             .popover(isPresented: $showsStatus, arrowEdge: .bottom) { panel(withControls: false) }
+            .onDisappear { showsStatus = false }   // the narrow layout took over: it must not open again when this one returns
             .help([status.words, status.detail].joined(separator: "\n"))
             .accessibilityLabel(status.spoken)
             .accessibilityHint("Shows what the status rests on")
@@ -220,6 +227,10 @@ struct ResultPaneHeader: View {
             ForEach(marks) { mark in
                 Text("\(mark.words). \(mark.detail)").font(.callout).foregroundStyle(.secondary)
             }
+            if let size { Text("\(size.words) pixels").font(.callout).foregroundStyle(.secondary) }
+            if showsDetectorAxes {
+                Text("\(DetectorAxesNote.words). \(DetectorAxesNote.detail)").font(.callout).foregroundStyle(.secondary)
+            }
             if withControls, offersQualityField || offersOrientation {
                 Divider()
                 panelControls
@@ -232,17 +243,14 @@ struct ResultPaneHeader: View {
 
     @ViewBuilder
     private var panelControls: some View {
-        if offersQualityField {
-            Toggle("Inspect quality field", isOn: $inspectsQualityField)
-                .toggleStyle(.switch)
-                .frame(minHeight: LayoutPolicy.touchTarget)
-        }
+        if offersQualityField { PanelSwitch(title: "Inspect quality field", isOn: $inspectsQualityField) }
         if offersOrientation {
-            Picker("View orientation, display only", selection: $orientation) { orientations }
-                .frame(minHeight: LayoutPolicy.touchTarget)
-            Toggle("Mirror horizontally", isOn: $mirrored)
-                .toggleStyle(.switch)
-                .frame(minHeight: LayoutPolicy.touchTarget)
+            Text("View orientation, display only").font(.callout)
+            SegmentedPicker(label: "View orientation, display only",
+                            items: RealSpaceDisplayOrientation.allCases.map { ($0, SegmentedControl.Segment.title($0.displayName)) },
+                            selection: $orientation)
+                .environment(\.roomyControls, true)
+            PanelSwitch(title: "Mirror horizontally", isOn: $mirrored)
         }
     }
 
@@ -255,7 +263,7 @@ struct ResultPaneHeader: View {
     /// Swap the viewer to the displayed product's paired quality field (strain ↔ fit residual, ACOM ↔ reliability). Display only:
     /// it never touches the retained product, exports, or persistence.
     @ViewBuilder
-    private var qualityToggle: some View {
+    var qualityToggle: some View {
         if offersQualityField {
             Button {
                 inspectsQualityField.toggle()
@@ -278,7 +286,7 @@ struct ResultPaneHeader: View {
     /// must never get one, because the app already carries a measured R–Q rotation and a display rotation of the CBED would be
     /// indistinguishable from it. The wording says "display only", so it cannot be read as the scientific rotation.
     @ViewBuilder
-    private var orientationMenu: some View {
+    var orientationMenu: some View {
         if offersOrientation {
             Menu {
                 Picker("View orientation — display only", selection: $orientation) { orientations }
@@ -302,10 +310,42 @@ struct ResultPaneHeader: View {
     }
 }
 
+/// A switch whose whole row is the target, 44 points high.
+private struct PanelSwitch: View {
+    let title: String
+    @Binding var isOn: Bool
+
+    var body: some View {
+        Button {
+            isOn.toggle()
+        } label: {
+            HStack {
+                Text(title).font(.callout)
+                Spacer(minLength: 8)
+                Toggle(title, isOn: $isOn).toggleStyle(.switch).labelsHidden().allowsHitTesting(false)
+            }
+            .frame(maxWidth: .infinity)
+            .paneHeaderTarget()
+        }
+        .buttonStyle(.plain)
+        .accessibilityRepresentation { Toggle(title, isOn: $isOn) }
+    }
+}
+
+/// NAMED, because the app and py4DSTEM disagree about which axis "qx" is: the file's order is [Ry, Rx, Qy, Qx], so the app's qx is
+/// the columns, while py4DSTEM's qx is the rows. Unnamed, these two glyphs contradicted the "Qx × Qy" printed inches away and nobody
+/// could tell which convention was meant.
+private enum DetectorAxesNote {
+    static let words = "py4DSTEM qᵧ →  ·  qₓ ↓"
+    static let detail = "py4DSTEM's detector axes: its qy runs along the app's detector columns, its qx down the rows. The app's own "
+        + "Qx × Qy, shown elsewhere, is columns × rows."
+}
+
 // MARK: - The second line
 
 /// Under the title: the value under the pointer, else the picture's size, after what the pane's state has to say. The first of the
-/// variants that fits is shown whole; the value itself is in every one of them.
+/// variants that fits is shown. The words shorten before a mark goes, and "Earlier settings" never goes: where it and the value do
+/// not both fit, it stays and the value goes, for the value is an old one.
 struct ResultPaneSecondLine: View {
     let marks: [ResultPaneHeader.Mark]
     let size: ResultPaneHeader.PixelSize?
@@ -318,9 +358,15 @@ struct ResultPaneSecondLine: View {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 8) { marksText; readout(lines.full) }
                 HStack(spacing: 8) { marksText; readout(lines.short) }
-                readout(lines.full)
-                readout(lines.short)
-                readout(lines.minimal)
+                HStack(spacing: 8) { marksText; readout(lines.minimal) }
+                if let stale = marks.first(where: { $0.kind == .earlierSettings }) {
+                    HStack(spacing: 8) { text(of: stale); readout(lines.minimal) }
+                    text(of: stale)
+                } else {
+                    readout(lines.full)
+                    readout(lines.short)
+                    readout(lines.minimal, shrinks: true)
+                }
             }
         } else {
             ViewThatFits(in: .horizontal) {
@@ -332,11 +378,14 @@ struct ResultPaneSecondLine: View {
         }
     }
 
-    private func readout(_ line: String) -> some View {
+    /// `shrinks`: the last resort, for a long unit in the narrowest pane.
+    private func readout(_ line: String, shrinks: Bool = false) -> some View {
         Text(verbatim: line)
             .font(.caption.monospacedDigit())
             .foregroundStyle(.secondary)
-            .fixedSize()
+            .lineLimit(1)
+            .minimumScaleFactor(shrinks ? 0.6 : 1)
+            .fixedSize(horizontal: !shrinks, vertical: true)
             .accessibilityIdentifier("result.cursorReadout")
     }
 
@@ -369,16 +418,11 @@ struct ResultPaneSecondLine: View {
     @ViewBuilder
     private var axesText: some View {
         if showsDetectorAxes {
-            // NAMED, because the app and py4DSTEM disagree about which axis "qx" is: the file's order is [Ry, Rx, Qy, Qx], so the
-            // app's qx is the columns, while py4DSTEM's qx is the rows. Unnamed, these two glyphs contradicted the "Qx × Qy"
-            // printed inches away and nobody could tell which convention was meant.
-            Text("py4DSTEM qᵧ →  ·  qₓ ↓")
+            Text(DetectorAxesNote.words)
                 .font(.caption.monospaced())
                 .foregroundStyle(.secondary)
                 .fixedSize()
-                .help("py4DSTEM's detector axes: its qy runs along the app's "
-                      + "detector columns, its qx down the rows. The app's own "
-                      + "Qx × Qy, shown elsewhere, is columns × rows.")
+                .help(DetectorAxesNote.detail)
                 .accessibilityLabel("Detector axes: q y increases right, q x increases down")
         }
     }

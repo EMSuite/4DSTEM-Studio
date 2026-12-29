@@ -52,24 +52,44 @@ final class ResultPaneHeaderTests: XCTestCase {
         NSHostingController(rootView: view.fixedSize()).sizeThatFits(in: CGSize(width: 10_000, height: 10_000))
     }
 
-    private func titleWidth(_ title: String) -> CGFloat { whole(Text(title).font(.headline)).width }
-
-    /// What the text column of the narrow layout has: the pane less the symbol and the gap before it.
-    private func column(in width: CGFloat) -> CGFloat { width - whole(header().statusSymbol).width - 8 }
-
-    /// Mutation: the value back in the title's row, the status in words, or a second control beside the symbol - red.
-    func testEveryStrainTitleIsWholeInTheNarrowestPane() {
-        XCTAssertGreaterThan(narrow, narrowest)
-        for title in Self.titles {
-            XCTAssertGreaterThan(titleWidth(title), 30, "the probe measured nothing")
-            XCTAssertLessThanOrEqual(titleWidth(title) * ResultPaneHeader.smallestTitle, column(in: narrowest), title)
-        }
+    /// What the narrow layout leaves for its text in a pane `width` wide: the pane less all that stands beside the text.
+    private func column(in width: CGFloat) -> CGFloat {
+        let header = header(title: "")
+        return width - (whole(header.compactRow).width - whole(line(header.widestReadout)).width)
     }
 
-    /// The narrow layout is the last one, so it is taken whether it fits or not: at 1100 points it does, whole. Mutation: as above.
-    func testTheNarrowLayoutFitsAt1100() {
+    private func line(_ words: String) -> some View { Text(verbatim: words).font(.caption.monospacedDigit()) }
+
+    /// Whether the header draws a title whole in a column: as high as the same words with no limit on their lines, in the font of a
+    /// title that fits one line or else in the font of a longer one.
+    private func isWhole(_ title: String, in column: CGFloat) -> Bool {
+        func height<V: View>(_ view: V) -> CGFloat {
+            NSHostingController(rootView: view.frame(width: column).fixedSize(horizontal: false, vertical: true))
+                .sizeThatFits(in: CGSize(width: column, height: 10_000)).height
+        }
+        let fitsOneLine = whole(Text(title).font(.headline)).width <= column
+        let free = height(Text(title).font(fitsOneLine ? .headline : ResultPaneHeader.longTitleFont))
+        return abs(height(header(title: title).titleText) - free) < 0.5
+    }
+
+    /// The longest names of the other rooms' maps.
+    private static let longTitles = [
+        "Select ACOM region · real-space reference", "Detector disagreement (unmatched peaks)",
+        "Phase map (3 candidates, part of the scan)", "Parallax incoherent BF preview",
+        "Ptychography object amplitude · defocus -1234.5 Å"
+    ]
+
+    /// Mutation: the value back in the title's row, the status in words, a second control beside the symbol, or the title held to
+    /// one line - red.
+    func testTheTitlesAreWhole() {
+        XCTAssertGreaterThan(narrow, narrowest)
+        XCTAssertFalse(isWhole(String(repeating: "Phase map ", count: 12), in: column(in: narrow)), "the probe finds nothing cut")
         for title in Self.titles {
-            XCTAssertLessThanOrEqual(whole(header(title: title).compactRow).width, narrow, title)
+            XCTAssertTrue(isWhole(title, in: column(in: narrowest)), "\(title) in the narrowest pane")
+            XCTAssertLessThanOrEqual(whole(header(title: title, sample: Self.sample).compactRow).width, narrow, "\(title) at 1100 points")
+        }
+        for title in Self.titles + Self.longTitles {
+            XCTAssertTrue(isWhole(title, in: column(in: narrow)), "\(title) at 1100 points")
         }
         XCTAssertGreaterThan(whole(header().fullRow).width, narrow, "precondition: the words of the status do not fit there")
     }
@@ -86,22 +106,23 @@ final class ResultPaneHeaderTests: XCTestCase {
         }
     }
 
-    /// The value has its place in both layouts. Mutation: the reserve dropped, so a short title gives the full row a column the
-    /// value does not fit - red.
+    /// The value has its place in both layouts, also beside the warning of an old map. Mutation: the reserve not passed on, so a
+    /// short title gives the full row a column the value does not fit - red.
     func testTheValueUnderThePointerFits() {
         let lines = Self.sample.headerLines
-        func width(_ line: String) -> CGFloat { whole(Text(verbatim: line).font(.caption.monospacedDigit())).width }
+        func width(_ words: String) -> CGFloat { whole(line(words)).width }
         XCTAssertLessThanOrEqual(width(lines.full), column(in: narrow), "position with its names at 1100 points")
         XCTAssertLessThanOrEqual(width(lines.minimal), column(in: narrowest), "the value and its unit in the narrowest pane")
-        XCTAssertLessThanOrEqual(width(lines.short), width(header().widestReadout) + 0.5, "the full row keeps room for it")
-        XCTAssertGreaterThanOrEqual(whole(PaneHeaderText(reserve: header().widestReadout) { Text("θ") } second: { EmptyView() }).width,
-                                    width(lines.short))
+        let warning = whole(Text(earlier.words).font(.caption.weight(.semibold).monospacedDigit())).width
+        XCTAssertLessThanOrEqual(warning + 8 + width(lines.minimal), column(in: narrow), "the value beside the warning at 1100 points")
+        XCTAssertGreaterThanOrEqual(whole(header(title: "θ").compactRow).width, width(lines.short) + 44, "the layout keeps room for it")
+        XCTAssertGreaterThanOrEqual(whole(header(title: "θ", words: "Quantitative").fullRow).width, width(lines.short) + 3 * 44)
     }
 
     /// One height, 44 points, whatever the header holds, and all it holds fits in that: the picture under it stays where it is.
-    /// Mutation: a row's own height in place of `paneHeaderFrame`, or a third line of text - red.
+    /// Mutation: a row's own height in place of `paneHeaderFrame`, or a long title in the font of a short one - red.
     func testTheHeaderIsOneHeight() {
-        let states = [header(), header(title: "", words: nil), header(words: "Quantitative"), header(title: "Select ACOM region · real-space reference"),
+        let states = [header(), header(title: "", words: nil), header(words: "Quantitative"), header(title: Self.longTitles[0]),
                       header(sample: Self.sample), header(marks: [earlier, zoomed], sample: Self.sample)]
         for (i, state) in states.enumerated() {
             for width in [narrowest, narrow, 346, 900] {
@@ -111,14 +132,23 @@ final class ResultPaneHeaderTests: XCTestCase {
             XCTAssertLessThanOrEqual(whole(state.fullRow).height, LayoutPolicy.touchTarget, "state \(i)")
             XCTAssertLessThanOrEqual(whole(state.compactRow).height, LayoutPolicy.touchTarget, "state \(i)")
         }
+        // A title in two lines makes the row its tallest.
+        for title in Self.longTitles {
+            let row = NSHostingController(rootView: header(title: title, sample: Self.sample).compactRow
+                .fixedSize(horizontal: false, vertical: true)).sizeThatFits(in: CGSize(width: narrow, height: 10_000))
+            XCTAssertLessThanOrEqual(row.height, LayoutPolicy.touchTarget, title)
+        }
         XCTAssertEqual(LayoutPolicy.touchTarget, 44)
     }
 
-    /// The symbol is a finger's target. Mutation: `paneHeaderTarget` off it - red.
-    func testTheSymbolIsAFingersTarget() {
-        let symbol = whole(header().statusSymbol)
-        XCTAssertGreaterThanOrEqual(symbol.width, 44)
-        XCTAssertGreaterThanOrEqual(symbol.height, 44)
+    /// Each control is a finger's target. Mutation: `paneHeaderTarget` off one of them - red.
+    func testTheControlsAreAFingersTargets() {
+        let header = header()
+        for (name, size) in [("symbol", whole(header.statusSymbol)), ("status words", whole(header.statusWords)),
+                             ("quality field", whole(header.qualityToggle)), ("orientation", whole(header.orientationMenu))] {
+            XCTAssertGreaterThanOrEqual(size.width, 44, name)
+            XCTAssertGreaterThanOrEqual(size.height, 44, name)
+        }
     }
 
     /// A status told by its symbol alone has a shape of its own, not only a colour, and the shape exists. Mutation: two statuses on

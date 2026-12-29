@@ -26,7 +26,7 @@ enum PatternSourceLabel {
 /// The live CBED pane: the pattern at the selected scan position (or the ROI
 /// sum, or the mean/max pattern), with the aperture, disk and fit overlays.
 ///
-/// **Structure**, unchanged from the view this replaces: a compact single-line
+/// **Structure**, unchanged from the view this replaces: a compact
 /// header, a `GeometryReader` letterboxing the pattern with
 /// `LayoutPolicy.fitted(in:aspect:)`, the image and every overlay in ONE
 /// transformed container so SwiftUI maps hit-testing through the transform
@@ -91,9 +91,8 @@ struct DiffractionPane: View {
         .onAppear { appState.paneZooms.pattern = zoomModel }   // lent to the agent door's set_view (#297)
     }
 
-    /// Everything here is single-line on purpose: a wrapping title or readout
-    /// changes the header's height, which moves the image below it. The title
-    /// yields first — the window title already names the task.
+    /// One height whatever it holds, so nothing here moves the image below it.
+    /// The title yields first — the window title already names the task.
     ///
     /// Two layouts, the first that fits wins (`PaneSplit` residual (a)): the
     /// full row, or — below the width its `.fixedSize()` controls need — the
@@ -137,7 +136,7 @@ struct DiffractionPane: View {
     }
 
     /// The pane's zoom, once it is not 1×: a zoom nobody can see is just confusing, and View > Zoom changes it without a gesture
-    /// to show it (as `RealSpacePane.zoomModeBadge`).
+    /// to show it (as `RealSpacePane.marks`).
     @ViewBuilder
     private var zoomBadge: some View {
         if let text = ZoomPan.badgeText(zoom: zp.effectiveZoom),
@@ -184,11 +183,11 @@ struct DiffractionPane: View {
                         Toggle("Show claimed disks", isOn: $showClaimedDisks)
                     }
                 } label: {
-                    Image(systemName: "ellipsis.circle")
+                    Image(systemName: "ellipsis.circle").paneHeaderTarget()
                 }
                 .menuStyle(.button)
-                .buttonStyle(.borderless)
-                .controlSize(.small)
+                .buttonStyle(.plain)
+                .menuIndicator(.hidden)
                 .fixedSize()
                 .help("Pattern source and overlay controls — the pane is too narrow to show them in the header")
                 .accessibilityLabel("Pattern display controls")
@@ -861,7 +860,7 @@ struct RealSpacePane: View {
         return ResultPaneHeader(
             title: appState.resultPaneTitle, status: status, marks: marks,
             size: resultSize.map { ResultPaneHeader.PixelSize(width: $0.width, height: $0.height) },
-            units: appState.displayedQualityField?.units ?? product?.valueUnits ?? "",
+            units: product?.valueUnits ?? "",   // the readout's, also while a quality field is shown
             showsDetectorAxes: product?.domain == .detector,
             offersQualityField: product?.qualityFields.isEmpty == false,
             offersOrientation: product?.domain == .scan,

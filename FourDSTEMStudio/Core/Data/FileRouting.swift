@@ -8,7 +8,6 @@
 
 import Foundation
 import Formato
-import FormatoArina
 import FormatoCore
 import FormatoEMD
 import FormatoHDF5
@@ -116,17 +115,10 @@ package nonisolated enum FileRouting {
         let beside = ((path as NSString).deletingLastPathComponent as NSString).appendingPathComponent(String(master))
         guard FileManager.default.fileExists(atPath: beside) else { return nil }
         guard CompanionFolder.canOpen(beside) else { return String(master) }                 // the sandbox hides it until it is opened
-        let names = CompanionFolder.arinaDataFiles(named: URL(fileURLWithPath: beside)).sorted(), folder = (beside as NSString).deletingLastPathComponent as NSString
-        guard names.contains(name) else { return nil }
-        // With its rows and columns stated a scan opens up to its last file that is there: a thousand data files are not opened to know it.
-        let there = names.map { FileManager.default.fileExists(atPath: folder.appendingPathComponent($0)) }
-        guard !there.drop(while: { $0 }).contains(true) else { return nil }
-        do {
-            if try !HDF5Reader(url: URL(fileURLWithPath: beside)).exists("/entry/instrument/scanning/n_slow") {
-                _ = try ArinaReader(path: beside, opensWithoutLastFiles: true)
-            }
-            return String(master)
-        } catch HDF5FileError.notPermitted { return String(master) } catch { return nil }
+        guard CompanionFolder.arinaDataFiles(named: URL(fileURLWithPath: beside)).contains(name) else { return nil }
+        // Opened as the master would be: only that says whether every file of the scan is whole and its shape fits.
+        do { _ = try DetectorScanReader.arinaScan(master: beside) } catch HDF5FileError.notPermitted { return String(master) } catch { return nil }
+        return String(master)
     }
 
     private static func hasHDF5Signature(_ path: String) -> Bool {

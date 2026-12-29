@@ -272,7 +272,7 @@ extension AppState {
         panel.canChooseFiles = true
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = false
-        // The file, not its folder: an Open panel given a file shows its folder with that file selected (#592).
+        // The file, not its folder: the panel opens in the file's folder and can select the file (#592).
         panel.directoryURL = expected
         panel.allowedContentTypes = [UTType(filenameExtension: "h5") ?? .data]
         guard panel.runModal() == .OK, let url = panel.url else {

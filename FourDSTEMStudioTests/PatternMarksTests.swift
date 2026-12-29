@@ -6,6 +6,7 @@
 
 import DiffractoOrientation
 import DSTEMCore
+import DSTEMSession
 import ShellControls
 import SwiftUI
 import XCTest
@@ -164,9 +165,19 @@ final class PatternMarksTests: XCTestCase {
         let strain = { (residual: Float?) in FitOverlays.StrainOverlay(
             originX: 1, originY: 1, predicted: [], localG1: nil, localG2: nil, referenceG1: .init(fromX: 0, fromY: 0, toX: 1, toY: 0),
             referenceG2: .init(fromX: 0, fromY: 0, toX: 0, toY: 1), localResidualPixels: residual) }
-        let keys = [nil, 0.31].map { PatternFitOverlay.key(strain: strain($0), template: nil, originPoint: nil, ellipse: [], longest: true) }
-        XCTAssertEqual(keys[0], keys[1], "a position without a fit keeps the room of one with it")
-        XCTAssertEqual(keys[0].count, 4)
+        let template = FitOverlays.TemplateOverlay(originX: 1, originY: 1, predicted: [], reliability: 0.31, score: 1)
+        for ringed in [true, false] {
+            let lattice = PatternFitOverlay.key(strain: strain(0.0312), template: nil, originPoint: nil, ellipse: [], ringed: ringed)
+            let match = PatternFitOverlay.key(strain: nil, template: template, originPoint: nil, ellipse: [], ringed: ringed)
+            // The same marks and as many letters, from the task alone: a position without a fit or without a match changes neither.
+            for (task, now) in [(FitOverlayPresentation.Analysis.strain, lattice), (.acom, match)] {
+                let room = PatternFitOverlay.longestKey(task, ringed: ringed)
+                XCTAssertEqual(room.map(\.sample), now.map(\.sample)); XCTAssertEqual(room.map(\.text.count), now.map(\.text.count))
+            }
+        }
+        XCTAssertGreaterThan(PatternFitOverlay.longestKey(.strain, ringed: true).count,
+                             PatternFitOverlay.key(strain: strain(nil), template: nil, originPoint: nil, ellipse: []).count)
+        XCTAssertEqual(PatternFitOverlay.longestKey(nil, ringed: true), [], "no fit on screen")
     }
 
     /// Entries stand side by side and begin a new row where the next has no room, whole. Mutation: one dropped, or one over the edge - red.
@@ -236,6 +247,28 @@ final class PatternMarksTests: XCTestCase {
         XCTAssertEqual(ground(144, key: 170), PatternGround(bar: true, key: false), "large text and many phases: on the picture, whole")
         XCTAssertEqual(ground(52, key: 0), PatternGround(bar: true, key: false), "no marks, no key")
         XCTAssertEqual(PatternGround.under(box, in: box, keyHeight: 16), PatternGround(bar: false, key: false), "a picture that fills the pane")
+    }
+
+    /// The bar is one view, built in the footer on the picture and moved under it, so its popover stays open. The key's place below it does not
+    /// depend on the lines the bar has now. Mutation: the footer's inset forgotten, or the bar's own height - red.
+    func testTheBarAndTheKeyHaveFixedPlacesUnderThePicture() {
+        let both = PatternGround(bar: true, key: true)
+        // The bar's lower right corner starts at the footer's, 8 points inside the picture's.
+        XCTAssertEqual(both.barFromFooter.width - 8, 0, "flush with the picture's right edge, for a frame as wide as the picture")
+        XCTAssertEqual(both.barFromFooter.height - 8 - PatternGround.colorbarHeight, PatternGround.gap, "its top is the gap below the picture")
+        XCTAssertEqual(both.keyFromPicture, PatternGround.gap + PatternGround.colorbarHeight + PatternGround.between)
+        XCTAssertEqual(PatternGround(bar: false, key: true).barFromFooter, .zero, "on the picture")
+        XCTAssertEqual(PatternGround(bar: false, key: true).keyFromPicture, PatternGround.gap)
+    }
+
+    /// The room the bar is given holds it with every line it can have. Mutation: a height without the unit's own line - red.
+    func testTheBarsRoomHoldsItsTallestForm() throws {
+        for (high, unit) in [(900.0, "intensity"), (4_600_000, "intensity"), (6.7, "intensity · log display")] {
+            let renderer = ImageRenderer(content: Colorbar(colormap: .gray, low: 0, high: high, unitLabel: unit))
+            renderer.scale = 1
+            let image = try XCTUnwrap(renderer.cgImage)
+            XCTAssertLessThanOrEqual(CGFloat(image.height), PatternGround.colorbarHeight, "0 to \(high) \(unit)")
+        }
     }
 
     // MARK: the pattern's bar

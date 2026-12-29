@@ -11,7 +11,7 @@ nonisolated struct MapKeysPlacement: Equatable {
 
     private static let gap: CGFloat = 10
     /// ShellControls' `PaneFooter` stands this far inside the picture's edges.
-    private static let footerInset: CGFloat = 8
+    static let footerInset: CGFloat = 8
 
     let place: Place
     /// How far the picture moves from the pane's middle to make room.

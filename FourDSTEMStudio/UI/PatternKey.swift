@@ -46,8 +46,16 @@ nonisolated struct PatternGround: Equatable {
     /// The gap between the picture and what stands under it, and between the bar and the key.
     static let gap: CGFloat = 6
     static let between: CGFloat = 8
-    /// The bar's plate: the colours, their ticks, the numbers and the unit.
+    /// The bar's plate: the colours, their ticks, the numbers and the unit. Kept whole for a bar with its unit between the numbers, which is
+    /// one line lower: a pattern a million counts bright writes a power of ten under them, and the key below stays where it is.
     static let colorbarHeight: CGFloat = 52
+
+    /// How far the bar's place under the picture is from the footer's lower right corner, where the bar is built.
+    var barFromFooter: CGSize {
+        bar ? CGSize(width: MapKeysPlacement.footerInset, height: MapKeysPlacement.footerInset + Self.gap + Self.colorbarHeight) : .zero
+    }
+    /// How far the key stands from the picture, below the bar where that is there too.
+    var keyFromPicture: CGFloat { Self.gap + (bar ? Self.colorbarHeight + Self.between : 0) }
 
     /// `keyHeight` is the height of everything the key can say in this task (0 without marks), not of what it says now: a step to another scan
     /// position changes the words, and must not move the bar or the key.

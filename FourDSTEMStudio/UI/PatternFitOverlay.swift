@@ -20,7 +20,7 @@ import DSTEMSession
 /// detector px) and is mapped to screen points with the same placement as
 /// the disks of the Disks task, so marks stay pixel-accurate at any zoom.
 ///
-/// Visual vocabulary (EMSuiteUI's marks, the same in every task and in both apps):
+/// Visual vocabulary (EMSuiteUI's marks, the same in every task that checks a fit; the claims of a phase map have their own, `ClaimMark`):
 ///   blue ring         = measured disk, at the probe radius (as the Disks task's)
 ///   blue dot          = where the fit puts a disk (local lattice point / template
 ///                       spot, larger for a stronger one), at every such place
@@ -97,8 +97,7 @@ struct PatternFitOverlay: View {
     // MARK: - Key
 
     /// The key to what the overlay draws; empty when it draws nothing. Static and pure so the key (`PatternKey`, placed by the pane) and this
-    /// overlay's accessibility value say the same. `longest` is what it says at a position with a fit, which is where it says the most: the
-    /// pane keeps the room for that.
+    /// overlay's accessibility value say the same.
     static func key(
         strain: FitOverlays.StrainOverlay?,
         template: FitOverlays.TemplateOverlay?,
@@ -106,24 +105,10 @@ struct PatternFitOverlay: View {
         ellipse: [FitOverlays.Marker],
         originFlagged: Bool = false,
         ringed: Bool = true,
-        longest: Bool = false,
         locale: Locale = .autoupdatingCurrent
     ) -> [PatternKeyEntry] {
-        let measured = PatternKeyEntry(sample: ringed ? .disk : .diskCentre, text: "measured disk")
-        if let strain {
-            let reference = PatternKeyEntry(sample: .referenceVector, text: "reference lattice")
-            guard let residual = longest ? 0.0888 : strain.localResidualPixels else {
-                return [measured, reference, PatternKeyEntry(sample: .none, text: "no local fit at this position")]
-            }
-            return [measured,
-                    PatternKeyEntry(sample: .predicted, text: "predicted disk"),
-                    PatternKeyEntry(sample: .fittedVector, text: "fitted lattice · residual \(Num.sig(Double(residual), 3, locale: locale)) px"),
-                    reference]
-        }
-        if let template {
-            return [measured,
-                    PatternKeyEntry(sample: .predicted, text: "template · reliability \(Num.fixed(Double(template.reliability), 2, locale: locale))")]
-        }
+        if let strain { return latticeKey(residual: strain.localResidualPixels, ringed: ringed, locale: locale) }
+        if let template { return templateKey(reliability: template.reliability, ringed: ringed, locale: locale) }
         var entries: [PatternKeyEntry] = []
         // A flagged centre of mass is not a fitted origin to trust: the key says so, as the Origin & probe row does (#511).
         if originPoint != nil {
@@ -131,6 +116,34 @@ struct PatternFitOverlay: View {
         }
         if !ellipse.isEmpty { entries.append(PatternKeyEntry(sample: .ellipse, text: "fitted ellipse")) }
         return entries
+    }
+
+    private static func measured(ringed: Bool) -> PatternKeyEntry { PatternKeyEntry(sample: ringed ? .disk : .diskCentre, text: "measured disk") }
+
+    private static func latticeKey(residual: Float?, ringed: Bool, locale: Locale) -> [PatternKeyEntry] {
+        let reference = PatternKeyEntry(sample: .referenceVector, text: "reference lattice")
+        guard let residual else {
+            return [measured(ringed: ringed), reference, PatternKeyEntry(sample: .none, text: "no local fit at this position")]
+        }
+        return [measured(ringed: ringed),
+                PatternKeyEntry(sample: .predicted, text: "predicted disk"),
+                PatternKeyEntry(sample: .fittedVector, text: "fitted lattice · residual \(Num.sig(Double(residual), 3, locale: locale)) px"),
+                reference]
+    }
+
+    private static func templateKey(reliability: Float, ringed: Bool, locale: Locale) -> [PatternKeyEntry] {
+        [measured(ringed: ringed),
+         PatternKeyEntry(sample: .predicted, text: "template · reliability \(Num.fixed(Double(reliability), 2, locale: locale))")]
+    }
+
+    /// The most the key says of a task's fit: at a position the fit reached. From the task and not from the position on screen, so the room
+    /// the pane keeps for the key is the same at a position without a fit, or without a matching template. Nil while no fit is drawn.
+    static func longestKey(_ task: FitOverlayPresentation.Analysis?, ringed: Bool, locale: Locale = .autoupdatingCurrent) -> [PatternKeyEntry] {
+        switch task {
+        case .strain: latticeKey(residual: 0.0888, ringed: ringed, locale: locale)
+        case .acom: templateKey(reliability: 0.88, ringed: ringed, locale: locale)
+        case .other, nil: []
+        }
     }
 
     /// The key in words.

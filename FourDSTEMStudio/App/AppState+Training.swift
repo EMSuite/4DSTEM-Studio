@@ -73,8 +73,7 @@ extension AppState {
         guard epoch == datasetSession.epoch else { return }
 
         let labels = trainingLabels
-        let staging = FileManager.default.temporaryDirectory
-            .appendingPathComponent("mac4dstem-finetune-\(UUID().uuidString)", isDirectory: true)
+        let staging = DetectorTrainingSession.newStagingDirectory()
         let request = DetectorFineTuningRequest(
             data: fourD, qy: d.qy, qx: d.qx, labels: labels, probe: ref.pattern,
             probeCentre: (x: ref.centreX, y: ref.centreY), probeRadius: ref.radius, kernelSource: ref.source,

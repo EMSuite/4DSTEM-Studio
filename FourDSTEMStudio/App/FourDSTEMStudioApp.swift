@@ -31,10 +31,9 @@ extension FocusedValues {
 extension AppAppearance {
     /// The one place this maps to SwiftUI: `Session/AppPreferences.swift`
     /// declares the enum but imports no SwiftUI (`docs/architecture.md`:
-    /// "Session/ … no SwiftUI"), so the mapping lives here, in the one file
-    /// that applies it (`DatasetWindow.body`, below). `nil` for `.system`
-    /// lets the OS decide, exactly as if `.preferredColorScheme` were never
-    /// called — a pure function, `AppPreferencesTests` pins all three cases.
+    /// "Session/ … no SwiftUI"). `nil` for `.system` lets the OS decide. The
+    /// exported figures draw in it (`FigureColors.scheme`); the app itself
+    /// takes `AppAppearance+App.swift`'s.
     var colorScheme: ColorScheme? {
         switch self {
         case .system: return nil
@@ -92,7 +91,7 @@ private struct DatasetWindow: View {
             .environment(appState)
             .environment(preferences)
             .environment(recents)
-            .preferredColorScheme(preferences.appearance.colorScheme)
+            .appAppearance(preferences.appearance)
             // Drop a dataset on the window to open it (UI audit 2026-10-14, F; HIG, Drag and drop). SwiftUI's own
             // `dropDestination`: the open is `openFile`, the one funnel every other door uses, so a drop meets
             // the same refusals (a load in flight, a sidecar save, a dataset another window holds).
@@ -526,7 +525,7 @@ struct FourDSTEMStudioApp: App {
                 PrecipitateObjectsWindow(report: report)
                     .environment(tableSelection)
                     .environment(reportUpdates)
-                    .preferredColorScheme(preferences.appearance.colorScheme)
+                    .appAppearance(preferences.appearance)
             }
         }
             .defaultSize(width: 1180, height: 680)
@@ -539,6 +538,7 @@ struct FourDSTEMStudioApp: App {
         // section, moved rather than rewritten (see its own header).
         Settings {
             SettingsWindow()
+                .appAppearance(preferences.appearance)
                 .environment(preferences)
                 .environment(recents)
                 #if SPARKLE

@@ -490,11 +490,13 @@ enum KeepInMemoryDecision: Equatable {
 
     /// The inspector's sentence for an open that followed the rule (#314).
     static func defaultReason(cubeBytes: Int, heldElsewhere: Int, physicalMemory: UInt64) -> String {
-        let share = displayByteString(Int(defaultShareOfRAM * Double(physicalMemory)))
-        let others = heldElsewhere > 0 ? ", with \(displayByteString(heldElsewhere)) held by other windows" : ""
+        // The number is the limit, not the Mac's memory: "a quarter of this Mac's memory (17.18 GB)" read as a Mac of 17 GB (#592).
+        let limit = "the limit of \(displayByteString(Int(defaultShareOfRAM * Double(physicalMemory)))) (a quarter of this Mac's memory)"
+        let size = displayByteString(cubeBytes)
+            + (heldElsewhere > 0 ? ", with \(displayByteString(heldElsewhere)) held by other windows," : "")
         return keepsByDefault(cubeBytes: cubeBytes, heldElsewhere: heldElsewhere, physicalMemory: physicalMemory)
-            ? "Kept in memory: \(displayByteString(cubeBytes)) fits a quarter of this Mac's memory (\(share))\(others)."
-            : "Streaming: \(displayByteString(cubeBytes)) is above a quarter of this Mac's memory (\(share))\(others). Turn on Keep in memory in Open with Options to hold it anyway."
+            ? "Kept in memory: \(size) is within \(limit)."
+            : "Streaming: \(size) is above \(limit). Turn on Keep in memory in Open with Options to hold it anyway."
     }
 
     /// `decide` with this Mac's GPU and memory limits, for callers outside the Metal-allowed files (`AppState+Open`).

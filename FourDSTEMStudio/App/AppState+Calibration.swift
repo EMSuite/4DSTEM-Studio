@@ -468,14 +468,16 @@ extension AppState {
     /// Measure the CoM shift field on the GPU, against calibrated origins when
     /// available. Shared by rotation calibration and (later) DPC.
     /// `lessFittedPlane`: see `VirtualDetector.tiledCenterOfMass`; the rotation's alone, so DPC keeps the centre it was given.
+    /// `about`: the point to measure from in place of the one in force, where no fitted origins are.
     func computeCoMField(
+        about point: DPCReference.Point? = nil,
         lessFittedPlane: Bool = false,
         cancellation: AnalysisCancellationToken? = nil
     ) async throws -> [Float]? {
         guard cancellation?.isCancelled != true else { return nil }
         guard let fourD = datasetSession.fourD, let descriptor else { return nil }
         let origins = calibrationSession.calibration.origin?.interleavedFitted
-        let center = beamPositionGuess(descriptor: descriptor)
+        let center = point.map { (x: $0.x, y: $0.y) } ?? beamPositionGuess(descriptor: descriptor)
         let d = descriptor
         let result = try await VirtualDetector.tiledCenterOfMass(
             data: fourD, descriptor: d, center: center, origins: origins, lessFittedPlane: lessFittedPlane,

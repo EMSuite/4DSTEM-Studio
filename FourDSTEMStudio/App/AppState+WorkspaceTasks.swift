@@ -56,7 +56,7 @@ extension AppState {
             backend: acomSession.effectiveBackend.rawValue, scope: acomSession.scope, quality: acomSession.quality,
             refinesInPlaneAngle: acomSession.refinesInPlaneAngle)
         return ProductWorkflow.currentReplaySignature(for: mode, virtualDetectorShape: resultPresentation.virtualShape.rawValue, aperture: aperture,
-            dpcOriginReference: calibrationSession.calibration.hasFittedOrigin ? "calibrated origins" : "global center", diskKernel: probeKernel,
+            dpcReference: descriptor.map(dpcReferenceInForce(descriptor:)), diskKernel: probeKernel,
             diskParams: diskDetection.diskParams, learnedDetectorParameters: learnedDetection.replayParameters(for: learnedDetection.detectorClass),
             strainSignature: strain.currentReplaySignature, acomSignature: acomSignature,
             diskPeaksProvenance: resultPresentation.braggVectors?.detectionProvenance,

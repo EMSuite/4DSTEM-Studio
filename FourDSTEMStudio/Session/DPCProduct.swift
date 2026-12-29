@@ -67,6 +67,9 @@ package final class DPCProduct {
     /// nothing, nil until a run recorded it. Read only beside `comField`, whose lifetime it shares.
     @ObservationIgnored package var originReasons: [String]?
 
+    /// What the cached CoM field was measured about; nil until a run recorded it. Read only beside `comField`, as `originReasons`.
+    @ObservationIgnored package var reference: DPCReference?
+
     package var dpcDisplay: DPCDisplayMode = .magnitude {
         didSet { onDisplayChange?() }
     }

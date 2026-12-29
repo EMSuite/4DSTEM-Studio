@@ -404,9 +404,10 @@ struct PrepareSettings: View {
             if let fit = calibration.origin?.regionFit {
                 InspectorValueRow("Fitted over", "\(CalibrationUnitConversion.displayCount(fit.positions)) positions (ROI)")
                     .help("The origin's surface was fitted to these scan positions only and extended to the others.")
-                InspectorValueRow("Uncertain by up to", String(format: "%.3f px", locale: .autoupdatingCurrent, fit.largestError))
-                    .help("The standard error of the fitted surface at the scan position farthest from what the ROI holds, from the "
-                        + "scatter of the origins inside it. A larger ROI makes it smaller.")
+                InspectorValueRow("Standard error up to", String(format: "%.3f px", locale: .autoupdatingCurrent, fit.largestError))
+                    .help("The standard error of the fitted surface at the scan position where it is largest, from the scatter of the "
+                        + "origins inside the ROI. It holds only if the origin moves over the rest of the scan as the chosen Origin fit "
+                        + "says: a movement the ROI doesn't show is not in it. A larger ROI makes it smaller.")
             }
             // The excluded fraction, where the reader who sees the number sees it: the surface was fitted without these positions,
             // and the residual above still counts them.

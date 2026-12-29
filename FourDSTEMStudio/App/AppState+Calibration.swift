@@ -166,6 +166,7 @@ extension AppState {
             } else {
                 statusText = "Origin ✓  r ≈ \(Num.fixed(radius, 1)) px, \(fit) (\(fitFn.rawValue))"
             }
+            statusText += Self.regionErrorWords(result.origin.regionFit)
             // The lineage node (ADR 047): what the next disk detection, DPC and
             // strain run will name as their calibration input.
             recordOriginCalibrationRun(fitFunction: fitFn, fitRegion: region?.text, method: method, probeSource: probeSource,
@@ -187,6 +188,11 @@ extension AppState {
             if cancellation.isCancelled { statusText = Self.originCancelledStatus }
             else { presentComputeFailure(error) }
         }
+    }
+
+    /// What a status line adds after a fit over the ROI: its RMS is small inside it, the origin can still be uncertain far from it (#452).
+    static func regionErrorWords(_ fit: OriginRegionFit?) -> String {
+        fit.map { ", standard error up to \(Num.fixed(Double($0.largestError), 2)) px" } ?? ""
     }
 
     /// The spot pattern's origin in one step (#511): Detect All Disks when no current detection exists, then the origin from
@@ -259,6 +265,7 @@ extension AppState {
         }
         let rms = maps.rmsResidual ?? 0
         statusText = "Origin from Bragg peaks ✓  fit RMS \(Num.fixed(Double(rms), 3)) px (\(fitFn.rawValue)\(region == nil ? "" : " over the ROI"))"
+            + Self.regionErrorWords(maps.regionFit)
         var parameters = ["fit_function": fitFn.rawValue, "method": "bragg_peaks",
                           OriginCalibration.ProbeRadiusSource.lineageKey: "unknown"]
         if let origin = calibrationSession.calibration.meanOrigin {

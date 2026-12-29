@@ -51,6 +51,9 @@ extension AppState {
             if calibration.originResidualIsAcceptable, !calibration.originFriedelResidualIsAcceptable {
                 return $0 + " " + DSTEMCore.Calibration.friedelRunRemedy(manualQ: false)
             }
+            if calibration.originResidualIsAcceptable, calibration.originWindowPullIsAcceptable, !calibration.originRegionReachIsAcceptable {
+                return $0 + " Make the ROI larger and re-run Calibrate Origin."
+            }
             // The window pull is a biased measurement, the same for every fit function and every re-run (2026-10-31).
             return calibration.originWindowPullIsAcceptable
                 ? $0 + " Try another Origin fit (Constant / Plane / Parabola) and re-run Calibrate Origin."

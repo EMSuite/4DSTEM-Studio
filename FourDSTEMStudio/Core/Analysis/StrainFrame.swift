@@ -141,10 +141,13 @@ extension StrainMap {
             // py4DSTEM applies to the vectors themselves (flip, then R·v). CuboStrain's `StrainFrame.rotate` (Double,
             // element-wise over the raw field; masked positions hold 0 here and become NaN in `component`).
             func wide(_ values: [Float]) -> [Double] { values.map(Double.init) }
-            let rotated = StrainFrame.rotate(
+            // The kit refuses only components of different lengths, which a map never has. Such a field would be shown as
+            // invalid, never as unrotated numbers under the scan frame's name.
+            let invalid = [Double](repeating: .nan, count: exx.count)
+            let rotated = (try? StrainFrame.rotate(
                 exx: wide(exx), eyy: wide(eyy), exy: wide(exy), theta: wide(theta),
                 rotation: Double(rotationRad), transposed: transposed
-            )
+            )) ?? (exx: invalid, eyy: invalid, exy: invalid, theta: invalid)
             return PresentedStrainMap(base: self, frame: frame,
                                       exx: rotated.exx.map(Float.init), eyy: rotated.eyy.map(Float.init),
                                       exy: rotated.exy.map(Float.init), theta: rotated.theta.map(Float.init))

@@ -28,74 +28,78 @@ seed0.four.quantification.method.beamEnergyKeV = 4069000000000000 200
 seed0.four.quantification.method.polynomialOrder = nil
 seed0.four.quantification.method.lockEnergyAxis = nil
 seed0.four.quantification.method.fitToKeV = nil
+seed0.four.quantification.method.densityGPerCm3 = nil
 seed0.four.quantification.rows: array 4
 seed0.four.quantification.rows[0].element = "O"
 seed0.four.quantification.rows[0].groupID = "O_Ka"
 seed0.four.quantification.rows[0].net = 41006ad6ad9b01d7 134490.834768309
-seed0.four.quantification.rows[0].sigma = 407a80a49b05774c 424.04018690238149
+seed0.four.quantification.rows[0].sigma = 40ddfe9e60f5a360 30714.474667939707
+seed0.four.quantification.rows[0].misfitFactor = 40521bb52ecc0554 72.432933520545077
 seed0.four.quantification.rows[0].supported = true
 seed0.four.quantification.rows[0].atBound = false
 seed0.four.quantification.rows[0].isReference = false
 seed0.four.quantification.rows[0].kFreeRatio = 3fc1edad66777f30 0.14006583693753205
-seed0.four.quantification.rows[0].kFreeSigma = 3f3ec391c565ff56 0.00046942051758235481
+seed0.four.quantification.rows[0].kFreeSigma = 3fa168a53135b7a5 0.034001505143222567
 seed0.four.quantification.rows[0].atomicPercent = 4028258c313db766 12.073335207732907
-seed0.four.quantification.rows[0].atomicSigma = 4001931d63ca04b2 2.1968334003473382
+seed0.four.quantification.rows[0].atomicSigma = 400ad2b31b635b9f 3.3528806819626449
 seed0.four.quantification.rows[0].weightPercent = 4016ef3257b59a3f 5.7335904793349632
-seed0.four.quantification.rows[0].weightSigma = 3ff2d380bb5c5906 1.1766364401606224
+seed0.four.quantification.rows[0].weightSigma = 3ffbfbb5b0290dce 1.7489525681747753
 seed0.four.quantification.rows[0].atomicTerms.relative: dict 4
 seed0.four.quantification.rows[0].atomicTerms.relative.absorption = 0000000000000000 0
-seed0.four.quantification.rows[0].atomicTerms.relative.counting = 3f67bac988125071 0.0028966842806515338
+seed0.four.quantification.rows[0].atomicTerms.relative.counting = 3fcadb3aa399a58d 0.20981533993044046
 seed0.four.quantification.rows[0].atomicTerms.relative.k = 3fc749a05ef7c38d 0.18193440091229399
 seed0.four.quantification.rows[0].atomicTerms.relative.thickness = 0000000000000000 0
 seed0.four.quantification.rows[0].weightTerms.relative: dict 4
 seed0.four.quantification.rows[0].weightTerms.relative.absorption = 0000000000000000 0
-seed0.four.quantification.rows[0].weightTerms.relative.counting = 3f6986d04ae0c4c5 0.003116041966699431
+seed0.four.quantification.rows[0].weightTerms.relative.counting = 3fcce3dee3789def 0.22570406062116841
 seed0.four.quantification.rows[0].weightTerms.relative.k = 3fca43cf94e627c1 0.20519442339383256
 seed0.four.quantification.rows[0].weightTerms.relative.thickness = 0000000000000000 0
 seed0.four.quantification.rows[0].absorptionSpreadAtomic = nil
 seed0.four.quantification.rows[0].absorptionSpreadWeight = nil
-seed0.four.quantification.rows[0].atomicTermsText = "counting 0.3 % ⊕ k 18.2 % = 18.2 % → ±2.2 at% · absorption not applied"
-seed0.four.quantification.rows[0].weightTermsText = "counting 0.3 % ⊕ k 20.5 % = 20.5 % → ±1.2 wt% · absorption not applied"
+seed0.four.quantification.rows[0].atomicTermsText = "counting 21.0 % ⊕ k 18.2 % = 27.8 % → ±3.4 at% · absorption not applied"
+seed0.four.quantification.rows[0].weightTermsText = "counting 22.6 % ⊕ k 20.5 % = 30.5 % → ±1.7 wt% · absorption not applied"
 seed0.four.quantification.rows[0].failure = nil
 seed0.four.quantification.rows[0].lineNote = nil
 seed0.four.quantification.rows[1].element = "Si"
 seed0.four.quantification.rows[1].groupID = "Si_Ka"
 seed0.four.quantification.rows[1].net = 412d4d8a8c24a2ab 960197.27371700609
-seed0.four.quantification.rows[1].sigma = 40910c52069eaaf6 1091.0801033775183
+seed0.four.quantification.rows[1].sigma = 40f34b621f1a658e 79030.132593533228
+seed0.four.quantification.rows[1].misfitFactor = 40521bb52ecc0554 72.432933520545077
 seed0.four.quantification.rows[1].supported = true
 seed0.four.quantification.rows[1].atBound = false
 seed0.four.quantification.rows[1].isReference = true
 seed0.four.quantification.rows[1].kFreeRatio = 3ff0000000000000 1
 seed0.four.quantification.rows[1].kFreeSigma = nil
 seed0.four.quantification.rows[1].atomicPercent = 40503642b47c5ca9 64.847821351477833
-seed0.four.quantification.rows[1].atomicSigma = 400b1358ab8c6153 3.3844464685645703
+seed0.four.quantification.rows[1].atomicSigma = 4012bf940a3da6a5 4.6870881652954823
 seed0.four.quantification.rows[1].weightPercent = 404b07a2c1a778d9 54.059654433034389
-seed0.four.quantification.rows[1].weightSigma = 4011ad76eab0da4a 4.4193989439432446
+seed0.four.quantification.rows[1].weightSigma = 4016ab48dfabaf5a 5.6672701786554516
 seed0.four.quantification.rows[1].atomicTerms.relative: dict 4
 seed0.four.quantification.rows[1].atomicTerms.relative.absorption = 0000000000000000 0
-seed0.four.quantification.rows[1].atomicTerms.relative.counting = 3f469f7da7945d29 0.00069039950827490704
+seed0.four.quantification.rows[1].atomicTerms.relative.counting = 3fa99a9aaefa2d36 0.050007661685493351
 seed0.four.quantification.rows[1].atomicTerms.relative.k = 3faab82095c5ed01 0.05218602970395559
 seed0.four.quantification.rows[1].atomicTerms.relative.thickness = 0000000000000000 0
 seed0.four.quantification.rows[1].weightTerms.relative: dict 4
 seed0.four.quantification.rows[1].weightTerms.relative.absorption = 0000000000000000 0
-seed0.four.quantification.rows[1].weightTerms.relative.counting = 3f4db12cc879a591 0.00090613066363436263
+seed0.four.quantification.rows[1].weightTerms.relative.counting = 3fb0cd5ecc1ee084 0.065633702119955173
 seed0.four.quantification.rows[1].weightTerms.relative.k = 3fb4ed440a7dc76a 0.081745388566358962
 seed0.four.quantification.rows[1].weightTerms.relative.thickness = 0000000000000000 0
 seed0.four.quantification.rows[1].absorptionSpreadAtomic = nil
 seed0.four.quantification.rows[1].absorptionSpreadWeight = nil
-seed0.four.quantification.rows[1].atomicTermsText = "counting 0.1 % ⊕ k 5.2 % = 5.2 % → ±3.4 at% · absorption not applied"
-seed0.four.quantification.rows[1].weightTermsText = "counting 0.1 % ⊕ k 8.2 % = 8.2 % → ±4.4 wt% · absorption not applied"
+seed0.four.quantification.rows[1].atomicTermsText = "counting 5.0 % ⊕ k 5.2 % = 7.2 % → ±4.7 at% · absorption not applied"
+seed0.four.quantification.rows[1].weightTermsText = "counting 6.6 % ⊕ k 8.2 % = 10.5 % → ±5.7 wt% · absorption not applied"
 seed0.four.quantification.rows[1].failure = nil
 seed0.four.quantification.rows[1].lineNote = nil
 seed0.four.quantification.rows[2].element = "Ti"
 seed0.four.quantification.rows[2].groupID = "Ti_Ka"
 seed0.four.quantification.rows[2].net = 0000000000000000 0
-seed0.four.quantification.rows[2].sigma = 405b65d904335185 109.59137063037458
+seed0.four.quantification.rows[2].sigma = 40bf02064339fd6e 7938.0244632953381
+seed0.four.quantification.rows[2].misfitFactor = 40521bb52ecc0554 72.432933520545077
 seed0.four.quantification.rows[2].supported = true
 seed0.four.quantification.rows[2].atBound = true
 seed0.four.quantification.rows[2].isReference = false
 seed0.four.quantification.rows[2].kFreeRatio = 0000000000000000 0
-seed0.four.quantification.rows[2].kFreeSigma = 3f1deb6b093d01d5 0.00011413422390394526
+seed0.four.quantification.rows[2].kFreeSigma = 3f80ee543ed8b465 0.0082670766524534731
 seed0.four.quantification.rows[2].atomicPercent = 0000000000000000 0
 seed0.four.quantification.rows[2].atomicSigma = 0000000000000000 0
 seed0.four.quantification.rows[2].weightPercent = 0000000000000000 0
@@ -119,30 +123,31 @@ seed0.four.quantification.rows[2].lineNote = nil
 seed0.four.quantification.rows[3].element = "Ni"
 seed0.four.quantification.rows[3].groupID = "Ni_Ka"
 seed0.four.quantification.rows[3].net = 411765b0b9d41093 383340.1814730253
-seed0.four.quantification.rows[3].sigma = 4085103d433bc2b2 674.02991339385903
+seed0.four.quantification.rows[3].sigma = 40e7d6bed854fea7 48821.963907716148
+seed0.four.quantification.rows[3].misfitFactor = 40521bb52ecc0554 72.432933520545077
 seed0.four.quantification.rows[3].supported = true
 seed0.four.quantification.rows[3].atBound = false
 seed0.four.quantification.rows[3].isReference = false
 seed0.four.quantification.rows[3].kFreeRatio = 3fd98cfeb60ed4da 0.39923064974875688
-seed0.four.quantification.rows[3].kFreeSigma = 3f4b854b9848d66e 0.00083986464648573371
+seed0.four.quantification.rows[3].kFreeSigma = 3faf259d9f483ce1 0.060833860105157241
 seed0.four.quantification.rows[3].atomicPercent = 4037142f156fb1a5 23.078843440789246
-seed0.four.quantification.rows[3].atomicSigma = 400cd0473d399195 3.6016983779138152
+seed0.four.quantification.rows[3].atomicSigma = 4011ec2d49b57367 4.4806415097235464
 seed0.four.quantification.rows[3].weightPercent = 40441a76f361d3dd 40.206755087630633
-seed0.four.quantification.rows[3].weightSigma = 401372551568b057 4.861652693285655
+seed0.four.quantification.rows[3].weightSigma = 40183921f8bef2a7 6.05579365411237
 seed0.four.quantification.rows[3].atomicTerms.relative: dict 4
 seed0.four.quantification.rows[3].atomicTerms.relative.absorption = 0000000000000000 0
-seed0.four.quantification.rows[3].atomicTerms.relative.counting = 3f5a200f38740772 0.0015945576322455549
+seed0.four.quantification.rows[3].atomicTerms.relative.counting = 3fbd914f10474806 0.11549848697112006
 seed0.four.quantification.rows[3].atomicTerms.relative.k = 3fc3f986f0ff6ca4 0.15605246322124799
 seed0.four.quantification.rows[3].atomicTerms.relative.thickness = 0000000000000000 0
 seed0.four.quantification.rows[3].weightTerms.relative: dict 4
 seed0.four.quantification.rows[3].weightTerms.relative.absorption = 0000000000000000 0
-seed0.four.quantification.rows[3].weightTerms.relative.counting = 3f54509ce756207f 0.0012399227392468069
+seed0.four.quantification.rows[3].weightTerms.relative.counting = 3fb6fdde98610c91 0.089811241342476103
 seed0.four.quantification.rows[3].weightTerms.relative.k = 3fbef3f47c76c4af 0.12090995825453164
 seed0.four.quantification.rows[3].weightTerms.relative.thickness = 0000000000000000 0
 seed0.four.quantification.rows[3].absorptionSpreadAtomic = nil
 seed0.four.quantification.rows[3].absorptionSpreadWeight = nil
-seed0.four.quantification.rows[3].atomicTermsText = "counting 0.2 % ⊕ k 15.6 % = 15.6 % → ±3.6 at% · absorption not applied"
-seed0.four.quantification.rows[3].weightTermsText = "counting 0.1 % ⊕ k 12.1 % = 12.1 % → ±4.9 wt% · absorption not applied"
+seed0.four.quantification.rows[3].atomicTermsText = "counting 11.5 % ⊕ k 15.6 % = 19.4 % → ±4.5 at% · absorption not applied"
+seed0.four.quantification.rows[3].weightTermsText = "counting 9.0 % ⊕ k 12.1 % = 15.1 % → ±6.1 wt% · absorption not applied"
 seed0.four.quantification.rows[3].failure = nil
 seed0.four.quantification.rows[3].lineNote = nil
 seed0.four.quantification.referenceElement = "Si"
@@ -262,20 +267,22 @@ seed0.four.quantification.kSet.relativeSigma[3] = 3fc999999999999a 0.20000000000
 seed0.four.quantification.kSet.reference = "Si"
 seed0.four.quantification.abundanceRefusal = nil
 seed0.four.quantification.absorption = .off
-seed0.four.quantification.warnings: n 0 sum 0000000000000000 0 fnv cbf29ce484222325
+seed0.four.quantification.warnings: array 1
+seed0.four.quantification.warnings[0] = "the fit misses the spectrum by more than its noise, which concerns O, Si, Ti, Ni: the σ was enlarged for it, but the values can be off by more. Look for a missing element, or try the other background"
 seed0.four.quantification.qualityLabel = "χ²ᵣ (Pearson)"
 seed0.four.quantification.quality = 40b47e87a4ccafe0 5246.5298583917029
-seed0.four.quantification.footerLines: array 10
+seed0.four.quantification.footerLines: array 11
 seed0.four.quantification.footerLines[0] = "least squares, unweighted · continuum: Kramers×Bernstein(9,5), split at 1.5596 keV (step broadened by the detector resolution); orders chosen on synthetic data · escape peaks: fitted for 2 line groups above the Si K edge (1.839 keV)"
 seed0.four.quantification.footerLines[1] = "energy axis: file -1.932 keV + 0.0200 keV/ch → refined +0.3 eV, gain -0.004 %, FWHM(Mn Kα) 131 eV"
 seed0.four.quantification.footerLines[2] = "beam 200 kV · typed"
 seed0.four.quantification.footerLines[3] = "fit range 0.2–20 keV (default; axis to 79.97 keV) · 1 px pooled (synthetic)"
 seed0.four.quantification.footerLines[4] = "sum peaks tested, not kept: Si_Ka + Si_Ka alone is c / σ_c = 0.0 (needs 3); the default fit (one Gaussian per line, no sum peaks)"
-seed0.four.quantification.footerLines[5] = "σ: counting only; model choice can move a weak line by more"
-seed0.four.quantification.footerLines[6] = "σ is counting statistics at χ²ᵣ = 1; this fit is at 5247 (Pearson)"
-seed0.four.quantification.footerLines[7] = "k: computed: Bote-Salvat 2008 (NIST EPQ tables, PRA 77 042701), edges DHS xionUis.csv; not Velox's Brown-Powell default; omega: Krause 1979 (NIST EPQ Krause1979.csv); epsilon: EPQ getDefaultSDDProperties (Au 0.0 nm, Al 10.0 nm, Si dead layer 0.0 µm, Si 450.0 µm); generic SDD model, not a measured calibration of this detector; FFAST MACs; relative to Si; beam 200.0 keV (EPQ 249dd3f8 + Krause 1979 + FFAST); σ_k 20 % flat, 0 on the reference (Si)"
-seed0.four.quantification.footerLines[8] = "k-free ratio: net / net(Si)"
-seed0.four.quantification.footerLines[9] = "absorption correction: off"
+seed0.four.quantification.footerLines[5] = "σ: counting and misfit; model choice can move a weak line by more"
+seed0.four.quantification.footerLines[6] = "σ is counting statistics alone where χ²ᵣ is 1 or less; this fit is at 5247 (Pearson)"
+seed0.four.quantification.footerLines[7] = "σ enlarged where the fit is bad: O ×72, Si ×72, Ti ×72, Ni ×72 (√χ²ᵣ of the whole fit, as HyperSpy does, or √χ²ᵣ of the channels around the line where that is larger)"
+seed0.four.quantification.footerLines[8] = "k: computed: Bote-Salvat 2008 (NIST EPQ tables, PRA 77 042701), edges DHS xionUis.csv; not Velox's Brown-Powell default; omega: Krause 1979 (NIST EPQ Krause1979.csv); epsilon: EPQ getDefaultSDDProperties (Au 0.0 nm, Al 10.0 nm, Si dead layer 0.0 µm, Si 450.0 µm); generic SDD model, not a measured calibration of this detector; FFAST MACs; relative to Si; beam 200.0 keV (EPQ 249dd3f8 + Krause 1979 + FFAST); σ_k 20 % flat, 0 on the reference (Si)"
+seed0.four.quantification.footerLines[9] = "k-free ratio: net / net(Si)"
+seed0.four.quantification.footerLines[10] = "absorption correction: off"
 seed0.four.quantification.fitSettings.elements: array 4
 seed0.four.quantification.fitSettings.elements[0] = "O"
 seed0.four.quantification.fitSettings.elements[1] = "Si"
@@ -311,7 +318,7 @@ seed0.four.quantification.unlistedCheckPending = false
 seed0.four.quantification.abundanceCaveat = nil
 seed0.four.quantification.appliedSumEscape = nil
 seed0.four.quantification.continuumDeadLayerMicrons = nil
-seed0.four.csv-fnv = ecf7c031f4952972
+seed0.four.csv-fnv = b692e6bbbd3e2f97
 seed0.four.rangeSensitivity.alternativeToKeV = 4053fdc1bd55bc73 79.964949926115693
 seed0.four.rangeSensitivity.moves: array 4
 seed0.four.rangeSensitivity.moves[0].element = "O"
@@ -1359,7 +1366,7 @@ seed0.four.withholding[1][1] = 412d4d8a8c24a2ab 960197.27371700609
 seed0.four.withholding[1][2] = 0000000000000000 0
 seed0.four.withholding[1][3] = 411765b0b9d41093 383340.1814730253
 seed0.four.withholding.caveat = "assumes the listed elements only; unlisted: Ge (net 265 547), Ga (net 299 323), Cu (net 60 044), Eu (net 95 462), Sm (net 82 526), excess beside Ni Lα (net 48 808), excess beside Ni Lα (net 10 129), Na (net 20 351), excess beside Si Kα (net 18 752), Pt (net 1 003), Au (net 955), Zr (net 855), Nb (net 810), Gd (net 6 550), Hg (net 335); largest move 34.5 σ (O)"
-seed0.four.csv-withholding-fnv = e4adc17d7124ec2a
+seed0.four.csv-withholding-fnv = 7464df1ca2a2884f
 seed0.seven.quantification.method.version = 1
 seed0.seven.quantification.method.estimator = .leastSquares
 seed0.seven.quantification.method.background = .empiricalWithAlEdge
@@ -1397,11 +1404,13 @@ seed0.seven.quantification.method.beamEnergyKeV = 4069000000000000 200
 seed0.seven.quantification.method.polynomialOrder = nil
 seed0.seven.quantification.method.lockEnergyAxis = nil
 seed0.seven.quantification.method.fitToKeV = nil
+seed0.seven.quantification.method.densityGPerCm3 = nil
 seed0.seven.quantification.rows: array 4
 seed0.seven.quantification.rows[0].element = "O"
 seed0.seven.quantification.rows[0].groupID = "O_Ka"
 seed0.seven.quantification.rows[0].net = 40fd3fe37eddda1d 119806.21847329331
 seed0.seven.quantification.rows[0].sigma = 4081e78a1c5e09f7 572.94243691890631
+seed0.seven.quantification.rows[0].misfitFactor = 3ff0000000000000 1
 seed0.seven.quantification.rows[0].supported = true
 seed0.seven.quantification.rows[0].atBound = false
 seed0.seven.quantification.rows[0].isReference = false
@@ -1431,6 +1440,7 @@ seed0.seven.quantification.rows[1].element = "Si"
 seed0.seven.quantification.rows[1].groupID = "Si_Ka"
 seed0.seven.quantification.rows[1].net = 412d49271dcbb389 959635.55819474265
 seed0.seven.quantification.rows[1].sigma = 4091a7648d58d54c 1129.8481954460322
+seed0.seven.quantification.rows[1].misfitFactor = 3ff0000000000000 1
 seed0.seven.quantification.rows[1].supported = true
 seed0.seven.quantification.rows[1].atBound = false
 seed0.seven.quantification.rows[1].isReference = true
@@ -1460,6 +1470,7 @@ seed0.seven.quantification.rows[2].element = "Ti"
 seed0.seven.quantification.rows[2].groupID = "Ti_Ka"
 seed0.seven.quantification.rows[2].net = 40a72df134f6b443 2966.9711072058722
 seed0.seven.quantification.rows[2].sigma = 405b6a913bbfb874 109.66511434290607
+seed0.seven.quantification.rows[2].misfitFactor = 3ff0000000000000 1
 seed0.seven.quantification.rows[2].supported = true
 seed0.seven.quantification.rows[2].atBound = false
 seed0.seven.quantification.rows[2].isReference = false
@@ -1489,6 +1500,7 @@ seed0.seven.quantification.rows[3].element = "Ni"
 seed0.seven.quantification.rows[3].groupID = "Ni_Ka"
 seed0.seven.quantification.rows[3].net = 41181d51eb465df7 395092.47976061649
 seed0.seven.quantification.rows[3].sigma = 4085484198f03ad5 681.03202998809377
+seed0.seven.quantification.rows[3].misfitFactor = 3ff0000000000000 1
 seed0.seven.quantification.rows[3].supported = true
 seed0.seven.quantification.rows[3].atBound = false
 seed0.seven.quantification.rows[3].isReference = false
@@ -1652,8 +1664,8 @@ seed0.seven.quantification.footerLines[1] = "energy axis: file -1.932 keV + 0.02
 seed0.seven.quantification.footerLines[2] = "beam 200 kV · typed"
 seed0.seven.quantification.footerLines[3] = "fit range 0.2–20 keV (default; axis to 79.97 keV) · 1 px pooled (synthetic)"
 seed0.seven.quantification.footerLines[4] = "sum peaks tested, not kept: Si_Ka + Si_Ka alone is c / σ_c = 2.0 (needs 3); the default fit (one Gaussian per line, no sum peaks)"
-seed0.seven.quantification.footerLines[5] = "σ: counting only; model choice can move a weak line by more"
-seed0.seven.quantification.footerLines[6] = "σ is counting statistics at χ²ᵣ = 1; this fit is at 0.99 (Pearson)"
+seed0.seven.quantification.footerLines[5] = "σ: counting and misfit; model choice can move a weak line by more"
+seed0.seven.quantification.footerLines[6] = "σ is counting statistics alone where χ²ᵣ is 1 or less; this fit is at 0.99 (Pearson)"
 seed0.seven.quantification.footerLines[7] = "k: computed: Bote-Salvat 2008 (NIST EPQ tables, PRA 77 042701), edges DHS xionUis.csv; not Velox's Brown-Powell default; omega: Krause 1979 (NIST EPQ Krause1979.csv); epsilon: EPQ getDefaultSDDProperties (Au 0.0 nm, Al 10.0 nm, Si dead layer 0.0 µm, Si 450.0 µm); generic SDD model, not a measured calibration of this detector; FFAST MACs; relative to Si; beam 200.0 keV (EPQ 249dd3f8 + Krause 1979 + FFAST); σ_k 20 % flat, 0 on the reference (Si)"
 seed0.seven.quantification.footerLines[8] = "k-free ratio: net / net(Si)"
 seed0.seven.quantification.footerLines[9] = "absorption correction: off"
@@ -1695,7 +1707,7 @@ seed0.seven.quantification.unlistedCheckPending = false
 seed0.seven.quantification.abundanceCaveat = nil
 seed0.seven.quantification.appliedSumEscape = nil
 seed0.seven.quantification.continuumDeadLayerMicrons = nil
-seed0.seven.csv-fnv = 2eddc26c88d6a9e6
+seed0.seven.csv-fnv = 877f14e72d20b2f7
 seed0.seven.rangeSensitivity.alternativeToKeV = 4053fdfd276dd1c6 79.968576295133147
 seed0.seven.rangeSensitivity.moves: array 4
 seed0.seven.rangeSensitivity.moves[0].element = "O"
@@ -2432,4 +2444,4 @@ seed0.seven.withholding[1][1] = 412d49271dcbb389 959635.55819474265
 seed0.seven.withholding[1][2] = 40a72df134f6b443 2966.9711072058722
 seed0.seven.withholding[1][3] = 41181d51eb465df7 395092.47976061649
 seed0.seven.withholding.caveat = "assumes the listed elements only; unlisted: excess beside Si Kα (net 20 592), Pt (net 1 006), Au (net 962), Zr (net 853), Nb (net 812), excess beside Si Kα (net 10 955); largest move 0.1 σ (Si)"
-seed0.seven.csv-withholding-fnv = dd278c8aecb1fa16
+seed0.seven.csv-withholding-fnv = 6b37b4b073baa907

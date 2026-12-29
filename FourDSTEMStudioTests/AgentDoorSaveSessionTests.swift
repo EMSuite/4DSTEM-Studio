@@ -60,7 +60,7 @@ final class AgentDoorSaveSessionTests: XCTestCase {
                                            dtypeDescription: "float32", chunkShape: nil)
         state.descriptor = descriptor
         locator.adopt(root.appendingPathComponent(place), for: descriptor)
-        state.strain.publish(try XCTUnwrap(StrainFrameTests.syntheticStrainMap()))
+        state.strain.publish(try XCTUnwrap(SyntheticStrain.map()))
         state.unsavedWork.landed(.strain)
         door.enroll(state) { [weak state] in state?.agentSummary() ?? [:] }
         return state
@@ -179,7 +179,7 @@ final class AgentDoorSaveSessionTests: XCTestCase {
         XCTAssertNil(state.agentLastRun)
 
         await state.openDemoFixture()
-        state.strain.publish(try XCTUnwrap(StrainFrameTests.syntheticStrainMap()))
+        state.strain.publish(try XCTUnwrap(SyntheticStrain.map()))
         state.unsavedWork.landed(.strain)
         let saves = Mac4DSTEMAgentDoor.savesAllowed
         defer { Mac4DSTEMAgentDoor.savesAllowed = saves }

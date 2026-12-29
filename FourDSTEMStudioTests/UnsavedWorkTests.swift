@@ -33,7 +33,7 @@ final class UnsavedWorkTests: XCTestCase {
         state.descriptor = descriptor
         locator.adopt(folder.appendingPathComponent(place ?? "\(name).mac4dstem.h5"), for: descriptor)
         guard unsaved else { return state }
-        state.strain.publish(try XCTUnwrap(StrainFrameTests.syntheticStrainMap()))
+        state.strain.publish(try XCTUnwrap(SyntheticStrain.map()))
         state.unsavedWork.landed(.strain)
         XCTAssertEqual(state.unsavedResults, [.strain], "precondition")
         return state
@@ -476,7 +476,7 @@ final class UnsavedWorkTests: XCTestCase {
         first.confirmRunInterruption()
         XCTAssertEqual(second.pendingRunInterruption, .quit)
         first.unsavedWork.landed(.strain)
-        clean.strain.publish(try XCTUnwrap(StrainFrameTests.syntheticStrainMap()))
+        clean.strain.publish(try XCTUnwrap(SyntheticStrain.map()))
         clean.unsavedWork.landed(.strain)
         second.confirmRunInterruption()
         XCTAssertEqual(replies, [])
@@ -520,7 +520,7 @@ final class UnsavedWorkTests: XCTestCase {
         var replies: [Bool] = []
         XCTAssertEqual(RunGuard.shouldTerminate { replies.append($0) }, .terminateLater)
         saves.confirmRunInterruption(saving: true)
-        clean.strain.publish(try XCTUnwrap(StrainFrameTests.syntheticStrainMap()))
+        clean.strain.publish(try XCTUnwrap(SyntheticStrain.map()))
         clean.unsavedWork.landed(.strain)
         try await waitUntil("an answer") { !replies.isEmpty }
         XCTAssertEqual(replies, [false])

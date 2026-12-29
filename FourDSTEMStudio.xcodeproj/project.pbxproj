@@ -176,6 +176,7 @@
 				Core/Data/CuboCubeSource.swift,
 				Core/Data/DatasetDescriptor.swift,
 				Core/Data/DemoFourDDataSource.swift,
+				Core/Data/DetectorScanReader.swift,
 				Core/Data/DiffractionPattern.swift,
 				Core/Data/DisplayedProduct.swift,
 				Core/Data/DM4Reader.swift,

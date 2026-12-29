@@ -193,10 +193,7 @@ private struct DiskDetectionRows: View {
         preferences.offerLearnedDetector ? DetectorClass.allCases : [.classical]
     }
 
-    private var datasetTypes: [UTType] {
-        FileRouting.openPanelExtensions
-            .compactMap { UTType(filenameExtension: $0) }
-    }
+    private var datasetTypes: [UTType] { FileRouting.openPanelTypes }
 
     var body: some View {
         switch part {

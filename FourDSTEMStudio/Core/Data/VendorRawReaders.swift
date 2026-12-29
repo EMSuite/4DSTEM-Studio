@@ -17,6 +17,8 @@ package enum VendorRawError: LocalizedError {
     case malformed(String)
     case unsupported(String)
     case truncated(String)
+    /// A refusal that is a whole sentence already (FormatoKit's own words).
+    case refused(String)
     /// The disk a mapped file came from is gone (file name only, never the folders above it).
     case volumeGone(String)
 
@@ -26,13 +28,14 @@ package enum VendorRawError: LocalizedError {
         case .malformed(let detail): return "Malformed vendor data: \(detail)"
         case .unsupported(let detail): return "Unsupported vendor data layout: \(detail)"
         case .truncated(let detail): return "Vendor data is truncated: \(detail)"
+        case .refused(let sentence): return sentence
         case .volumeGone(let name):
             return "\(name) is no longer reachable: its disk was disconnected. Reconnect it and reopen."
         }
     }
 
     /// A kit refusal as the app's error, so `SessionGates.isDataSourceFailure` still sees it.
-    fileprivate nonisolated static func from(_ error: Error, path: String) -> VendorRawError {
+    nonisolated static func from(_ error: Error, path: String) -> VendorRawError {
         switch error {
         case let error as VendorRawError: return error
         case let MIBError.cannotOpen(detail): return .cannotOpen(detail.isEmpty ? path : detail)
@@ -62,9 +65,10 @@ private nonisolated func vendorSlab(
 }
 
 /// The same slab as `vendorSlab`, at the kit array's element type (#260).
-private nonisolated func vendorStoredSlab(
+nonisolated func vendorStoredSlab(
     _ array: any FormatoLazyArray, view: LoadView, viewRows: Range<Int>, viewColumns: Range<Int>,
-    detector: (height: Int, width: Int), hasScanY: Bool = true, hasScanX: Bool = true, path: String
+    detector: (height: Int, width: Int), hasScanY: Bool = true, hasScanX: Bool = true, path: String,
+    refusal: (Error, String) -> VendorRawError = { VendorRawError.from($0, path: $1) }
 ) throws -> FormatoArray {
     let cropY = view.readDetectorCrop?.yOffset ?? 0
     let cropX = view.readDetectorCrop?.xOffset ?? 0
@@ -78,13 +82,15 @@ private nonisolated func vendorStoredSlab(
     start += [cropY, cropX]; count += [height, width]
     do {
         return try array.read(start: start, count: count)
+    } catch is FormatoCancelled {
+        throw CancellationError()   // no fault of the file: nobody waits for the pixels any more
     } catch {
-        throw VendorRawError.from(error, path: path)
+        throw refusal(error, path)
     }
 }
 
 /// An unbinned view's element type from a kit array, as every reader here answers `storedElementType(for:)`.
-private nonisolated func vendorStoredType(_ type: FormatoDataType?, view: LoadView) -> FormatoDataType? {
+nonisolated func vendorStoredType(_ type: FormatoDataType?, view: LoadView) -> FormatoDataType? {
     guard view.specification.detectorBin == 1, let type, type.convertsToFloat32 else { return nil }
     return type
 }
@@ -98,7 +104,7 @@ private nonisolated func mibMessage(_ error: Error) -> String {
     }
 }
 
-private nonisolated func vendorLiveness(path: String) throws -> MappingLiveness {
+nonisolated func vendorLiveness(path: String) throws -> MappingLiveness {
     do { return try MappingLiveness.descriptor(path: path) } catch { throw VendorRawError.cannotOpen(path) }
 }
 

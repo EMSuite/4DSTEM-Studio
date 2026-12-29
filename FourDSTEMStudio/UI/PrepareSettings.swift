@@ -155,6 +155,11 @@ struct PrepareSettings: View {
 
         InspectorSection("Calibration") {
             Group {
+                // How the file was read, where the scan's scales are set: a scan taken as a square, pixel sizes that were not taken over.
+                if let note = appState.descriptor?.openingNote {
+                    InspectorNote(note)
+                        .accessibilityIdentifier("calibration.openingNote")
+                }
                 if let note = CalibrationCarryNotes.sectionNote(
                     invalidated: appState.loadedView.invalidatedCalibration
                 ) {

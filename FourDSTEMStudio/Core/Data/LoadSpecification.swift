@@ -339,7 +339,8 @@ package nonisolated struct LoadView: Sendable {
                 // The file's chunking, carried unchanged: it describes how the
                 // SOURCE is stored, which is what a reader plans its I/O
                 // against. It is not a claim about the view's own layout.
-                chunkShape: source.chunkShape
+                chunkShape: source.chunkShape,
+                openingNote: source.openingNote
             )
         }
     }

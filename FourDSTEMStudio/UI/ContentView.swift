@@ -23,10 +23,7 @@ struct ContentView: View {
     @State private var showImporter = false
     @State private var showExportSheet = false
 
-    private var datasetTypes: [UTType] {
-        FileRouting.openPanelExtensions
-            .compactMap { UTType(filenameExtension: $0) }
-    }
+    private var datasetTypes: [UTType] { FileRouting.openPanelTypes }
 
     var body: some View {
         ShellWindow(

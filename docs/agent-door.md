@@ -254,7 +254,7 @@ result's display `orientation` (0, 90, 180, 270) and `mirrored` (display only, n
   disks were found on.
 - **Origin and result numbers (#330).** `get_window`'s calibration gives `origin_fit_rms_px` (the status line's fit RMS),
   `origin_fit_region_positions` (how many positions a fit over a region stands on, absent for the whole scan) with
-  `origin_fit_region_largest_error_px` (the surface's largest standard error anywhere in the scan) and `origin_method`:
+  `origin_fit_region_largest_error_px` (the surface's largest standard error anywhere in the scan, true only if the chosen fit holds outside the region) and `origin_method`:
   `centre_of_mass`, `friedel`, `bragg_peaks` or `manual` from the run in force, else `file`, `session` or null for the detector's middle. The displayed result carries `quantitative_status` and, in `quantitative_status_reason`,
   why (the badge's own words, null when there is nothing to say), and `statistics` over its valid finite pixels: `count_finite`, `mean`,
   `std` (population, numpy's default ddof 0), `min` and `max`; null for a colour result.

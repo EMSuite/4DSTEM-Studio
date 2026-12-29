@@ -194,10 +194,11 @@ package struct CalibrationReadinessReport: Equatable, Sendable {
                 originDetail += " (exceeds probe radius; recalibrate before quantitative use)"
             }
             if let region {
-                originDetail += " · Uncertain by up to\u{00A0}"
+                originDetail += " · Standard error up to\u{00A0}"
                     + "\(CalibrationUnitConversion.displayNumber(Double(region.largestError), digits: 3, locale: locale))\u{00A0}px"
                     + (calibration.originRegionReachIsAcceptable
-                        ? " over the scan" : " far from the ROI (exceeds probe radius; make the ROI larger)")
+                        ? " over the scan, if the chosen Origin fit holds outside the ROI"
+                        : " far from the ROI (over the \(CalibrationUnitConversion.displayNumber(Double(calibration.originRegionReachLimit ?? .nan), digits: 3, locale: locale))\u{00A0}px limit; make the ROI larger)")
             }
         }
         if !calibration.originWindowPullIsAcceptable, let bound = calibration.origin?.windowPullBoundPixels {

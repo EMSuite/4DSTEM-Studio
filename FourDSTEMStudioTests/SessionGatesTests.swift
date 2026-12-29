@@ -90,6 +90,11 @@ final class SessionGatesTests: XCTestCase {
                         "With a quantitative fit, rotation and both pixel scales, physical iDPC must be available")
         XCTAssertNil(state.idpcOriginFitRefusal)
 
+        // A fit over the ROI that is too uncertain far from it: a larger ROI is the remedy, not another fit function (#452).
+        state.calibrationSession.calibration.origin?.regionFit = OriginRegionFit(positions: 5, rmsResidual: 0.1, largestError: 50)
+        let reach = try XCTUnwrap(state.idpcOriginFitRefusal)
+        XCTAssertTrue(reach.hasSuffix("Make the ROI larger and re-run Calibrate Origin."), reach)
+
         // One number changes — the same move QCalibrationOriginGateTests
         // makes — and BOTH quantitative claims must fall together.
         install(residual: 4.5 * 2.32, on: state)

@@ -409,7 +409,7 @@ package nonisolated enum OriginCalibration {
         }
         let refusal = OriginFitRefusal(
             "The origin could not be fitted: the ROI's \(used.count == 1 ? "one usable position does" : "\(used.count) usable positions do") "
-                + "not fix \(surface). Make the ROI larger\(fitFunction == .constant ? "" : ", or choose a simpler Origin fit").")
+                + "not fix \(surface). Make the ROI larger.")
         guard used.count > count else { throw refusal }
         func squares(_ indices: [Int]) -> Double {
             indices.reduce(0) { sum, k in

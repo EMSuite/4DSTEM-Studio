@@ -4,23 +4,24 @@
 //        It reads no session state: `RealSpacePane` hands it plain values, so `ResultPaneHeaderTests` can measure it at any width.
 //
 
+import AppKit   // the panel's background colour, which SwiftUI has no name for
 import ShellControls
 import ShellLayout
 import SwiftUI
 import DSTEMCore
 
 /// The text of a pane's header: a row that says what the picture is, and a line under it for the pointer's readout. The line is
-/// always there, and it asks for the width of the widest `reserve` whatever it holds, so a readout that comes, goes or grows moves nothing and
+/// always there, and it asks for the width of `reserve` whatever it holds, so a readout that comes, goes or grows moves nothing and
 /// changes no other choice.
-struct PaneHeaderText<First: View, Second: View>: View {
-    var reserve = [" "]
+struct PaneHeaderText<First: View, Second: View, Reserve: View>: View {
     @ViewBuilder var first: First
     @ViewBuilder var second: Second
+    @ViewBuilder var reserve: Reserve
 
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
             HStack(spacing: 8) { first }
-            ZStack { ForEach(reserve, id: \.self) { Text(verbatim: $0) } }
+            ZStack { reserve }
                 .font(.caption.monospacedDigit())
                 .lineLimit(1)
                 .hidden()
@@ -76,6 +77,7 @@ struct ResultPaneHeader: View {
     struct Mark: Equatable, Identifiable {
         enum Kind { case earlierSettings, panZoom, zoom }
         static let earlierSettingsWords = "Earlier settings"
+        static let font = Font.caption.weight(.semibold).monospacedDigit()
         var kind: Kind
         var words: String
         var detail: String
@@ -132,7 +134,7 @@ struct ResultPaneHeader: View {
 
     var fullRow: some View {
         HStack(spacing: 8) {
-            text(reserve: [widestReadout.short])
+            text { Text(verbatim: widestReadout.short) }
             statusWords
             HStack(spacing: 0) {
                 qualityToggle
@@ -145,24 +147,31 @@ struct ResultPaneHeader: View {
     /// show all it may have to, the value with its names or the warning of an old map with the value, for the word is worth less.
     var wordRow: some View {
         HStack(spacing: 8) {
-            // Four spaces: the gap between the two, and the warning's heavier letters.
-            text(reserve: [widestReadout.full, Mark.earlierSettingsWords + "    " + widestReadout.minimal])
+            text {
+                Text(verbatim: widestReadout.full)
+                HStack(spacing: ResultPaneSecondLine.spacing) {
+                    Text(verbatim: Mark.earlierSettingsWords).font(Mark.font)
+                    Text(verbatim: widestReadout.minimal)
+                }
+            }
             statusOpener(withWord: true)
         }
     }
 
     var compactRow: some View {
         HStack(spacing: 8) {
-            text(reserve: [widestReadout.short])
+            text { Text(verbatim: widestReadout.short) }
             statusSymbol
         }
     }
 
-    private func text(reserve: [String]) -> some View {
-        PaneHeaderText(reserve: reserve) {
+    private func text(@ViewBuilder reserve: () -> some View) -> some View {
+        PaneHeaderText {
             titleText
         } second: {
             ResultPaneSecondLine(marks: marks, size: size, showsDetectorAxes: showsDetectorAxes, cursor: cursor)
+        } reserve: {
+            reserve()
         }
     }
 
@@ -260,6 +269,8 @@ struct ResultPaneHeader: View {
         .fixedSize(horizontal: false, vertical: true)
         .padding()
         .frame(width: LayoutPolicy.popoverWidth, alignment: .leading)
+        // Solid: the panel hangs over the picture, and through the popover's glass a pale map leaves its words without contrast.
+        .background(Color(nsColor: .windowBackgroundColor))
     }
 
     @ViewBuilder
@@ -368,6 +379,8 @@ private enum DetectorAxesNote {
 /// variants that fits is shown. The words shorten before a mark goes, and "Earlier settings" never goes: where it and the value do
 /// not both fit, it stays and the value goes, for the value is an old one.
 struct ResultPaneSecondLine: View {
+    static let spacing: CGFloat = 8
+
     let marks: [ResultPaneHeader.Mark]
     let size: ResultPaneHeader.PixelSize?
     let showsDetectorAxes: Bool
@@ -377,11 +390,11 @@ struct ResultPaneSecondLine: View {
         if let sample = cursor.sample {
             let lines = sample.headerLines
             ViewThatFits(in: .horizontal) {
-                HStack(spacing: 8) { marksText; readout(lines.full) }
-                HStack(spacing: 8) { marksText; readout(lines.short) }
-                HStack(spacing: 8) { marksText; readout(lines.minimal) }
+                HStack(spacing: Self.spacing) { marksText; readout(lines.full) }
+                HStack(spacing: Self.spacing) { marksText; readout(lines.short) }
+                HStack(spacing: Self.spacing) { marksText; readout(lines.minimal) }
                 if let stale = marks.first(where: { $0.kind == .earlierSettings }) {
-                    HStack(spacing: 8) { text(of: stale); readout(lines.minimal) }
+                    HStack(spacing: Self.spacing) { text(of: stale); readout(lines.minimal) }
                     text(of: stale)
                 } else {
                     readout(lines.full)
@@ -391,9 +404,9 @@ struct ResultPaneSecondLine: View {
             }
         } else {
             ViewThatFits(in: .horizontal) {
-                HStack(spacing: 8) { marksText; sizeText; axesText }
-                HStack(spacing: 8) { marksText; sizeText }
-                HStack(spacing: 8) { marksText }
+                HStack(spacing: Self.spacing) { marksText; sizeText; axesText }
+                HStack(spacing: Self.spacing) { marksText; sizeText }
+                HStack(spacing: Self.spacing) { marksText }
                 if let first = marks.first { text(of: first) }
             }
         }
@@ -418,7 +431,7 @@ struct ResultPaneSecondLine: View {
     @ViewBuilder
     private func text(of mark: ResultPaneHeader.Mark) -> some View {
         let words = Text(mark.words)
-            .font(.caption.weight(.semibold).monospacedDigit())
+            .font(ResultPaneHeader.Mark.font)
             .fixedSize()
             .help(mark.detail)
             .accessibilityLabel(mark.spoken)

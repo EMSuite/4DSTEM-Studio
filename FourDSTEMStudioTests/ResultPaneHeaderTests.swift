@@ -120,16 +120,21 @@ final class ResultPaneHeaderTests: XCTestCase {
         }
     }
 
-    /// The word never costs the value under the pointer its place, whatever the picture's size and unit. Mutation: the short readout
-    /// as the row's reserve - red.
+    /// The word never costs the value under the pointer its place, whatever the picture's size and unit. Each row is measured as one
+    /// view, because a hosted view's size is rounded up to whole points. Mutation: the short readout as the row's reserve - red.
     func testTheRowWithTheWordLeavesRoomForTheValue() {
-        let warning = whole(Text(earlier.words).font(.caption.weight(.semibold).monospacedDigit())).width
         for (side, units) in [(12, "strain"), (64, "log_intensity"), (1024, "strain"), (1024, "log_intensity"), (64, "rad")] {
             let header = header(title: "θ", side: side, units: units)
-            let column = whole(header.wordRow).width - 8 - whole(header.statusOpener(withWord: true)).width
+            let row = whole(header.wordRow).width
             let lines = header.widestReadout
-            XCTAssertGreaterThanOrEqual(column, whole(line(lines.full)).width, "\(side) \(units): position with its names")
-            XCTAssertGreaterThanOrEqual(column, warning + 8 + whole(line(lines.minimal)).width, "\(side) \(units): beside the warning")
+            let named = HStack(spacing: 8) { line(lines.full); header.statusOpener(withWord: true) }
+            let warned = HStack(spacing: 8) {
+                Text(earlier.words).font(.caption.weight(.semibold).monospacedDigit())
+                line(lines.minimal)
+                header.statusOpener(withWord: true)
+            }
+            XCTAssertGreaterThanOrEqual(row, whole(named).width, "\(side) \(units): position with its names")
+            XCTAssertGreaterThanOrEqual(row, whole(warned).width, "\(side) \(units): beside the warning")
         }
     }
 

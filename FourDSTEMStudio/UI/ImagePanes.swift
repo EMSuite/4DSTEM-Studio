@@ -158,6 +158,8 @@ struct DiffractionPane: View {
             zoomBadge
         } second: {
             DiffractionCursorReadout(model: cursor, size: appState.displayedPattern.map { "\($0.qx) × \($0.qy)" })
+        } reserve: {
+            Text(verbatim: " ")
         }
     }
 

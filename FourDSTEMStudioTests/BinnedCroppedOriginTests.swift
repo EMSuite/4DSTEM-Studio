@@ -49,7 +49,9 @@ final class BinnedApertureDefaultTests: XCTestCase {
     /// Mutations it catches: any `fileApertureCenter = <the aperture>` inside the `if let pc` block
     /// (shot 52 exactly: 7.75 on the 32 px view), or a "pixel size present -> seed the centre" edit.
     func testPixelSizesWithoutAnOriginKeepTheViewsMiddleOnABinnedLoad() async throws {
-        let defaults = MemoryDefaults()
+        let suite = "mac4dstem.tests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        addTeardownBlock { UserDefaults().removePersistentDomain(forName: suite) }
         let state = AppState(sessionSidecar: SessionSidecarLocator(defaults: defaults))
         let load = state.beginDatasetLoading("Opening…")
         await state.activate(descriptor: DemoFourDDataSource.descriptor, reader: SizesOnlySource(),

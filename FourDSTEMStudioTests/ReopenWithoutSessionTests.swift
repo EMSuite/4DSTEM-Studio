@@ -35,7 +35,9 @@ final class ReopenWithoutSessionTests: XCTestCase {
     // MARK: - Fixtures
 
     private func isolatedAppState(recents: [RecentDataset] = []) throws -> AppState {
-        let defaults = MemoryDefaults()
+        let suite = "mac4dstem.tests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        addTeardownBlock { UserDefaults().removePersistentDomain(forName: suite) }
         let state = AppState(sessionSidecar: SessionSidecarLocator(defaults: defaults),
                              recents: RecentDatasets(entries: recents, persist: { _ in }))
         state.recoveryRecord = nil   // never restamp the host's real recovery record
@@ -130,7 +132,7 @@ final class ReopenWithoutSessionTests: XCTestCase {
     /// Mutation: `release()` leaves the flag up -> red. A dataset change (release is called by every open) makes
     /// the pending question moot, so it cannot be answered for a dataset it was not asked about.
     func testADatasetChangeWithdrawsThePendingQuestion() throws {
-        let locator = SessionSidecarLocator(defaults: MemoryDefaults())
+        let locator = SessionSidecarLocator(defaults: try XCTUnwrap(UserDefaults(suiteName: "mac4dstem.tests.\(UUID().uuidString)")))
         locator.confirmsIgnore = true
 
         locator.release()

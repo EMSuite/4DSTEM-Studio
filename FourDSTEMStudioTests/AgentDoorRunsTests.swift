@@ -15,10 +15,12 @@ import ShellAgentDoor
 final class AgentDoorRunsTests: XCTestCase {
 
     private var door: AgentDoor!
+    private var defaultsSuite = ""
     private let session = URLSession(configuration: .ephemeral)
 
     override func setUp() async throws {
-        door = AgentDoor(appName: "mac4DSTEM", appVersion: "test", preferredPort: 0, defaults: MemoryDefaults())
+        defaultsSuite = "agent-door-runs-tests-\(UUID().uuidString)"
+        door = AgentDoor(appName: "mac4DSTEM", appVersion: "test", preferredPort: 0, defaults: try XCTUnwrap(UserDefaults(suiteName: defaultsSuite)))
         door.register(Mac4DSTEMAgentDoor.tools + Mac4DSTEMAgentDoor.runTools)
         door.setEnabled(true)
         for _ in 0..<250 where door.status == .starting { try await Task.sleep(for: .milliseconds(20)) }
@@ -28,6 +30,7 @@ final class AgentDoorRunsTests: XCTestCase {
     override func tearDown() async throws {
         door?.setEnabled(false)
         door = nil
+        UserDefaults().removePersistentDomain(forName: defaultsSuite)
     }
 
     /// One MCP message through the open door; the JSON-RPC answer.

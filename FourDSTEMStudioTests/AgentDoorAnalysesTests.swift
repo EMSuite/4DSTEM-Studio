@@ -17,6 +17,7 @@ import ShellAgentDoor
 final class AgentDoorAnalysesTests: XCTestCase {
 
     private var door: AgentDoor!
+    private var defaultsSuite = ""
     private var root: URL!
     private let session = URLSession(configuration: .ephemeral)
 
@@ -49,7 +50,8 @@ final class AgentDoorAnalysesTests: XCTestCase {
             .write(to: root.appendingPathComponent("ortho.cif"), atomically: true, encoding: .utf8)
         try "not a cif".write(to: root.appendingPathComponent("broken.cif"), atomically: true, encoding: .utf8)
 
-        door = AgentDoor(appName: "mac4DSTEM", appVersion: "test", preferredPort: 0, defaults: MemoryDefaults())
+        defaultsSuite = "agent-door-analyses-tests-\(UUID().uuidString)"
+        door = AgentDoor(appName: "mac4DSTEM", appVersion: "test", preferredPort: 0, defaults: try XCTUnwrap(UserDefaults(suiteName: defaultsSuite)))
         door.register(Mac4DSTEMAgentDoor.tools + Mac4DSTEMAgentDoor.analysisTools + Mac4DSTEMAgentDoor.imagingTools
                       + Mac4DSTEMAgentDoor.precipitateTools + Mac4DSTEMAgentDoor.preprocessTools + Mac4DSTEMAgentDoor.resultTools)
         door.setEnabled(true)
@@ -63,6 +65,7 @@ final class AgentDoorAnalysesTests: XCTestCase {
         Mac4DSTEMAgentDoor.savesAllowed = false
         door?.setEnabled(false)
         door = nil
+        UserDefaults().removePersistentDomain(forName: defaultsSuite)
         if let root { try? FileManager.default.removeItem(at: root.deletingLastPathComponent()) }
     }
 

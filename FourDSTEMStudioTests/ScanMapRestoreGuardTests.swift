@@ -30,7 +30,9 @@ final class ScanMapRestoreGuardTests: XCTestCase {
         saving map: ScalarResultMap, recorded: LoadSpecification = .fullExtent,
         loaded: LoadSpecification = .fullExtent
     ) async throws -> AppState {
-        let defaults = MemoryDefaults()
+        let suite = "ReviewRestoreGuard-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        addTeardownBlock { UserDefaults().removePersistentDomain(forName: suite) }
         let locator = SessionSidecarLocator(defaults: defaults)
         let source = DemoFourDDataSource(includesCalibration: false)
         let descriptor = try await source.discoverPrimaryDataset()

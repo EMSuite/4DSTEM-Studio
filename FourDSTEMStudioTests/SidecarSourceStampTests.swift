@@ -199,7 +199,9 @@ final class SidecarSourceStampTests: XCTestCase {
     // MARK: The locator keeps the two apart
 
     func testTheLocatorMovesASourceToItsOwnNameAndForgetsTheForeignGrant() throws {
-        let defaults = MemoryDefaults()
+        let suite = "mac4dstem.tests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        addTeardownBlock { UserDefaults().removePersistentDomain(forName: suite) }
         let dm4 = try source("scan.dm4")
         try Data("stands in for scan.h5's session".utf8).write(to: sidecar)
         let locator = SessionSidecarLocator(defaults: defaults)

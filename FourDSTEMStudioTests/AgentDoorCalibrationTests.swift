@@ -14,10 +14,12 @@ import ShellAgentDoor
 final class AgentDoorCalibrationTests: XCTestCase {
 
     private var door: AgentDoor!
+    private var defaultsSuite = ""
     private let session = URLSession(configuration: .ephemeral)
 
     override func setUp() async throws {
-        door = AgentDoor(appName: "mac4DSTEM", appVersion: "test", preferredPort: 0, defaults: MemoryDefaults())
+        defaultsSuite = "agent-door-calibration-tests-\(UUID().uuidString)"
+        door = AgentDoor(appName: "mac4DSTEM", appVersion: "test", preferredPort: 0, defaults: try XCTUnwrap(UserDefaults(suiteName: defaultsSuite)))
         door.register(Mac4DSTEMAgentDoor.tools + Mac4DSTEMAgentDoor.runTools + Mac4DSTEMAgentDoor.kernelTools
                       + Mac4DSTEMAgentDoor.calibrationTools)
         door.setEnabled(true)
@@ -28,6 +30,7 @@ final class AgentDoorCalibrationTests: XCTestCase {
     override func tearDown() async throws {
         door?.setEnabled(false)
         door = nil
+        UserDefaults().removePersistentDomain(forName: defaultsSuite)
     }
 
     private func call(_ name: String, _ arguments: [String: Any] = [:]) async throws -> (refused: Bool, text: String) {

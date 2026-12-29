@@ -13,12 +13,14 @@ import ShellControls
 final class AgentDoorViewTests: XCTestCase {
 
     private var door: AgentDoor!
+    private var defaultsSuite = ""
     private let session = URLSession(configuration: .ephemeral)
     private var keep: [AnyObject] = []
 
     override func setUp() async throws {
+        defaultsSuite = "agent-door-view-tests-\(UUID().uuidString)"
         door = AgentDoor(appName: "mac4DSTEM", appVersion: "test", preferredPort: 0,
-                         defaults: MemoryDefaults())
+                         defaults: try XCTUnwrap(UserDefaults(suiteName: defaultsSuite)))
         door.register(Mac4DSTEMAgentDoor.tools + Mac4DSTEMAgentDoor.viewTools)
         door.setEnabled(true)
         door.runsAllowed = true
@@ -29,6 +31,7 @@ final class AgentDoorViewTests: XCTestCase {
     override func tearDown() async throws {
         door?.setEnabled(false)
         door = nil
+        UserDefaults().removePersistentDomain(forName: defaultsSuite)
     }
 
     private func call(_ name: String, _ arguments: [String: Any] = [:]) async throws -> (refused: Bool, text: String) {

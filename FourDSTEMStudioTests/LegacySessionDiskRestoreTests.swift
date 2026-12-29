@@ -45,7 +45,9 @@ final class LegacySessionDiskRestoreTests: XCTestCase {
     /// Plant a schema-5 sidecar holding a whole-file peak grid, then open the
     /// demo cube at `loaded` through the real `activate`.
     private func open(loaded: LoadSpecification) async throws -> Opened {
-        let defaults = MemoryDefaults()
+        let suite = "mac4dstem.tests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        addTeardownBlock { UserDefaults().removePersistentDomain(forName: suite) }
         let locator = SessionSidecarLocator(defaults: defaults)
         let source = DemoFourDDataSource()
         let full = try await source.discoverPrimaryDataset()

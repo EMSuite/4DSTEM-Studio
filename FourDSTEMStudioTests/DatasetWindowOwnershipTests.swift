@@ -36,7 +36,9 @@ final class DatasetWindowOwnershipTests: XCTestCase {
     // MARK: - Fixtures
 
     private func isolatedAppState() throws -> AppState {
-        let defaults = MemoryDefaults()
+        let suite = "mac4dstem.tests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        addTeardownBlock { UserDefaults().removePersistentDomain(forName: suite) }
         let state = AppState(sessionSidecar: SessionSidecarLocator(defaults: defaults),
                              recents: RecentDatasets(entries: [], persist: { _ in }))
         state.recoveryRecord = nil   // never restamp the host's real recovery record

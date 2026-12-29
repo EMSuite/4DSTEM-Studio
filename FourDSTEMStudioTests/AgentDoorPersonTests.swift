@@ -14,12 +14,14 @@ import DSTEMSession
 final class AgentDoorPersonTests: XCTestCase {
 
     private var door: AgentDoor!
+    private var defaultsSuite = ""
     private let session = URLSession(configuration: .ephemeral)
     private var keep: [AppState] = []
 
     override func setUp() async throws {
+        defaultsSuite = "agent-door-person-tests-\(UUID().uuidString)"
         door = AgentDoor(appName: "mac4DSTEM", appVersion: "test", preferredPort: 0,
-                         defaults: MemoryDefaults())
+                         defaults: try XCTUnwrap(UserDefaults(suiteName: defaultsSuite)))
         door.register(Mac4DSTEMAgentDoor.tools + Mac4DSTEMAgentDoor.personTools)
         door.setEnabled(true)
         for _ in 0..<250 where door.status == .starting { try await Task.sleep(for: .milliseconds(20)) }
@@ -29,6 +31,7 @@ final class AgentDoorPersonTests: XCTestCase {
     override func tearDown() async throws {
         door?.setEnabled(false)
         door = nil
+        UserDefaults().removePersistentDomain(forName: defaultsSuite)
     }
 
     private func call(_ name: String, _ arguments: [String: Any] = [:]) async throws -> (refused: Bool, text: String) {

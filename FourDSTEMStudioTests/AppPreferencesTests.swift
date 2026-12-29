@@ -8,12 +8,23 @@ import DSTEMSession
 /// Pins `AppPreferences` (session S21, `ROADMAP.md` "Settings window,
 /// Xcode-style sidebar") and the two seams `AppState` reaches it through:
 /// the primary "Open Dataset…" behaviour and a fresh window's starting
-/// colormap/intensity/engine choice. Every test uses a
-/// `MemoryDefaults` — never `.standard` — so a run here can never plant
+/// colormap/intensity/engine choice. Every test uses a private
+/// `UserDefaults` suite — never `.standard` — so a run here can never plant
 /// a preference another test, or the real app, reads back (the same hazard
 /// `SessionSidecarLocatorTests` guards against for bookmarks).
 @MainActor
 final class AppPreferencesTests: XCTestCase {
+
+    /// A scratch suite, cleaned up when the test ends — the
+    /// `SessionSidecarLocatorTests` shape.
+    private func scratchDefaults() -> (UserDefaults, () -> Void) {
+        let suite = "mac4dstem.tests.apppreferences.\(UUID().uuidString)"
+        guard let defaults = UserDefaults(suiteName: suite) else {
+            XCTFail("could not make a scratch defaults suite")
+            return (.standard, {})
+        }
+        return (defaults, { defaults.removePersistentDomain(forName: suite) })
+    }
 
     // MARK: Defaults equal today's shipped behaviour
 
@@ -22,7 +33,8 @@ final class AppPreferencesTests: XCTestCase {
     /// test alone (`-only-testing:FourDSTEMStudioTests/AppPreferencesTests/testEveryKeyDefaultsToTodaysBehaviour`)
     /// — failed red (exit 65), reverted, reran green. Not vacuous.
     func testEveryKeyDefaultsToTodaysBehaviour() {
-        let defaults = MemoryDefaults()
+        let (defaults, cleanup) = scratchDefaults()
+        defer { cleanup() }
         let prefs = AppPreferences(defaults: defaults)
 
         XCTAssertEqual(prefs.appearance, .system)
@@ -41,13 +53,14 @@ final class AppPreferencesTests: XCTestCase {
         XCTAssertFalse(prefs.agentFolderSavesEnabled, "an agent writes nothing until the person lets it save")
     }
 
-    // MARK: Round-trip through one store
+    // MARK: Round-trip through a private suite
 
     /// Writes through one instance, reads back through a SECOND instance over
-    /// the SAME store — proves persistence in the store, not just an
+    /// the SAME suite — proves persistence in the store, not just an
     /// in-memory property the first instance happened to remember.
     func testEveryKeyRoundTripsThroughItsOwnSuite() {
-        let defaults = MemoryDefaults()
+        let (defaults, cleanup) = scratchDefaults()
+        defer { cleanup() }
         let writer = AppPreferences(defaults: defaults)
 
         writer.appearance = .dark
@@ -75,7 +88,8 @@ final class AppPreferencesTests: XCTestCase {
     }
 
     func testPreferenceWritesInvalidateObservation() {
-        let defaults = MemoryDefaults()
+        let (defaults, cleanup) = scratchDefaults()
+        defer { cleanup() }
         let prefs = AppPreferences(defaults: defaults)
         let changed = expectation(description: "preference write invalidated observation")
 
@@ -96,7 +110,8 @@ final class AppPreferencesTests: XCTestCase {
     /// failed red (exit 65), reverted, reran green. The key used then,
     /// `enginePreference`, was retired 2026-09-28 (clean-up session).
     func testResetRestoresEveryKeyToItsDefault() {
-        let defaults = MemoryDefaults()
+        let (defaults, cleanup) = scratchDefaults()
+        defer { cleanup() }
         let prefs = AppPreferences(defaults: defaults)
 
         prefs.appearance = .light
@@ -147,7 +162,8 @@ final class AppPreferencesTests: XCTestCase {
     /// colormap choice (a diverging strain/DPC map) is affected — that stays
     /// untouched, per `AppState+ResultPresentation.swift`/`AppState+DPC.swift`.
     func testAppStateSeedsItsDisplayDefaultsFromPreferences() {
-        let defaults = MemoryDefaults()
+        let (defaults, cleanup) = scratchDefaults()
+        defer { cleanup() }
         let prefs = AppPreferences(defaults: defaults)
         prefs.diffractionColormap = .inferno
         prefs.mapColormap = .rdbu
@@ -164,7 +180,8 @@ final class AppPreferencesTests: XCTestCase {
     /// separate, always-explicit `requestOpenDatasetWithOptions()` is
     /// untouched by this preference (asserted second, below).
     func testRequestOpenDatasetHonoursThePreferenceButOptionsStaysExplicit() {
-        let defaults = MemoryDefaults()
+        let (defaults, cleanup) = scratchDefaults()
+        defer { cleanup() }
         let prefs = AppPreferences(defaults: defaults)
         prefs.openBehaviour = .options
 
@@ -182,9 +199,25 @@ final class AppPreferencesTests: XCTestCase {
 
     // MARK: A bare AppState() must never read the owner's real UserDefaults
 
-    /// A bare `AppState()` starts from the shipped defaults, never from the settings of the app the tests run in: a colour map chosen
-    /// there would seed every test that makes one. The marker goes under the real key and is taken away again whatever happens.
-    /// Mutation: `AppState.init` falling back to `AppPreferences()` - red.
+    /// Finding C (adversarial review, 2026-09-21): before the fix,
+    /// `AppState.init`'s `preferences` fallback was `AppPreferences()`, whose
+    /// default store is `UserDefaults.standard` — and this test target runs
+    /// HOSTED INSIDE mac4DSTEM.app under the unit gate, so `.standard` IS the
+    /// app's own domain. A colormap the owner changed in Settings would then
+    /// seed every one of the ~123 bare `AppState()`/`AppState(recents:)` call
+    /// sites across FourDSTEMStudioTests. This test plants a marker directly under
+    /// the real `prefs.mapColormap` key `AppPreferences` itself uses
+    /// (`Session/AppPreferences.swift`'s `Keys.mapColormap`), constructs a
+    /// bare `AppState()`, and asserts the marker did NOT seed it — the marker
+    /// is removed in `defer` unconditionally, so a failing assertion here can
+    /// never leave a stray key in the owner's real prefs.
+    ///
+    /// BREAK-FIRST evidence, 2026-09-21: reverted `AppState.init`'s fallback
+    /// to `AppPreferences()` (dropping `scratchPreferencesDefaults()`) and
+    /// reran this test alone
+    /// (`-only-testing:FourDSTEMStudioTests/AppPreferencesTests/testBareAppStateNeverReadsTheOwnersRealUserDefaults`)
+    /// — failed red (exit 65: `resultColormap` came back `.inferno`, the
+    /// planted marker), reverted, reran green.
     func testBareAppStateNeverReadsTheOwnersRealUserDefaults() {
         let key = "prefs.mapColormap"
         let priorValue = UserDefaults.standard.string(forKey: key)
@@ -208,7 +241,9 @@ final class AppPreferencesTests: XCTestCase {
     /// Removing the Agent folder turns saving off, so a folder chosen later never starts with saving on (#191 screen check).
     /// Mutation: the didSet dropped - red.
     func testRemovingTheAgentFolderTurnsSavingOff() throws {
-        let defaults = MemoryDefaults()
+        let suite = "prefs-agent-folder-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
         let prefs = AppPreferences(defaults: defaults)
         prefs.agentFolderBookmark = Data([1, 2, 3])
         prefs.agentFolderSavesEnabled = true

@@ -25,7 +25,7 @@ one.
 ## Building and testing
 
 You need a full Xcode 27 or Xcode 26.6 (the Command Line Tools alone cannot build this project) on an Apple silicon Mac;
-the app's minimum system is macOS 26. Open `FourDSTEMStudio.xcodeproj` and build the `FourDSTEMStudio` scheme, or from the shell:
+the app's minimum system is macOS 26. Open `FourDSTEMStudio.xcodeproj` and build the `mac4DSTEM` scheme, or from the shell:
 
 ```sh
 xcodebuild -project FourDSTEMStudio.xcodeproj -scheme FourDSTEMStudio -destination 'platform=macOS' build
@@ -34,9 +34,6 @@ tools/run-tests.sh core         # checks that Core/ never reaches up into the ap
 tools/run-tests.sh inventory    # repository checks (notices, large files, harness list)
 tools/run-tests.sh scientific   # the parity harnesses against py4DSTEM (slow; needs Python)
 ```
-
-The unit tests run inside the app, built under a bundle identifier of its own (`MACEM_APP_ID` for Debug in
-`Config/Version.xcconfig`), so a run, ⌘U included, leaves the settings and windows of the app installed on your Mac alone.
 
 Run the app in the `Develop` configuration, not `Debug`: Xcode builds the kits at `-O` for it, and a Debug build runs
 them unoptimised and many times slower.

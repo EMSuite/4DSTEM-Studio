@@ -342,7 +342,9 @@ final class BraggPeakRestoreOnOpenTests: XCTestCase {
         detector: [String: String] = [:],
         relabelledAs: LoadSpecification? = nil
     ) async throws -> Opened {
-        let defaults = MemoryDefaults()
+        let suite = "mac4dstem.tests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        addTeardownBlock { UserDefaults().removePersistentDomain(forName: suite) }
         let locator = SessionSidecarLocator(defaults: defaults)
         let source = DemoFourDDataSource()
         let sourceDescriptor = try await source.discoverPrimaryDataset()
@@ -641,7 +643,9 @@ final class BraggPeakSeedsControlsOnOpenTests: XCTestCase {
         detector: [String: String] = [:],
         step: [String: String]? = nil
     ) async throws -> AppState {
-        let defaults = MemoryDefaults()
+        let suite = "mac4dstem.tests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        addTeardownBlock { UserDefaults().removePersistentDomain(forName: suite) }
         let locator = SessionSidecarLocator(defaults: defaults)
         let source = DemoFourDDataSource()
         let sourceDescriptor = try await source.discoverPrimaryDataset()

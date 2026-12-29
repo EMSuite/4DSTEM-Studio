@@ -45,25 +45,26 @@ require_free_space() {
   done
 }
 
-# The unit tests' host is the app, unsigned and so unsandboxed, under a bundle id of its own (MACEM_APP_ID[config=Debug] in
-# Config/Version.xcconfig, #580), so its settings and windows are never those of the 4DSTEM Studio on this Mac. They are emptied before
-# each run: a window size saved by an earlier run once made every launch abort (2026-09-28).
-empty_test_host_settings() {
-  local host
-  host="$(sed -n 's/^MACEM_APP_ID\[config=Debug\] = //p' "$ROOT/Config/Version.xcconfig")"
-  if [[ "$host" != com.mac4dstem.mac4DSTEM.?* ]]; then
-    echo "unit: the test host has no bundle id of its own (MACEM_APP_ID[config=Debug] in Config/Version.xcconfig is '$host');" \
-         "a run would change the settings of the 4DSTEM Studio on this Mac" >&2
-    return 1
-  fi
-  # By name (a signed build's container, once there is one) and by file (the unsigned unit host's own); none yet on the first run.
-  defaults delete "$host" >/dev/null 2>&1 || true
-  defaults delete "$HOME/Library/Preferences/$host.plist" >/dev/null 2>&1 || true
-  rm -rf "$HOME/Library/Saved Application State/$host.savedState"
+# The unit tests' host is the app, unsigned and so unsandboxed: it restores the
+# window and split geometry that whatever unsigned build ran last saved in
+# ~/Library/Preferences. On 2026-09-28 a saved 915-pt window with a 278-pt
+# sidebar made every launch abort in the constraint loop (window − sidebar
+# ≤ 639 pt crashes, ≥ 640 passes; `open-items.md`), turning the gate red on
+# unchanged code. The gate starts from the default geometry instead, and says
+# which keys it cleared. The app's own defect is recorded, not hidden, there.
+clear_test_host_geometry() {
+  local domain="$HOME/Library/Preferences/com.mac4dstem.mac4DSTEM.plist" key
+  [[ -f "$domain" ]] || return 0
+  defaults export "$domain" - | plutil -p - \
+    | sed -n 's/^  "\(NSWindow Frame [^"]*\)" =>.*/\1/p; s/^  "\(NSSplitView Subview Frames [^"]*\)" =>.*/\1/p' \
+    | while IFS= read -r key; do
+        echo "run-tests.sh: clearing the test host's saved geometry: $key"
+        defaults delete "$domain" "$key"
+      done
 }
 
 unit_tests() (
-  empty_test_host_settings || return 1
+  clear_test_host_geometry
   # Never let an unsigned test build replace the app that Xcode launches from
   # its normal DerivedData directory. HDF5 is loaded lazily, so overwriting a
   # running app can otherwise give the process and bundled dylib different code

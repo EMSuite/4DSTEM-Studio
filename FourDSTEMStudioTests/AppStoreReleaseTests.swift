@@ -88,23 +88,7 @@ final class AppStoreReleaseTests: XCTestCase {
         XCTAssertEqual(info["CFBundleDisplayName"] as? String, "4DSTEM Studio")
         XCTAssertEqual(Bundle.main.bundleURL.lastPathComponent, "4DSTEM Studio.app")
         XCTAssertEqual(info["SUBundleName"] as? String, "4DSTEM Studio")
-    }
-
-    /// macOS keeps an app's settings, windows and files under its bundle identifier, so the tests' host has one of its own (#580), and
-    /// every other configuration the released one: installed copies need it to keep updating. Mutation: the Debug line dropped or set to
-    /// the released identifier, the plain line changed, or another condition added - red.
-    func testOnlyTheTestsHostHasAnotherIdentifier() throws {
-        let released = "com.mac4dstem.mac4DSTEM"
-        XCTAssertEqual(Bundle.main.bundleIdentifier, "\(released).testhost",
-                       "this run reads and changes the settings of the app installed on this Mac")
-        let config = try String(contentsOf: root.appendingPathComponent("Config/Version.xcconfig"), encoding: .utf8)
-        XCTAssertEqual(config.components(separatedBy: "\n").filter { $0.hasPrefix("MACEM_APP_ID") },
-                       ["MACEM_APP_ID = \(released)", "MACEM_APP_ID[config=Debug] = \(released).testhost"])
-        let project = try String(contentsOf: root.appendingPathComponent("FourDSTEMStudio.xcodeproj/project.pbxproj"), encoding: .utf8)
-        for suffix in ["", ".QuickLookThumbnail", ".QuickLookPreview"] {
-            let line = "PRODUCT_BUNDLE_IDENTIFIER = \"$(MACEM_APP_ID)\(suffix)\";"
-            XCTAssertEqual(project.components(separatedBy: line).count - 1, 3, "Debug, Release and Develop: \(line)")
-        }
+        XCTAssertEqual(info["CFBundleIdentifier"] as? String, "com.mac4dstem.mac4DSTEM", "installed copies keep updating")
     }
 
     /// The store build's door registers as one word: its name "4DSTEM Studio" has a space, and the copied connection command
@@ -115,7 +99,9 @@ final class AppStoreReleaseTests: XCTestCase {
         let config = try String(contentsOf: root.appendingPathComponent("Config/Version.xcconfig"), encoding: .utf8)
         let storeName = try XCTUnwrap(config.split(separator: "\n").first { $0.hasPrefix("MACEM_APP_NAME_YES = ") }
             .map { String($0.dropFirst("MACEM_APP_NAME_YES = ".count)) })
-        let defaults = MemoryDefaults()
+        let suite = "AppStoreReleaseTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
         let door = AgentDoor(appName: storeName, appVersion: "0", preferredPort: 47811, defaults: defaults)
         XCTAssertEqual(door.serverName, "4dstem-studio")
         XCTAssertFalse(door.serverName.contains(" "))

@@ -19,11 +19,13 @@ import SwiftUI
 final class AgentDoorTests: XCTestCase {
 
     private var door: AgentDoor!
+    private var defaultsSuite = ""
     private let session = URLSession(configuration: .ephemeral)
 
-    /// A door of its own (its token in a `MemoryDefaults`, any free port) with the app's tools, open.
+    /// A door of its own (its token in a throwaway suite, any free port) with the app's tools, open.
     override func setUp() async throws {
-        door = AgentDoor(appName: "mac4DSTEM", appVersion: "test", preferredPort: 0, defaults: MemoryDefaults())
+        defaultsSuite = "mac4DSTEM.AgentDoorTests.\(UUID().uuidString)"
+        door = AgentDoor(appName: "mac4DSTEM", appVersion: "test", preferredPort: 0, defaults: try XCTUnwrap(UserDefaults(suiteName: defaultsSuite)))
         door.register(Mac4DSTEMAgentDoor.tools)
         door.setEnabled(true)
         for _ in 0..<250 where door.status == .starting { try await Task.sleep(for: .milliseconds(20)) }
@@ -33,6 +35,7 @@ final class AgentDoorTests: XCTestCase {
     override func tearDown() async throws {
         door?.setEnabled(false)
         door = nil
+        UserDefaults().removePersistentDomain(forName: defaultsSuite)
     }
 
     private struct Answer {

@@ -131,14 +131,14 @@ on:
 
 concurrency:
   # The nightly run has its own group, so it never queues behind, or holds up, a main push run.
-  group: ci-${{ github.event_name == 'schedule' && 'nightly-' || '' }}${{ github.ref }}
+  group: ci-macos27-${{ github.ref }}
   # Superseded branch/PR runs cancel; main runs (push and nightly) always complete — on
   # main each commit's finished run IS the record (and an S17-intermittent observation).
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
-  # Pinned: the macos-26 image's Xcode 26.6 (Swift 6.3, macOS 26 SDK). Bump on purpose.
-  DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+  # This branch only: the image's own Xcode 27.
+  MACOS_27_TRIAL: "1"
 
 jobs:
   changes:
@@ -404,7 +404,7 @@ jobs:
     name: saving and exporting (UI journeys)
     needs: changes
     if: ${{ !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && needs.changes.outputs.light != 'true' }}
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7

@@ -136,7 +136,9 @@ final class SidecarRestoreProvenanceTests: XCTestCase {
     private func cube(_ specification: LoadSpecification, maps: PixelOriginMaps? = nil,
                       savedSpecification: LoadSpecification? = nil,
                       stamp: String? = nil) async throws -> AppState {
-        let defaults = MemoryDefaults()
+        let suite = "mac4dstem.tests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        addTeardownBlock { UserDefaults().removePersistentDomain(forName: suite) }
         let locator = SessionSidecarLocator(defaults: defaults)
         let source = DemoFourDDataSource(includesCalibration: false)
         let sourceDescriptor = try await source.discoverPrimaryDataset()

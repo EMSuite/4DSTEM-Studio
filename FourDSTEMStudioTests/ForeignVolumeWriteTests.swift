@@ -9,20 +9,6 @@ import DSTEMCore
 import DSTEMSession
 @testable import FourDSTEMStudio
 
-/// Disk images as volumes for a test (the unsigned test host may run it).
-nonisolated func hdiutil(_ arguments: [String]) throws -> (status: Int32, output: String) {
-    let process = Process()
-    process.executableURL = URL(fileURLWithPath: "/usr/bin/hdiutil")
-    process.arguments = arguments
-    let pipe = Pipe()
-    process.standardOutput = pipe
-    process.standardError = pipe
-    try process.run()
-    let data = pipe.fileHandleForReading.readDataToEndOfFile()
-    process.waitUntilExit()
-    return (process.terminationStatus, String(decoding: data, as: UTF8.self))
-}
-
 @MainActor
 final class ForeignVolumeWriteTests: XCTestCase {
     private var scratch: URL!
@@ -35,6 +21,18 @@ final class ForeignVolumeWriteTests: XCTestCase {
     override func tearDown() async throws {
         ForeignVolumeWrite.alwaysDetour = false
         if let scratch { try? FileManager.default.removeItem(at: scratch) }
+    }
+
+    private func hdiutil(_ arguments: [String]) throws -> (status: Int32, output: String) {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/hdiutil")
+        process.arguments = arguments
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = pipe
+        try process.run()
+        process.waitUntilExit()
+        return (process.terminationStatus, String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self))
     }
 
     private static let hdf5Magic: [UInt8] = [0x89, 0x48, 0x44, 0x46, 0x0D, 0x0A, 0x1A, 0x0A]

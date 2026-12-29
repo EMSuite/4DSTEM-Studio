@@ -23,14 +23,16 @@ import DSTEMSession
 @MainActor
 final class SessionGatesTests: XCTestCase {
 
-    /// An AppState whose sidecar bookmarks live in a store of their own.
+    /// An AppState whose sidecar bookmarks live in a suite-private store.
     /// The saves below persist a grant keyed by the demo's CONSTANT file
     /// path; through the real `UserDefaults` that grant leaks into every
     /// other demo-opening test — including parallel worker processes, which
     /// share the persisted domain (measured 2026-08-25: foreign recipes and
     /// `sessionSidecar`-stamped Q scales in unrelated suites).
     private func isolatedAppState() throws -> AppState {
-        let defaults = MemoryDefaults()
+        let suite = "mac4dstem.tests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        addTeardownBlock { UserDefaults().removePersistentDomain(forName: suite) }
         return AppState(sessionSidecar: SessionSidecarLocator(defaults: defaults))
     }
 

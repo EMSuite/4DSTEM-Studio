@@ -65,7 +65,9 @@ final class H5ReaderBaselineTests: XCTestCase {
     private func snapshot(_ url: URL, large: Bool = false) async -> [String: Any] {
         var out = [String: Any]()
         let reader: H5Reader
-        do { reader = try H5Reader(path: url.path) } catch { return ["openError": clean("\(error)", url)] }
+        do { reader = try H5Reader(path: url.path) } catch H5Error.cannotOpenFile(let path, _) {
+            return ["openError": clean("cannotOpenFile(\"\(path)\")", url)]   // HDF5's reason beside it is its own wording, not pinned here
+        } catch { return ["openError": clean("\(error)", url)] }
         let d: DatasetDescriptor
         do { d = try await reader.discoverPrimaryDataset() } catch { return ["discoverError": clean("\(error)", url)] }
         out["path"] = d.datasetPath; out["shape"] = d.shape; out["dtype"] = d.dtypeDescription

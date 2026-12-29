@@ -182,7 +182,7 @@ extension AppState {
         switch content {
         case .none: return false
         case .msa:
-            do { openSpectrumImage(try FileRouting.spectrumImage(msaPath: path)) } catch { present(error) }
+            do { openSpectrumImage(try FileRouting.spectrumImage(msaPath: path)) } catch { presentOpenFailure(error) }
             return true
         case .veloxSpectrum(let image, let liveTime, let realTime):
             openSpectrumImage(image)
@@ -224,7 +224,7 @@ extension AppState {
             openSpectrumImage(image)
         } catch {
             guard datasetSession.owns(load) else { return true }
-            if load.isCancelled { statusText = "Load cancelled" } else { present(error) }
+            if load.isCancelled { statusText = "Load cancelled" } else { presentOpenFailure(error) }
         }
         return true
     }

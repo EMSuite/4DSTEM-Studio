@@ -144,6 +144,18 @@ package struct CalibrationReadinessReport: Equatable, Sendable {
     /// ptychography names a measured one by the same measure (`AppState.ptychographyExpectedRadiusOffer`, #587).
     package static let typedProbeRadiusTolerance = 0.2
 
+    /// The beam's radius at half maximum, offered where the radius in force is more than 20 % off it and more than one pixel
+    /// (#611): beams of 2 to 4 px differ by up to 0.5 px between the two measures, below what the pixels resolve. nil for a typed
+    /// radius, which is the person's choice (a session does not say that one was typed, so there it is judged again), and where the
+    /// origin's own fit does not hold (a scatter wider than the beam, a beam stop): the profile is then not the beam's.
+    package static func probeRadiusOffer(calibration: Calibration, provenance: CalibrationProvenance) -> Float? {
+        guard provenance.probe != .manual, calibration.originFitIsSane,
+              let half = provenance.probeHalfMaximum, half.isFinite, half > 0,
+              let radius = calibration.probeRadius, radius.isFinite, radius > 0,
+              abs(radius - half) > 1, abs(Double(radius) / Double(half) - 1) > typedProbeRadiusTolerance else { return nil }
+        return half
+    }
+
     package static func make(
         calibration: Calibration,
         provenance: CalibrationProvenance,
@@ -240,6 +252,16 @@ package struct CalibrationReadinessReport: Equatable, Sendable {
                     probeFlag = "typed probe radius \(percent) % off the \(expectedText) px the optics imply"
                 }
             }
+        }
+
+        // The beam's own profile disagrees with the radius in force (#611): the row names both, and its button takes the other one.
+        if let half = probeRadiusOffer(calibration: calibration, provenance: provenance), let radius = calibration.probeRadius {
+            let halfText = CalibrationUnitConversion.displayNumber(Double(half), digits: 3, locale: locale)
+            originDetail += " · At half maximum the beam's radius is \(halfText)\u{00A0}px: check which one fits the beam ("
+                + (radius > half ? "strong disks or a bright background around it can make the probe radius too large)"
+                    : "uneven brightness in it can make the probe radius too small)")
+            let radiusText = CalibrationUnitConversion.displayNumber(Double(radius), digits: 3, locale: locale)
+            probeFlag = "probe radius \(radiusText) px, but \(halfText) px at half maximum"
         }
 
         let flags = [originFlagged ? "centre of mass scattered; use Origin from Bragg Peaks" : nil, probeFlag].compactMap { $0 }

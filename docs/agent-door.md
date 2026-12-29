@@ -272,6 +272,10 @@ result's display `orientation` (0, 90, 180, 270) and `mirrored` (display only, n
 - **Side effects in the answer (#515).** `set_probe_radius` answers `changed_disk_settings` (each setting the radius moved, with
   `from` and `to`), and a synthetic kernel's rebuild is a run with its own `run_id`; `build_probe_kernel`'s changes are in
   `operation.last_run`, as every run's are.
+- **A second probe radius (#611).** `calibration.probe_radius_half_maximum_px` in `get_window` is the beam's radius at half
+  maximum around the origin in force, null until a mean pattern and an origin exist. The Origin & probe item is flagged where it and a
+  `probe_radius_px` that was not typed disagree by more than 20 % and one pixel, as long as the origin's own fit holds;
+  `set_probe_radius` takes it, as the row's button does.
 - **A deeper Agent folder (#515).** `list_agent_folder` names the folder's `absolute_path` and takes `path` (one subfolder),
   `pattern` (a shell glob on the file name, or on the whole path when it holds a `/`), `offset` and `limit`; `total` counts
   every match and `more` says a next page exists. Every save name may hold sub-folders (`maps/run 1/strain`): each part follows

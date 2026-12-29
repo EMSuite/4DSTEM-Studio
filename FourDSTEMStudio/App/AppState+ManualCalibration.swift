@@ -100,6 +100,7 @@ extension AppState {
             aperture.centerX = parked.x
             aperture.centerY = parked.y
         }
+        measureProbeHalfMaximum()
         phaseContrast.parallaxPreprocess = nil
         phaseContrast.parallaxAlignment = nil
         let restored = superseded?.provenance ?? parked?.provenance
@@ -174,6 +175,7 @@ extension AppState {
         calibrationSession.calibration.recordedOriginX = x
         calibrationSession.calibration.recordedOriginY = y
         calibrationSession.calibration.originProvenance = .manual
+        measureProbeHalfMaximum()
         // With or without a fit to displace (#568): the session's record is what tells a reopen that this centre is no measurement.
         recordOriginSetAsideRun()
         phaseContrast.parallaxPreprocess = nil

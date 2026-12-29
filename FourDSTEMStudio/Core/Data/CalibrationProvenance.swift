@@ -93,6 +93,10 @@ package nonisolated struct CalibrationProvenance: Equatable, Sendable {
     /// Why the origin run stored no probe radius (mac4DSTEM#203: several disks as bright as the beam). Shown on the
     /// Origin & probe row only while no probe radius is set; a typed, restored or measured radius needs no clearing.
     package var probeNotMeasuredNote: String?
+    /// The beam's radius at half maximum on the mean pattern, around the origin in force (`ProbeHalfMaximum`, #611): a second measure
+    /// beside the stored radius, which `CalibrationReadinessReport.probeRadiusOffer` compares with it. nil until a mean pattern and
+    /// an origin exist; `AppState.measureProbeHalfMaximum` renews it with either.
+    package var probeHalfMaximum: Float?
     /// The last Calibrate Origin ran on a spot pattern (several disks as bright as the beam), where the centre of mass follows
     /// the spots and not the beam. The Origin & probe row then points to "Origin from Bragg Peaks"; that run clears it.
     package var suggestsOriginFromBraggPeaks = false

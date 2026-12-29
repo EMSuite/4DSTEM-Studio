@@ -258,6 +258,8 @@ extension AppState {
             "qr_rotation_deg": AgentJSON.number(calibration.rotationRad.map { RQRotationConvention.displayDegrees(fromApp: $0) }),   // py4DSTEM's sign, as the screen and the log (ADR 040)
             "qr_flip": calibration.rotationRad == nil ? NSNull() : (calibration.transposeQR ?? false) as Any,   // py4DSTEM's QR_flip (#275)
             "probe_radius_px": AgentJSON.number(calibration.probeRadius),
+            // The beam's radius at half maximum (#611); the Origin & probe item is flagged when the two disagree.
+            "probe_radius_half_maximum_px": AgentJSON.number(calibrationSession.provenance.probeHalfMaximum),
             "accelerating_voltage_kv": AgentJSON.number(calibrationSession.acceleratingVoltage),
             "convergence_semiangle_mrad": AgentJSON.number(calibrationSession.convergenceSemiAngleMrad),
             // The probe radius the optics imply (#511); null until the convergence angle, voltage and Q scale are all known.

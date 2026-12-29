@@ -44,7 +44,7 @@ package nonisolated enum CompanionFolder {
             guard let raw = empadRawFile(named: url), raw.deletingPathExtension().lastPathComponent != url.deletingPathExtension().lastPathComponent,
                   FileManager.default.fileExists(atPath: raw.path), !canOpen(raw.path) else { return nil }
             return Need(description: "the EMPAD header of \(raw.lastPathComponent)", folder: url.deletingLastPathComponent())
-        case "h5", "hdf5":
+        case "h5", "hdf5", "emd":
             guard files(readWith: url).contains(where: { FileManager.default.fileExists(atPath: $0.path) && !canOpen($0.path) }) else { return nil }
             return Need(description: "the master file of a DECTRIS ARINA scan (the patterns are in its _data_ files)", folder: url.deletingLastPathComponent())
         case "mrc":
@@ -77,14 +77,13 @@ package nonisolated enum CompanionFolder {
         case "raw":
             let xml = stem.appendingPathExtension("xml")
             return [xml] + files(readWith: xml)
-        case "h5", "hdf5":
+        case "h5", "hdf5", "emd":
             // The detector names it scan_master.h5; renamed, it is known by its content, as the readers know it.
-            let name = url.lastPathComponent, end = "_master.h5", isNamedMaster = name.lowercased().hasSuffix(end)
-            let data = arinaDataFiles(named: url, ofAnyFile: isNamedMaster)
+            let name = url.lastPathComponent, data = arinaDataFiles(named: url, ofAnyFile: name.lowercased().hasSuffix("_master.h5"))
             guard !data.isEmpty else { return [] }                       // it holds its own patterns, or is no such scan
-            // A scan step may be in `scan.h5` beside `scan_master.h5`; no file names it, so without one the name is free for an export.
-            let step = isNamedMaster ? folder.appendingPathComponent("\(name.dropLast(end.count)).h5") : nil
-            return data.map(folder.appendingPathComponent) + [step].compactMap { $0 }.filter { FileManager.default.fileExists(atPath: $0.path) }
+            // The reader takes a scan step from `scan.h5` beside `scan_master.h5`; no file names it, so without one the name is free for an export.
+            let step = folder.appendingPathComponent(name.replacingOccurrences(of: "_master.h5", with: "") + ".h5")
+            return data.map(folder.appendingPathComponent) + (FileManager.default.fileExists(atPath: step.path) ? [step] : [])
         case "mrc":
             return [DEMovieReader.infoFile(ofMovie: url.path), DEMovieReader.positionsFile(ofMovie: url.path)].compactMap { $0 }.map { URL(fileURLWithPath: $0) }
         default:
@@ -109,6 +108,8 @@ package nonisolated enum CompanionFolder {
 
     /// The data files an ARINA master names. HDF5 keeps the name of a linked file as plain text between two zero bytes: they are found
     /// by it, before the HDF5 library may open the file. Without `ofAnyFile` a file that is no master by its content names none.
+    /// The detector's names end in .h5. A master that names a file not found here is not opened (`DetectorScanReader.arinaScan`), so that
+    /// no scan is read from a file which an export could replace or an agent could follow out of its folder.
     package static func arinaDataFiles(named master: URL, ofAnyFile: Bool = true) -> [String] {
         // The largest public master is 8 MB; a file far above that holds more than names.
         let most = 64 << 20

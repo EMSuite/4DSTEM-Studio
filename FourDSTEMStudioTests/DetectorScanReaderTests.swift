@@ -215,6 +215,41 @@ final class DetectorScanReaderTests: XCTestCase {
         XCTAssertEqual(route("wide_data_000002.h5"), .hdf5)
     }
 
+    /// `wide_master.h5` in the test's folder with `old` in its bytes changed to `new`.
+    private func changeMaster(_ old: Data, to new: Data) throws {
+        let master = directory.appendingPathComponent("wide_master.h5")
+        var bytes = try Data(contentsOf: master)
+        let at = try XCTUnwrap(bytes.range(of: old))
+        XCTAssertEqual(old.count, new.count)
+        XCTAssertNil(bytes.range(of: old, in: at.upperBound..<bytes.endIndex), "one place only")
+        bytes.replaceSubrange(at, with: new)
+        try bytes.write(to: master)
+    }
+
+    /// An interrupted copy, and a master whose rows and columns fit no scan of its patterns: the master is refused, so the files that are
+    /// whole open by themselves. Mutation: point to every master that states rows and columns - red.
+    func testAWholeDataFileOpensWhereItsMasterIsRefused() throws {
+        let files = ["wide_master.h5", "wide_data_000001.h5", "wide_data_000002.h5"], master = directory.appendingPathComponent("wide_master.h5").path
+        func route() -> OpenRoute { FileRouting.route(path: directory.appendingPathComponent("wide_data_000001.h5").path) }
+        try copy(files)
+        let second = directory.appendingPathComponent("wide_data_000002.h5")
+        try Data(contentsOf: second).prefix(700).write(to: second)
+        XCTAssertTrue(refusal(ofMaster: master).contains("is not complete"))
+        XCTAssertEqual(route(), .hdf5)
+        for name in files { try FileManager.default.removeItem(at: directory.appendingPathComponent(name)) }
+
+        func stated(_ rows: Int64, _ columns: Int64) -> Data {
+            [rows, columns].reduce(into: Data()) { data, number in withUnsafeBytes(of: number.littleEndian) { data.append(contentsOf: $0) } }
+        }
+        for (rows, columns) in [(0, 0), (1, 1), (3, 3)] as [(Int64, Int64)] {
+            try copy(files)
+            try changeMaster(stated(3, 4), to: stated(rows, columns))
+            XCTAssertNotEqual(refusal(ofMaster: master), "it opened", "\(rows) x \(columns)")
+            XCTAssertEqual(route(), .hdf5, "\(rows) x \(columns)")
+            for name in files { try FileManager.default.removeItem(at: directory.appendingPathComponent(name)) }
+        }
+    }
+
     /// The files an export may not replace and an agent may not follow out of its folder.
     /// Mutation: leave out a kind, or the ones that are not there - red.
     func testTheFilesAScanIsReadWithAreKnown() throws {
@@ -233,6 +268,32 @@ final class DetectorScanReaderTests: XCTestCase {
         let named = CompanionFolder.files(readWith: directory.appendingPathComponent("scan.raw")).map { $0.path.replacingOccurrences(of: directory.deletingLastPathComponent().path, with: "") }
         XCTAssertEqual(named, ["scan.xml", "scan_x4_y4.raw"].map { "/\(directory.lastPathComponent)/\($0)" } + ["/elsewhere/scan_x4_y4.raw"])
         XCTAssertEqual(names("scan.dm4"), [])
+    }
+
+    /// The kit takes a master called `.emd` too. Mutation: look into `.h5` and `.hdf5` files only - red.
+    func testTheFilesOfAMasterCalledEmdAreKnown() throws {
+        try copy(["wide_master.h5", "wide_data_000001.h5", "wide_data_000002.h5"])
+        let master = directory.appendingPathComponent("wide.emd"), data = directory.appendingPathComponent("wide_data_000001.h5")
+        try FileManager.default.moveItem(at: directory.appendingPathComponent("wide_master.h5"), to: master)
+        XCTAssertEqual(FileRouting.route(path: master.path), .arina)
+        _ = try DetectorScanReader(arinaMaster: master.path)
+        XCTAssertTrue(CompanionFolder.isRead(data, with: master))
+        XCTAssertNil(CompanionFolder.need(for: master))
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: data.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: data.path) }
+        XCTAssertNotNil(CompanionFolder.need(for: master))
+    }
+
+    /// A master that names a file by which no export and no agent's open would know it: not opened. Its other files open by themselves.
+    /// Mutation: open whatever the kit reads - red.
+    func testAMasterThatNamesAFileOfAnotherKindIsRefused() throws {
+        try copy(["wide_master.h5", "wide_data_000001.h5"])
+        try FileManager.default.copyItem(at: fixtures.appendingPathComponent("wide_data_000002.h5"), to: directory.appendingPathComponent("wide_data_00002.dat"))
+        try changeMaster(Data("wide_data_000002.h5\0".utf8), to: Data("wide_data_00002.dat\0".utf8))
+        XCTAssertEqual(refusal(ofMaster: directory.appendingPathComponent("wide_master.h5").path),
+                       "wide_master.h5 names wide_data_00002.dat as a file of its scan. \(AppName.display) opens a scan whose data files have the names the "
+                           + "detector gives them, such as scan_data_000001.h5.")
+        XCTAssertEqual(FileRouting.route(path: directory.appendingPathComponent("wide_data_000001.h5").path), .hdf5)
     }
 
     /// What the HDF5 layer cannot read is said with the scan's name and what to do, without the folders above it.

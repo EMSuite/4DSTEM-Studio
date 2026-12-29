@@ -71,7 +71,7 @@ package nonisolated enum FileRouting {
         // FormatoKit 0.19 names HyperSpy's .hspy (it sniffed as unknown and reached the HDF5 reader by its signature): the same route.
         case .hdf5, .veloxEMD, .hyperSpy:
             if let master = arinaMaster(ofDataFile: path) {
-                return .refused("\(name) holds a part of a DECTRIS ARINA scan. Open \(master) beside it, which reads all parts.")
+                return .refused("\(name) holds one part of a DECTRIS ARINA scan. The whole scan is read from its master file: open \(master).")
             }
             return .hdf5
         case .arina: return .arina

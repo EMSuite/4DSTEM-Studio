@@ -11,9 +11,9 @@
 	     after the change by reading the BUILT Info.plist, not assumed.
 
 	     The extensions mirror `ContentView.datasetTypes` exactly, minus
-	     `raw` and `xml`: those are too generic to claim, and declaring them
-	     would put mac4DSTEM in the Open With menu of every XML file on the
-	     machine. LSHandlerRank Alternate throughout — the app never takes a
+	     `raw`, `xml` and `mrc`: those are too generic to claim, and declaring
+	     them would put mac4DSTEM in the Open With menu of every XML file and
+	     every MRC image on the machine. LSHandlerRank Alternate throughout — the app never takes a
 	     format away from whatever already owns it. Until 2026-09-09 no
 	     document type was declared at all, so a .h5 could not be opened by
 	     double-click, the app was absent from Open With, and the window had

@@ -16,7 +16,7 @@ package nonisolated struct DatasetDescriptor: Identifiable, Hashable {
     package let shape: [Int]
     /// e.g. "float32", "float64", "uint16".
     package let dtypeDescription: String
-    /// Chunk dimensions if the dataset is chunked, else nil for contiguous data.
+    /// Chunk dimensions if the dataset is chunked, empty when its reader does not say them, nil for contiguous data.
     package let chunkShape: [Int]?
     /// Rank of the dataset AS STORED. `H5Reader.describe` promotes a rank-3
     /// dataset to one scan row, so `shape.count` is 4 either way; discovery

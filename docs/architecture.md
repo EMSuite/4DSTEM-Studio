@@ -390,8 +390,10 @@ deadlock and never held across an `await`. The HDF5, SZ and AEC binaries are For
 - No non-Metal fallback; `MetalEngine` (EMSuiteUI) fails fatally without a device.
 - R–Q rotation has an inherent 180° ambiguity (Flip 180° in Calibration).
 - The MIB and EMPAD readers are less tested than the EMD and DM ones: no real vendor acquisition is in the fixtures.
-- An ARINA scan whose files do not state its shape opens as a square, or not at all when its patterns make none; the app
-  cannot ask for the shape yet (#582). Flat field and the detector's own binning are not applied.
+- An ARINA scan whose files do not state its shape opens with one line for each trigger of the detector, else as a square, and says
+  so. It does not open when its patterns make neither; the app cannot ask for the shape yet (#582). A scan without its last data files
+  opens with zeros there and names them, when the detector stored the shape or the triggers give it. Flat field and the detector's own
+  binning are not applied.
 - A blockfile's detector pixel is in centimetres on the camera, so its reciprocal pixel size has to be calibrated.
 - A `.npy` states its dimensions and nothing else: every pixel size has to be typed or calibrated, and a stack of patterns opens
   as a square, or as one line when its count makes none, and says so. The app cannot ask for the shape yet (#582).

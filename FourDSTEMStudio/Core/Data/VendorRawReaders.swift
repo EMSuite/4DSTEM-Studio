@@ -82,6 +82,8 @@ nonisolated func vendorStoredSlab(
     start += [cropY, cropX]; count += [height, width]
     do {
         return try array.read(start: start, count: count)
+    } catch is FormatoCancelled {
+        throw CancellationError()   // no fault of the file: nobody waits for the pixels any more
     } catch {
         throw refusal(error, path)
     }

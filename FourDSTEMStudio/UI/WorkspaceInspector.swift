@@ -246,7 +246,7 @@ struct DatasetInfoSections: View {
             InspectorValueRow("dtype", descriptor.dtypeDescription, mono: true)
             InspectorValueRow(
                 "Chunks",
-                descriptor.chunkShape.map { $0.map(String.init).joined(separator: " x ") } ?? "contiguous",
+                descriptor.chunkShape.map { $0.isEmpty ? "size not stated" : $0.map(String.init).joined(separator: " x ") } ?? "contiguous",
                 mono: true
             )
             InspectorValueRow("Size as float32", displayByteString(descriptor.byteCountAsFloat32))

@@ -40,7 +40,8 @@ package actor DetectorScanReader: FourDDataSource {
     package init(arinaMaster path: String, liveness injected: MappingLiveness? = nil) throws {
         let watch = try injected ?? vendorLiveness(path: path)
         let scan: ArinaReader
-        do { scan = try ArinaReader(path: path) } catch { throw Self.refusal(error, path: path) }
+        // A stopped scan may never have written the last files its master names. They read as 0 and the note names them.
+        do { scan = try ArinaReader(path: path, opensWithoutLastFiles: true) } catch { throw Self.refusal(error, path: path) }
         let shape = scan.signal.array.shape, positions = shape[0] * shape[1]
         var notes: [String] = []
         switch scan.scanSource {
@@ -50,14 +51,20 @@ package actor DetectorScanReader: FourDDataSource {
             notes.append("The file does not state the scan's shape: it was read as \(shape[0]) lines of \(shape[1]), one line for each trigger of the detector.")
         case .detector, .given: break
         }
-        if scan.storedPatterns < positions {
+        if !scan.missingFiles.isEmpty {
+            notes.append("\(Self.listed(scan.missingFiles)) cannot be found beside the master file: the scan was stopped, or not all of its "
+                + "files were copied. " + (scan.storedPatterns < positions
+                    ? "Only \(scan.storedPatterns) of its \(positions) patterns are there: the missing ones read as 0."
+                    : "Lines of the scan can be missing."))
+        } else if scan.storedPatterns < positions {
             notes.append("The scan was stopped after \(scan.storedPatterns) of its \(positions) patterns: the missing ones read as 0.")
         }
         if !scan.maskedPixels.isEmpty {
             notes.append("The detector masks \(scan.maskedPixels.count) of its pixels: where they hold no count they read as 0.")
         }
         let folder = URL(fileURLWithPath: path).deletingLastPathComponent()
-        let files = [path] + ((try? ArinaReader.dataFileNames(path: path)) ?? []).map { folder.appendingPathComponent($0).path }
+        let files = [path] + ((try? ArinaReader.dataFileNames(path: path)) ?? []).filter { !scan.missingFiles.contains($0) }
+            .map { folder.appendingPathComponent($0).path }
         self.init(path: path, files: files, signal: scan.signal, datasetPath: "/entry/data", format: "ARINA",
                   // The detector writes one pattern per chunk.
                   chunkShape: [1, 1, shape[2], shape[3]], maskedPixels: scan.maskedPixels, liveness: watch, notes: notes)
@@ -141,7 +148,7 @@ package actor DetectorScanReader: FourDDataSource {
             name = chosen.name
         } catch { throw Self.refusal(error, path: path) }
         self.init(path: path, files: FileRouting.isFolderDataset(url) ? [] : [path], signal: signal, datasetPath: "/Experiments/\(name)/data",
-                  format: "HyperSpy", chunkShape: nil, maskedPixels: [], liveness: watch, notes: notes,
+                  format: "HyperSpy", chunkShape: [], maskedPixels: [], liveness: watch, notes: notes,
                   pixel: { H5Reader.hyperSpyPixel(scale: $0.scale, units: $0.units, isScan: $1) })
     }
 
@@ -182,21 +189,36 @@ package actor DetectorScanReader: FourDDataSource {
                                        openingNote: notes.isEmpty ? nil : notes.joined(separator: " "))
     }
 
-    /// The scan readers' sentences stand as they are: they name the file and what to do. The HDF5 layer's name an operation and
-    /// not the file: those are worded here.
+    /// The scan readers' sentences stand as they are, with the app named where they name the kit. Worded here: what the app cannot do
+    /// yet, and the HDF5 layer's, which name an operation and not the file.
     private static func refusal(_ error: Error, path: String) -> VendorRawError {
         let name = displayFileName(path)
         switch error {
         case let error as VendorRawError: return error
+        case ArinaError.unknownScan(let patterns):
+            return .refused("\(name) does not state the scan's rows and columns, and its \(patterns) patterns make no square. "
+                + "\(AppName.display) cannot open such a scan yet.")
+        case ArinaError.missingDataFiles(let names):
+            return .refused("\(listed(names)) cannot be found beside \(name). Keep all files of the scan in one folder. "
+                + "A scan that was stopped opens without its last files only when the detector stored its rows and columns.")
         case HDF5FileError.library: return .refused(error.localizedDescription)
         case HDF5FileError.notPermitted:
-            return .refused("\(AppName.display) may not read one of the files of \(name). Allow access to their folder, or copy the scan to a folder of your own.")
+            return .refused("\(AppName.display) may not read one of the files of \(name). Open it again and allow its folder when asked. "
+                + "If nothing is asked, change the files' permissions in the Finder (File > Get Info).")
         case HDF5FileError.cannotOpen:
             return .refused("One of the files of \(name) is not complete or not an HDF5 file. Copy all files of the scan again.")
         case is HDF5FileError:
             return .refused("The files of \(name) are damaged and cannot be read. Copy all files of the scan again.")
-        default: return .refused(error.localizedDescription)
+        default: return .refused(error.localizedDescription.replacingOccurrences(of: "FormatoKit", with: AppName.display))
         }
+    }
+
+    /// "a.h5", "a.h5 and b.h5", "a.h5, b.h5, c.h5 and 4 more"
+    private static func listed(_ names: [String]) -> String {
+        let rest = names.count > 3 ? ["\(names.count - 3) more"] : []
+        let all = names.prefix(3) + rest
+        guard let last = all.last, all.count > 1 else { return all.joined() }
+        return all.dropLast().joined(separator: ", ") + " and " + last
     }
 
     /// "3 x 4 x 16 x 16"

@@ -114,8 +114,21 @@ final class AgentDoorFolderTests: XCTestCase {
         let files = try XCTUnwrap((try JSONSerialization.jsonObject(with: Data(listed.text.utf8)) as? [String: Any])?["files"] as? [[String: Any]])
         XCTAssertEqual(files.compactMap { $0["path"] as? String }, ["sub/b.h5", "sub/scan.zspy"])
         XCTAssertTrue(files.last?["bytes"] is NSNull, "\(files)")
-        XCTAssertTrue(FileRouting.isFolderDataset(root.appendingPathComponent("sub/scan.zspy")))
-        XCTAssertFalse(FileRouting.isFolderDataset(root.appendingPathComponent("sub")))
+
+        let state = AppState()
+        door.enroll(state) { [weak state] in state?.agentSummary() ?? [:] }
+        door.runsAllowed = true
+        let part = try await call("open_file", ["path": "sub/scan.zspy/Experiments"])
+        XCTAssertTrue(part.refused, "a folder inside the store is no dataset")
+        let opened = try await call("open_file", ["path": "sub/scan.zspy"])
+        XCTAssertFalse(opened.refused, opened.text)
+        let answer = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(opened.text.utf8)) as? [String: Any])
+        XCTAssertEqual(answer["opening"] as? String, "sub/scan.zspy")
+        // The store holds no signal, so the open ends with a refusal of the reader's.
+        let run = try XCTUnwrap(answer["run_id"] as? Int)
+        for _ in 0..<500 where (state.agentFinishedRunID ?? 0) < run { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(state.agentFinishedRunID, run)
+        XCTAssertTrue(state.errorMessage?.contains("scan.zspy") == true, state.errorMessage ?? "no refusal")
     }
 
     /// #515: a save may name sub-folders inside the Agent folder; they are made, and one that leads out by a link is refused.

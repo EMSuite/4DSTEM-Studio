@@ -150,12 +150,51 @@ final class DetectorScanReaderTests: XCTestCase {
         }
     }
 
-    func testAMissingDataFileIsNamed() throws {
+    /// The master names every file that was planned; a stopped scan may never have written the last ones.
+    /// Mutation: refuse the scan, or say nothing about the files - red.
+    func testAScanWithoutItsLastFilesOpensAndNamesThem() async throws {
         try copy(["wide_master.h5", "wide_data_000001.h5"])
-        XCTAssertThrowsError(try DetectorScanReader(arinaMaster: directory.appendingPathComponent("wide_master.h5").path)) { error in
-            XCTAssertTrue(error is VendorRawError)
-            XCTAssertTrue(error.localizedDescription.hasPrefix("The patterns are in wide_data_000002.h5, which cannot be found"), error.localizedDescription)
+        let reader = try DetectorScanReader(arinaMaster: directory.appendingPathComponent("wide_master.h5").path)
+        let source = try await reader.discoverPrimaryDataset()
+        XCTAssertEqual(source.shape, [3, 4, 24, 40])
+        XCTAssertEqual(source.openingNote, "wide_data_000002.h5 cannot be found beside the master file: the scan was stopped, or not all of its files were "
+            + "copied. Only 7 of its 12 patterns are there: the missing ones read as 0. "
+            + "The detector masks 2 of its pixels: where they hold no count they read as 0.")
+        XCTAssertEqual(reader.fileByteCount, 19_744 + 9323, "the files that are there")
+        let tile = try await reader.readScanTile(LoadView(fullExtentOf: source), yRange: 0..<3).pixels, there = 7 * 24 * 40
+        XCTAssertEqual(Array(tile[..<there]), Array(plantedWide()[..<there]))
+        XCTAssertEqual(tile[there...].max(), 0)
+    }
+
+    private func refusal(ofMaster path: String) -> String {
+        do { _ = try DetectorScanReader(arinaMaster: path); return "it opened" } catch {
+            XCTAssertTrue(error is VendorRawError, "\(error)")
+            return error.localizedDescription
         }
+    }
+
+    /// Mutation: open a scan with a gap, or pass the kit's sentence through - red.
+    func testAMissingFirstDataFileIsNamed() throws {
+        try copy(["wide_master.h5", "wide_data_000002.h5"])
+        XCTAssertEqual(refusal(ofMaster: directory.appendingPathComponent("wide_master.h5").path),
+                       "wide_data_000001.h5 cannot be found beside wide_master.h5. Keep all files of the scan in one folder. "
+                           + "A scan that was stopped opens without its last files only when the detector stored its rows and columns.")
+    }
+
+    /// The master of wide without the scan's rows and columns: its 12 patterns make no square. The names of the two values are changed in
+    /// the file, so that nobody finds them.
+    /// Mutation: pass the kit's sentence through, which names neither the file nor what the app does with it - red.
+    func testAScanWithoutAShapeThatMakesNoSquareIsRefusedInPlainWords() throws {
+        try copy(["wide_master.h5", "wide_data_000001.h5", "wide_data_000002.h5"])
+        let master = directory.appendingPathComponent("wide_master.h5")
+        var bytes = try Data(contentsOf: master)
+        for name in ["n_slow", "n_fast"] {
+            let at = try XCTUnwrap(bytes.range(of: Data((name + "\0").utf8)))
+            bytes.replaceSubrange(at, with: Data((name.dropLast() + "_\0").utf8))
+        }
+        try bytes.write(to: master)
+        XCTAssertEqual(refusal(ofMaster: master.path), "wide_master.h5 does not state the scan's rows and columns, and its 12 patterns make no square. "
+            + "\(AppName.display) cannot open such a scan yet.")
     }
 
     /// What the HDF5 layer cannot read is said with the scan's name and what to do, without the folders above it.
@@ -163,15 +202,10 @@ final class DetectorScanReaderTests: XCTestCase {
     func testADamagedOrForbiddenDataFileIsSaidInPlainWords() throws {
         try copy(["wide_master.h5", "wide_data_000001.h5", "wide_data_000002.h5"])
         let master = directory.appendingPathComponent("wide_master.h5").path, data = directory.appendingPathComponent("wide_data_000002.h5")
-        func refusal() -> String {
-            do { _ = try DetectorScanReader(arinaMaster: master); return "it opened" } catch {
-                XCTAssertTrue(error is VendorRawError)
-                return error.localizedDescription
-            }
-        }
+        func refusal() -> String { self.refusal(ofMaster: master) }
         try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: data.path)
-        XCTAssertTrue(refusal().hasSuffix("may not read one of the files of wide_master.h5. Allow access to their folder, or copy the scan to a "
-            + "folder of your own."), refusal())
+        XCTAssertEqual(refusal(), "\(AppName.display) may not read one of the files of wide_master.h5. Open it again and allow its folder when asked. "
+            + "If nothing is asked, change the files' permissions in the Finder (File > Get Info).")
         try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: data.path)
         try Data(contentsOf: data).prefix(700).write(to: data)
         XCTAssertEqual(refusal(), "One of the files of wide_master.h5 is not complete or not an HDF5 file. Copy all files of the scan again.")
@@ -181,7 +215,7 @@ final class DetectorScanReaderTests: XCTestCase {
     func testTheMasterFileOpensAndADataFilePointsToIt() async throws {
         XCTAssertEqual(FileRouting.route(path: fixture("wide_master.h5")), .arina)
         guard case .refused(let why) = FileRouting.route(path: fixture("wide_data_000001.h5")) else { return XCTFail("a part of the scan is not a dataset") }
-        XCTAssertTrue(why.contains("Open wide_master.h5"), why)
+        XCTAssertTrue(why.contains("open wide_master.h5"), why)
         try copy(["wide_data_000001.h5"])
         XCTAssertEqual(FileRouting.route(path: directory.appendingPathComponent("wide_data_000001.h5").path), .hdf5, "no master beside it: any HDF5 file")
         let reader = try await AppState.makeReader(for: URL(fileURLWithPath: fixture("wide_master.h5")))
@@ -216,6 +250,16 @@ final class DetectorScanReaderTests: XCTestCase {
         try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: data.path)
         defer { try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: data.path) }
         XCTAssertNotNil(CompanionFolder.need(for: renamed))
+
+        // Renamed altogether it is known by its content, as the reader knows it; any other HDF5 file that names files is not.
+        let free = directory.appendingPathComponent("grain 3.h5"), foreign = directory.appendingPathComponent("foreign.h5")
+        try FileManager.default.moveItem(at: renamed, to: free)
+        XCTAssertNotNil(CompanionFolder.need(for: free))
+        XCTAssertEqual(FileRouting.route(path: free.path), .arina)
+        var bytes = try Data(contentsOf: free)
+        while let at = bytes.range(of: Data("detectorSpecific".utf8)) { bytes.replaceSubrange(at, with: Data("anotherInstrument".utf8.prefix(16))) }
+        try bytes.write(to: foreign)
+        XCTAssertNil(CompanionFolder.need(for: foreign))
 
         // A file of that name that points to no other file is no such scan: nobody is asked for anything.
         let other = directory.appendingPathComponent("square_data_master.h5")
@@ -312,6 +356,18 @@ final class DetectorScanReaderTests: XCTestCase {
         XCTAssertNil(calibration)
         let note = try await uneven.discoverPrimaryDataset().openingNote
         XCTAssertEqual(note, "The scan steps differ (2 nm along x, 3 nm along y): no scan step was taken from the file.")
+    }
+
+    /// Nobody waits for the pixels any more: that is no fault of the file, and no failure of the data's source.
+    /// Mutation: word the kit's cancellation as a refusal - red.
+    func testACancelledReadIsACancellationAndNoRefusal() async throws {
+        let path = try writeBlockfile("long.blo", rows: 20, columns: 20, side: 8, step: (1, 1))
+        let read = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            let reader = try DetectorScanReader(blockfile: path)
+            _ = try await reader.readScanTile(LoadView(fullExtentOf: try await reader.discoverPrimaryDataset()), yRange: 0..<20)
+        }
+        do { try await read.value; XCTFail("the read went on") } catch { XCTAssertTrue(error is CancellationError, "\(error)") }
     }
 
     func testAnotherDatasetsViewIsRefused() async throws {

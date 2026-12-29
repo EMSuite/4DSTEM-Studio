@@ -219,7 +219,6 @@ enum AgentDoorCoverage {
         "preview.\\(label.replacingOccurrences(of: \" \", with: \"\"))": .seen,
         "preview.summary": .seen,
         "reconstruct.stage.\\(number)": .tool("run_reconstruction_step"),
-        "result.compactControls": .tool("set_view"),   // its menu: quality field (show_quality_field), orientation, mirror
         "result.comparison": .tool("compare_results"),
         "result.comparison.clear": .tool("compare_results"),
         "result.comparison.colorbar.\\(rendered.id)": .seen,
@@ -241,7 +240,7 @@ enum AgentDoorCoverage {
         "result.scanMarkerHandle": .tool("select_scan_position"),
         "result.scanNavigator": .tool("get_scan_map"),
         "result.staleBadge": .seen,
-        "result.statusBadge": .seen,
+        "result.statusBadge": .seen,   // in a narrow pane its panel also holds what show_quality_field and set_view do
         "result.title": .seen,
         "result.viewOrientation": .tool("set_view"),
         "result.viewer": .tool("get_result_image"),

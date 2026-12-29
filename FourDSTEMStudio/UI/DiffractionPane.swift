@@ -31,7 +31,7 @@ enum PatternSourceLabel {
 /// The live CBED pane: the pattern at the selected scan position (or the ROI
 /// sum, or the mean/max pattern), with the aperture, disk and fit overlays.
 ///
-/// **Structure**, unchanged from the view this replaces: a compact single-line
+/// **Structure**, unchanged from the view this replaces: a compact
 /// header, a `GeometryReader` letterboxing the pattern with
 /// `LayoutPolicy.fitted(in:aspect:)`, the image and every overlay in ONE
 /// transformed container so SwiftUI maps hit-testing through the transform
@@ -74,14 +74,14 @@ struct DiffractionPane: View {
     }
 
     var body: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: 0) {
             header
             GeometryReader { geometry in
                 content(in: geometry.size)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .padding(8)
+        .padding([.horizontal, .bottom], 8)   // none on top: the header's 44 points hold it
         // `PaneSplit` hands a pane an explicit width rather than refusing
         // to go below its minimum the way `HSplitView` did, so the header
         // is compressible (`ViewThatFits`) and the clip is the backstop:
@@ -96,13 +96,13 @@ struct DiffractionPane: View {
         .onAppear { appState.paneZooms.pattern = zoomModel }   // lent to the agent door's set_view (#297)
     }
 
-    /// Everything here is single-line on purpose: a wrapping title or readout
-    /// changes the header's height, which moves the image below it. The title
-    /// yields first — the window title already names the task.
+    /// One height whatever it holds, so nothing here moves the image below it.
+    /// The title yields first — the window title already names the task.
     ///
     /// Two layouts, the first that fits wins (`PaneSplit` residual (a)): the
     /// full row, or — below the width its `.fixedSize()` controls need — the
-    /// title, the ROI badge and one overflow menu holding the same controls.
+    /// title, the ROI badge and one overflow menu holding the same controls. The
+    /// pointer's readout has the line under the title (as in `ResultPaneHeader`).
     /// Neither announces a minimum width upward, which is the constraint-loop
     /// rule (`open-items.md`).
     private var header: some View {
@@ -110,17 +110,14 @@ struct DiffractionPane: View {
             fullHeader
             compactHeader
         }
-        // One constant height for both panes' headers: the diffraction
-        // header's regular-size picker made it taller than the real-space
-        // one, so the two images, each centred below its header, sat a few
-        // points apart (observed on a real cube).
-        .frame(height: LayoutPolicy.paneHeaderHeight)
+        .paneHeaderFrame()
     }
 
     private var title: some View {
         Text("Diffraction (CBED)")
             .font(.headline)
             .lineLimit(1)
+            .minimumScaleFactor(0.85)   // beside both badges and the menu in the narrowest window
             .layoutPriority(-1)
     }
 
@@ -145,7 +142,7 @@ struct DiffractionPane: View {
     }
 
     /// The pane's zoom, once it is not 1×: a zoom nobody can see is just confusing, and View > Zoom changes it without a gesture
-    /// to show it (as `RealSpacePane.zoomModeBadge`).
+    /// to show it (as `RealSpacePane.marks`).
     @ViewBuilder
     private var zoomBadge: some View {
         if let text = ZoomPan.badgeText(zoom: zp.effectiveZoom),
@@ -160,24 +157,22 @@ struct DiffractionPane: View {
         }
     }
 
-    /// The header's flexible gap, which also holds the pointer readout. The readout is an OVERLAY of the gap, so it adds nothing
-    /// to the header's ideal width: which of the two header layouts fits never depends on the pointer, and moving into the pane
-    /// cannot collapse the controls into the overflow menu. It takes whatever the controls leave, shortening (and finally
-    /// disappearing) rather than truncating a number.
-    private var readoutSlot: some View {
-        Color.clear
-            .frame(minWidth: 8, idealWidth: 8, maxWidth: .infinity)
-            .overlay(alignment: .trailing) { DiffractionCursorReadout(model: cursor) }
-            .allowsHitTesting(false)
+    private var headerText: some View {
+        PaneHeaderText {
+            title
+            roiSumBadge
+            zoomBadge
+        } second: {
+            DiffractionCursorReadout(model: cursor, size: appState.displayedPattern.map { "\($0.qx) × \($0.qy)" })
+        } reserve: {
+            Text(verbatim: " ")
+        }
     }
 
     private var compactHeader: some View {
         @Bindable var appState = appState
         return HStack {
-            title
-            roiSumBadge
-            zoomBadge
-            readoutSlot
+            headerText
             if appState.meanPattern != nil || appState.fitOverlays.isAvailable
                 || claimedDisksAvailable {
                 Menu {
@@ -196,11 +191,11 @@ struct DiffractionPane: View {
                         Toggle("Show claimed disks", isOn: $showClaimedDisks)
                     }
                 } label: {
-                    Image(systemName: "ellipsis.circle")
+                    Image(systemName: "ellipsis.circle").paneHeaderTarget()
                 }
                 .menuStyle(.button)
-                .buttonStyle(.borderless)
-                .controlSize(.small)
+                .buttonStyle(.plain)
+                .menuIndicator(.hidden)
                 .fixedSize()
                 .help("Pattern source and overlay controls — the pane is too narrow to show them in the header")
                 .accessibilityLabel("Pattern display controls")
@@ -212,49 +207,22 @@ struct DiffractionPane: View {
     private var fullHeader: some View {
         @Bindable var appState = appState
         return HStack {
-            title
-            roiSumBadge
-            zoomBadge
-
-            readoutSlot
+            headerText
 
             // Mean/max become meaningful once calibration computes them.
-            if appState.meanPattern != nil {
-                Picker("Pattern source", selection: $appState.patternDisplayMode) {
-                    ForEach(PatternDisplayMode.allCases) { mode in
-                        Text(mode.rawValue).tag(mode)
-                    }
-                }
-                .labelsHidden()
-                .fixedSize()
-                .accessibilityIdentifier("pattern.displayMode")   // spoken name = the hidden title (a label would double it)
-            }
+            if appState.meanPattern != nil { PatternSourceMenu(selection: $appState.patternDisplayMode) }
 
             if appState.fitOverlays.isAvailable {
-                Toggle("Fit overlay", isOn: $appState.showFitOverlay)
-                    .toggleStyle(.switch)
+                TargetSwitch(title: "Fit overlay", isOn: $appState.showFitOverlay)
                     .controlSize(.small)
-                    .fixedSize()
-                    .accessibilityLabel("Fit overlay")
                     .help("Draw the fitted model (origin/ellipse, strain lattice, or matched template) over the pattern. In Prepare it also greys, in the real-space image, the scan positions the origin fit's robust trim excluded.")
             }
 
             if claimedDisksAvailable {
-                Toggle("Show claimed disks", isOn: $showClaimedDisks)
-                    .toggleStyle(.switch)
+                TargetSwitch(title: "Show claimed disks", isOn: $showClaimedDisks)
                     .controlSize(.small)
-                    .fixedSize()
-                    .accessibilityLabel("Show claimed disks")
                     .help("Ring each detected disk at this scan position in the colour of the phase that claimed it: the matrix, a precipitate phase, or unexplained.")
                     .accessibilityIdentifier("pattern.showClaimedDisks")
-            }
-
-            if let pattern = appState.displayedPattern {
-                Text("\(pattern.qx) × \(pattern.qy)")
-                    .help("Detector Qx × Qy — columns × rows.")
-                    .font(.caption.monospaced())
-                    .foregroundStyle(.secondary)
-                    .fixedSize()
             }
         }
     }
@@ -562,5 +530,32 @@ struct DiffractionPane: View {
                             pattern: DiffractionPattern) -> DiffractionPointerReadout.Sample? {
         guard let basis = readoutBasis(for: pattern) else { return nil }
         return DiffractionPointerReadout.sample(at: pixel, in: pattern, basis: basis)
+    }
+}
+
+/// Which pattern the pane shows. A menu and not a pop-up button, whose target is as low as it is drawn.
+struct PatternSourceMenu: View {
+    @Binding var selection: PatternDisplayMode
+
+    var body: some View {
+        Menu {
+            Picker("Pattern source", selection: $selection) {
+                ForEach(PatternDisplayMode.allCases) { Text($0.rawValue).tag($0) }
+            }
+            .pickerStyle(.inline)
+        } label: {
+            HStack(spacing: 4) {
+                Text(selection.rawValue)
+                Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+            }
+            .paneHeaderTarget()
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("Which pattern the pane shows: the one at the selected position, or the mean or maximum of the whole scan")
+        .accessibilityLabel("Pattern source, " + selection.rawValue)
+        .accessibilityIdentifier("pattern.displayMode")
     }
 }

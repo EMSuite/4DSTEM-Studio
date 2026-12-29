@@ -72,11 +72,11 @@ final class ResultPaneHeaderTests: XCTestCase {
         return abs(height(header(title: title).titleText) - free) < 0.5
     }
 
-    /// The longest names of the other rooms' maps.
+    /// The longest names the app words itself; a phase's own name can be longer.
     private static let longTitles = [
         "Select ACOM region · real-space reference", "Detector disagreement (unmatched peaks)",
         "Phase map (3 candidates, part of the scan)", "Parallax incoherent BF preview",
-        "Ptychography object amplitude · defocus -1234.5 Å"
+        "Ptychography object amplitude · defocus -1234.5 Å", "Orientation of Aluminium (FCC) (IPF-Z)"
     ]
 
     /// Mutation: the value back in the title's row, the status in words, a second control beside the symbol, or the title held to
@@ -117,6 +117,33 @@ final class ResultPaneHeaderTests: XCTestCase {
         XCTAssertLessThanOrEqual(warning + 8 + width(lines.minimal), column(in: narrow), "the value beside the warning at 1100 points")
         XCTAssertGreaterThanOrEqual(whole(header(title: "θ").compactRow).width, width(lines.short) + 44, "the layout keeps room for it")
         XCTAssertGreaterThanOrEqual(whole(header(title: "θ", words: "Quantitative").fullRow).width, width(lines.short) + 3 * 44)
+    }
+
+    /// The warning of an old map is what is left where it and the value do not both fit. Mutation: the value kept in its place - red.
+    func testTheWarningOfAnOldMapStaysUnderThePointer() {
+        let cursor = CursorSampleModel()
+        cursor.sample = Self.sample
+        let warning = whole(Text(earlier.words).font(.caption.weight(.semibold).monospacedDigit())).width
+        for marks in [[earlier], [earlier, zoomed]] {
+            let line = ResultPaneSecondLine(marks: marks, size: nil, showsDetectorAxes: false, cursor: cursor)
+            let drawn = NSHostingController(rootView: line).sizeThatFits(in: CGSize(width: warning + 8, height: 20)).width
+            XCTAssertEqual(drawn, warning, accuracy: 0.5, "\(marks.count) marks")
+        }
+    }
+
+    /// Pressing the quality switch leaves the layout, so the switch stays under the pointer. Mutation: room for the words shown
+    /// alone - red.
+    func testTheQualitySwitchKeepsTheLayout() {
+        func width(_ words: String, _ other: String) -> CGFloat {
+            var status = ResultPaneHeader.Status(words: words, symbol: "circle", color: .green, detail: "", spoken: "")
+            status.otherWords = other
+            return whole(ResultPaneHeader(
+                title: "Strain · ε_xx", status: status, marks: [], size: nil, units: "strain", showsDetectorAxes: false,
+                offersQualityField: true, offersOrientation: true, inspectsQualityField: .constant(false),
+                orientation: .constant(.identity), mirrored: .constant(false), cursor: CursorSampleModel()).fullRow).width
+        }
+        let field = "quality · fit residual (detector_px)"
+        XCTAssertEqual(width("Quantitative", field), width(field, "Quantitative"))
     }
 
     /// One height, 44 points, whatever the header holds, and all it holds fits in that: the picture under it stays where it is.

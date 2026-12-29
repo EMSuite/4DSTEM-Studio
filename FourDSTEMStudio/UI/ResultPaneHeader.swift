@@ -53,13 +53,16 @@ private struct PaneHeaderFrame: ViewModifier {
 /// Two layouts, the first that fits wins: the title with its status in words and the view controls beside it, or the title and one
 /// symbol that opens all of that. So the status is whole or a symbol, never a cut word.
 /// Which one fits never depends on the pointer or on a passing mark, and both are one height, so the picture under the header stays
-/// where it is. A title wider than the pane takes two smaller lines; one longer than that ends in "…", and the symbol's panel has it
-/// whole.
+/// where it is. A title wider than its room takes two smaller lines; one longer than that (a phase's own name from a CIF file) loses
+/// its middle, and the symbol's panel has it whole.
 struct ResultPaneHeader: View {
 
     /// The interpretation status of the picture, or the quality field that stands in for it.
     struct Status: Equatable {
         var words: String
+        /// What `words` turns into when the quality field is switched on or off. The full row keeps room for both, so the switch
+        /// does not go from under the pointer that pressed it.
+        var otherWords: String?
         var symbol: String
         var color: Color
         /// Why the status reads as it does.
@@ -152,7 +155,7 @@ struct ResultPaneHeader: View {
     var titleText: some View {
         ViewThatFits(in: .horizontal) {
             Text(title).font(.headline).lineLimit(1)
-            Text(title).font(Self.longTitleFont).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+            Text(title).font(Self.longTitleFont).lineLimit(2).truncationMode(.middle).fixedSize(horizontal: false, vertical: true)
         }
         .help(title)
         .accessibilityElement(children: .combine)
@@ -175,11 +178,13 @@ struct ResultPaneHeader: View {
             Button {
                 showsStatus = true
             } label: {
-                Text(status.words)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(status.color)
-                    .fixedSize()
-                    .paneHeaderTarget()
+                ZStack(alignment: .trailing) {
+                    if let other = status.otherWords { Text(other).hidden() }
+                    Text(status.words).foregroundStyle(status.color)
+                }
+                .font(.caption.weight(.semibold))
+                .fixedSize()
+                .paneHeaderTarget()
             }
             .buttonStyle(.plain)
             .popover(isPresented: $showsStatus, arrowEdge: .bottom) { panel(withControls: false) }

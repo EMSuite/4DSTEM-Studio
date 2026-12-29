@@ -872,18 +872,21 @@ struct RealSpacePane: View {
     /// The displayed result's interpretation status, or, while a quality field is being inspected, that field's name instead of a
     /// new label for the scientific result.
     private var status: ResultPaneHeader.Status? {
-        if let field = appState.displayedQualityField {
+        guard let product = appState.displayedProduct else { return nil }
+        let status = product.quantitativeStatus
+        let notes = appState.strainBadgeNotes
+        let words = ([status.rawValue.capitalized] + notes).joined(separator: " · ")
+        let fieldWords = product.qualityFields.first.map { "quality · \($0.name) (\($0.units))" }
+        if let field = appState.displayedQualityField, let fieldWords {
             return ResultPaneHeader.Status(
-                words: "quality · \(field.name) (\(field.units))", symbol: "magnifyingglass.circle", color: .gray,
+                words: fieldWords, otherWords: words, symbol: "magnifyingglass.circle", color: .gray,
                 detail: "The quality field paired with the result is shown, not the result itself.",
                 spoken: "Inspecting quality field \(field.name), units \(field.units)")
         }
-        guard let status = appState.displayedProduct?.quantitativeStatus else { return nil }
         let note = appState.displayedStatusNote
-        let notes = appState.strainBadgeNotes
-        let words = ([status.rawValue.capitalized] + notes).joined(separator: " · ")
         return ResultPaneHeader.Status(
-            words: words, symbol: Self.symbol(of: status, hasNotes: !notes.isEmpty), color: Self.color(of: status),
+            words: words, otherWords: fieldWords,
+            symbol: Self.symbol(of: status, hasNotes: !notes.isEmpty), color: Self.color(of: status),
             detail: note ?? "Interpretation status of the displayed result",
             spoken: "Interpretation status: \(words)" + (note.map { ". " + $0 } ?? ""))
     }

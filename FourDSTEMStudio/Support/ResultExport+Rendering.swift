@@ -153,13 +153,14 @@ struct FigureColorbar {
         return max(62, width(units), 19 + max(width(String(format: "%.4g", high)), width(String(format: "%.4g", low))))
     }
 
-    /// Draws into the current graphics context (y up): the strip in `bar`, the texts around it, the unit in the 17 pt under it.
+    /// Draws into the current graphics context (y up): the strip in `bar`, the texts around it, the unit in the 17 pt under it. The
+    /// strip and the swatch are in the map's own bytes (device RGB, as the map image is), so a colour reads the same in both.
     func draw(bar: NSRect, unitsWidth: CGFloat) {
         let lut = Colormaps.lutRGBA(colormap, count: 256)
         for index in 0..<256 {
             let (red, green, blue) = AppState.colorbarRowRGB(lut, fraction: Double(index) / 255, gamma: gamma)
             NSColor(
-                red: CGFloat(red) / 255, green: CGFloat(green) / 255,
+                deviceRed: CGFloat(red) / 255, green: CGFloat(green) / 255,
                 blue: CGFloat(blue) / 255, alpha: 1
             ).setFill()
             NSRect(x: bar.minX, y: bar.minY + CGFloat(index) / 256 * bar.height,
@@ -174,7 +175,7 @@ struct FigureColorbar {
         // support-export-07 (S22e): the on-screen views explain the gray no-data pixels; the burned figure travels without the app,
         // so it must carry the same legend — the swatch is the exact masked gray `applyColormap` renders (82,82,87).
         if masksNoData {
-            NSColor(calibratedRed: 82 / 255, green: 82 / 255, blue: 87 / 255, alpha: 1).setFill()
+            NSColor(deviceRed: 82 / 255, green: 82 / 255, blue: 87 / 255, alpha: 1).setFill()
             NSRect(x: bar.minX, y: bar.minY + bar.height + 5, width: 10, height: 10).fill()
             ("no data" as NSString).draw(
                 at: NSPoint(x: bar.minX + 14, y: bar.minY + bar.height + 3), withAttributes: Self.attributes)

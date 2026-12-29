@@ -6,8 +6,8 @@ import DSTEMSession
 #endif
 import ShellSpectroscopy
 
-/// The Results inspector's Figure section: several of the window's images in one labelled file, each with its scale bar and colour scale or legend, the detector
-/// outlined on the pattern and the regions on the EDX maps as the screen draws them. The file is a PNG or TIFF at 1x, 2x or 3x pixels, or
+/// The Results inspector's Figure section: several of the window's images in one labelled file, each with its scale bar, a scalar map with its colour scale and a categorical
+/// one with its legend, the detector outlined on the pattern and the regions on the EDX maps as the screen draws them. The file is a PNG or TIFF at 1x, 2x or 3x pixels, or
 /// a vector PDF, and leaves through SwiftUI's own export panel (`fileExporter`). The images offered are the window's own
 /// (`AppState.figureChoices`); the person's ticks sit over each image's default. The drawing is `FigureRendering`; this view only chooses.
 struct FigureExportSection: View {

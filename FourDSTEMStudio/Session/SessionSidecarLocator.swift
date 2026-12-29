@@ -255,10 +255,13 @@ package final class SessionSidecarLocator {
             // read as "no session recorded": the exact silent-full-extent
             // class this type's header exists to prevent, re-armed through
             // a new trigger (Gate D second reader). Unmounted keeps the
-            // key; the grant simply is not available right now.
+            // key; the grant simply is not available right now. iPadOS does
+            // not say which of the two it is, so there the key always stays.
+            #if os(macOS)
             if WorkspaceRecoveryStore.unmountedVolumeName(forBookmark: data) == nil {
                 defaults.removeObject(forKey: Self.bookmarkKey(path))
             }
+            #endif
             return nil
         }
     }

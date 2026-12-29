@@ -145,7 +145,9 @@ package nonisolated enum DetectorTraining {
     /// size from `host_statistics64(HOST_VM_INFO64)`. `os_proc_available_memory()` is unavailable on macOS.
     /// 0 when the kernel call fails, which admission then refuses. It is a system-wide reading taken once at
     /// the start of a run; C4b pairs it with a memory-pressure source that cancels a run under pressure.
+    /// iPadOS ends an app that passes its own limit however much the system has left, so there the reading is what the app may still claim.
     package static func availableMemoryBytes() -> Int {
+        #if os(macOS)
         var stats = vm_statistics64_data_t()
         var count = mach_msg_type_number_t(MemoryLayout<vm_statistics64_data_t>.size / MemoryLayout<integer_t>.size)
         let kr = withUnsafeMutablePointer(to: &stats) {
@@ -153,6 +155,9 @@ package nonisolated enum DetectorTraining {
         }
         guard kr == KERN_SUCCESS else { return 0 }
         return (Int(stats.free_count) + Int(stats.inactive_count)) * Int(getpagesize())
+        #else
+        return os_proc_available_memory()
+        #endif
     }
 
     /// `extraBytes`: memory the caller is about to hold beside the trainer's own (the training samples).

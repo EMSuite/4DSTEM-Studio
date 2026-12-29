@@ -268,6 +268,7 @@ if Context.environment["DSTEM_PACKAGE_TESTS"] != nil {
             "SessionReplayTests.swift",
             "ShellAssignmentTests.swift",
             "SidecarAttributeGuardTests.swift",
+            "SidecarRecognitionTests.swift",
             "SidecarRelocationTests.swift",
             "SidecarSourceStampTests.swift",
             "SpectroQuantFixtures.swift",

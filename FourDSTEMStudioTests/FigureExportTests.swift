@@ -326,7 +326,7 @@ final class FigureExportTests: XCTestCase {
     // MARK: the window's panels
 
     private func windowWithPatternAndResult() -> AppState {
-        let state = AppState()
+        let state = AppState(preferences: AppPreferences(defaults: MemoryDefaults()))
         state.publishProduct(kind: "virtual_annulus", displayName: "Virtual image", valueUnits: "intensity",
                              payload: .scalar(FloatImage(width: 12, height: 10, pixels: (0..<120).map(Float.init))))
         state.currentPattern = DiffractionPattern(qy: 32, qx: 32, pixels: [Float](repeating: 5, count: 1024))   // flat: no yellow of its own under the viridis colormap

@@ -180,9 +180,9 @@ package struct CalibrationReadinessReport: Equatable, Sendable {
             // which is the reader who would otherwise over-trust it — the
             // owner's §6a decision, 2026-08-28. Shown whether the fit passed or
             // failed. The RMS is over ALL positions (`judgedOriginResidual`), the excluded ones too, and the row says so (#575).
-            // A fit over a chosen region says how many positions it stands on, always (#452).
-            let region = calibration.origin?.fitRegionCount
-            let positions = region.map { "the \($0) positions of the chosen region" } ?? "all positions"
+            // A fit over the ROI says how many positions it stands on, always (#452).
+            let region = calibration.origin?.regionFit
+            let positions = region.map { "the ROI's \($0.positions) positions" } ?? "all positions"
             if let excluded = calibration.origin?.excludedFraction,
                excluded > Calibration.excludedFractionDisclosureFloor {
                 originDetail += " over " + positions
@@ -192,6 +192,12 @@ package struct CalibrationReadinessReport: Equatable, Sendable {
             }
             if !calibration.originResidualIsAcceptable {
                 originDetail += " (exceeds probe radius; recalibrate before quantitative use)"
+            }
+            if let region {
+                originDetail += " · Uncertain by up to\u{00A0}"
+                    + "\(CalibrationUnitConversion.displayNumber(Double(region.largestError), digits: 3, locale: locale))\u{00A0}px"
+                    + (calibration.originRegionReachIsAcceptable
+                        ? " over the scan" : " far from the ROI (exceeds probe radius; make the ROI larger)")
             }
         }
         if !calibration.originWindowPullIsAcceptable, let bound = calibration.origin?.windowPullBoundPixels {

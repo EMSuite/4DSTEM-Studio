@@ -300,8 +300,11 @@ struct PrepareSettings: View {
                 }
             }
             if session.originFitScope == .selectedRegion {
-                InspectorNote("Fits the origin only over the \(appState.realSpaceShape.rawValue.lowercased()) ROI on the scan image and extends "
-                    + "it to the whole scan. Place it on vacuum, or where the beam is clear, and make it as large as you can.")
+                ScanRegionRows(appState: appState)
+                InspectorNote(appState.realSpaceShape == .point
+                    ? "One point fixes no origin surface. Choose a rectangle or a circle."
+                    : "Fits the origin only over the ROI on the scan image and extends it to the whole scan. Place it on vacuum, or where "
+                        + "the beam is clear, and make it as large as you can.")
             }
             InspectorRow("Origin method") {
                 Picker("Origin method", selection: $session.originMethod) {
@@ -394,14 +397,16 @@ struct PrepareSettings: View {
                     .accessibilityIdentifier("calibration.probeRadius")
                     .accessibilityValue(String(format: "%.1f", locale: .autoupdatingCurrent, radius))
             }
-            // The residual the GATE judged, over every scan position — one number for one decision.
+            // The residual the GATE judged, over every scan position the fit was asked to describe — one number for one decision.
             if let residual = calibration.judgedOriginResidual {
                 InspectorValueRow("Fit residual", String(format: "%.3f px RMS", locale: .autoupdatingCurrent, residual))
             }
-            if let origin = calibration.origin, let region = origin.fitRegionCount {
-                InspectorValueRow("Fitted over", "\(CalibrationUnitConversion.displayCount(region)) of "
-                    + "\(CalibrationUnitConversion.displayCount(origin.width * origin.height)) positions (ROI)")
-                    .help("The origin was measured on these scan positions only. Everywhere else it is the fitted surface, extended.")
+            if let fit = calibration.origin?.regionFit {
+                InspectorValueRow("Fitted over", "\(CalibrationUnitConversion.displayCount(fit.positions)) positions (ROI)")
+                    .help("The origin's surface was fitted to these scan positions only and extended to the others.")
+                InspectorValueRow("Uncertain by up to", String(format: "%.3f px", locale: .autoupdatingCurrent, fit.largestError))
+                    .help("The standard error of the fitted surface at the scan position farthest from what the ROI holds, from the "
+                        + "scatter of the origins inside it. A larger ROI makes it smaller.")
             }
             // The excluded fraction, where the reader who sees the number sees it: the surface was fitted without these positions,
             // and the residual above still counts them.

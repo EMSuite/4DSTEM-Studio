@@ -386,8 +386,8 @@ package nonisolated enum CalibrationReReference {
             beamStopCoversBeam: origin.beamStopCoversBeam,
             friedelFallbackResidualPixels: origin.friedelFallbackResidualPixels,
             measuredByFriedel: origin.measuredByFriedel,
-            // With none of the region in the crop nothing says how good the fit was: judged on all positions, the stricter reading.
-            fitRegion: origin.fitRegion.flatMap { select($0.map { $0 ? 1 : 0 })?.map { $0 != 0 } }.flatMap { $0.contains(true) ? $0 : nil }
+            // How good the surface is does not change with the crop: cropped to the particle, it still rests on the vacuum beside it.
+            regionFit: origin.regionFit
         )
     }
 
@@ -414,7 +414,7 @@ package nonisolated enum CalibrationReReference {
             beamStopCoversBeam: origin.beamStopCoversBeam,
             friedelFallbackResidualPixels: origin.friedelFallbackResidualPixels.map { $0 / Float(bin) },
             measuredByFriedel: origin.measuredByFriedel,
-            fitRegion: origin.fitRegion
+            regionFit: origin.regionFit?.binned(by: Float(bin))
         )
         let outside = fitted.firstOutside.map { ($0, fitted.columns[$0], fitted.rows[$0]) }
         return (result, outside)

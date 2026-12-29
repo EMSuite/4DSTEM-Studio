@@ -14,7 +14,6 @@ import ShellAgentDoor
 @MainActor
 final class AgentDoorExportTests: XCTestCase {
     private var door: AgentDoor!
-    private var defaultsSuite = ""
     private var root: URL!
     private let session = URLSession(configuration: .ephemeral)
 
@@ -22,8 +21,7 @@ final class AgentDoorExportTests: XCTestCase {
         root = FileManager.default.temporaryDirectory.appendingPathComponent("agent-export-\(UUID().uuidString)")
             .appendingPathComponent("Agent")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        defaultsSuite = "agent-door-export-tests-\(UUID().uuidString)"
-        door = AgentDoor(appName: "mac4DSTEM", appVersion: "test", preferredPort: 0, defaults: try XCTUnwrap(UserDefaults(suiteName: defaultsSuite)))
+        door = AgentDoor(appName: "mac4DSTEM", appVersion: "test", preferredPort: 0, defaults: MemoryDefaults())
         door.register(Mac4DSTEMAgentDoor.tools + Mac4DSTEMAgentDoor.resultTools)
         door.setEnabled(true)
         for _ in 0..<250 where door.status == .starting { try await Task.sleep(for: .milliseconds(20)) }
@@ -37,7 +35,6 @@ final class AgentDoorExportTests: XCTestCase {
         Mac4DSTEMAgentDoor.savesAllowed = false
         door?.setEnabled(false)
         door = nil
-        UserDefaults().removePersistentDomain(forName: defaultsSuite)
         if let root {
             chmod(root.path, 0o755)
             try? FileManager.default.removeItem(at: root.deletingLastPathComponent())
@@ -112,19 +109,6 @@ final class AgentDoorExportTests: XCTestCase {
     }
 
     // MARK: - exFAT
-
-    private func hdiutil(_ arguments: [String]) throws -> (status: Int32, output: String) {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/hdiutil")
-        process.arguments = arguments
-        let pipe = Pipe()
-        process.standardOutput = pipe
-        process.standardError = pipe
-        try process.run()
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        return (process.terminationStatus, String(decoding: data, as: UTF8.self))
-    }
 
     /// The Agent folder on an exFAT disk image (hdiutil, unsigned test host): export_result data writes its .h5 there. The two
     /// suspected causes are logged as EXFAT-DIAG lines (an HDF5 file built on the volume itself, and an exclusive rename there),

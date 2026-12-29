@@ -176,9 +176,7 @@ final class NavigationSeamTests: XCTestCase {
     /// The renamed inspector-tab key carries a saved choice over exactly once
     /// and never overwrites a value already under the new key.
     func testInspectorTabKeyMigratesOnceAndNeverOverwrites() throws {
-        let suite = "NavigationSeamTests.tab.\(UUID().uuidString)"
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        let defaults = MemoryDefaults()
 
         defaults.set("info", forKey: WorkspaceInspector.legacyTabKey)
         WorkspaceInspector.migrateLegacyTab(in: defaults)

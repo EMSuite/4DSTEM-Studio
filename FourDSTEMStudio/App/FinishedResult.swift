@@ -41,6 +41,8 @@ struct FinishedResult: Identifiable, Equatable, Sendable {
         case imagingConditions
         /// The run's peaks are not the active ones.
         case disksDetectedAgain
+        /// A held DPC map: a new run would be measured about another point, though no other origin is known to have come.
+        case dpcPoint
         /// The task's own settings are not the ones the run used (a held map only: a file does not put them back).
         case settings
         /// Nothing the run stood on is known to have changed, but it is not the run the recipe holds.
@@ -103,7 +105,7 @@ extension FinishedResult {
     static func stateSentence(changes: [Change], untold: String?) -> String? {
         let isRunOutOfDate = changes.contains { change in
             switch change {
-            case .replaced, .cleared, .added, .imagingConditions, .disksDetectedAgain, .settings: true
+            case .replaced, .cleared, .added, .imagingConditions, .disksDetectedAgain, .dpcPoint, .settings: true
             case .notInRecipe, .pictureRotation, .pictureQScale, .pictureObjectSize, .pictureAlignment, .pictureScanStep: false
             }
         }
@@ -138,6 +140,7 @@ extension FinishedResult {
         if !events.isEmpty {
             sentences.append("Computed before \(joined(events)). Run it again to bring it up to date.")
         }
+        if changes.contains(.dpcPoint) { sentences.append(ProductWorkflow.otherDPCPointReason) }
         if changes.contains(.notInRecipe) { sentences.append("This run is not the one in the recipe now.") }
         var picture: [String] = []
         if changes.contains(.pictureRotation) { picture.append("the scan rotation or transpose changed") }
@@ -257,7 +260,7 @@ enum FinishedResultList {
             var (changes, untold) = node.map {
                 state(since: $0, held: map, pictures, in: lineage, active: active, inForce: inForce) }
                 ?? (map.isInRecipe ? [] : [.notInRecipe], noRun)
-            for key in map.changedSettings {
+            for key in map.changedSettings where !DPCReference.pointKeys.contains(key) {
                 guard let part = calibrationSettings[key] else {
                     if !changes.contains(.settings) { changes.append(.settings) }
                     continue
@@ -265,6 +268,10 @@ enum FinishedResultList {
                 if !changes.contains(where: { [.replaced(part), .cleared(part), .added(part)].contains($0) }) {
                     changes.append(.replaced(part))
                 }
+            }
+            if !DPCReference.pointKeys.isDisjoint(with: map.changedSettings),
+               !changes.contains(where: { [.replaced(.origin), .cleared(.origin), .added(.origin)].contains($0) }) {
+                changes.append(.dpcPoint)
             }
             return FinishedResult(
                 id: node.map { "run-" + $0.id } ?? "held-" + (map.mode.replayKind ?? map.mode.rawValue),

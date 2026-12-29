@@ -102,6 +102,24 @@ enum CalibrationReadinessRow {
                 // The centre by hand stays editable while it is in force (#348).
                 if inPrepare { manualOriginFields(appState: appState) }
             }
+            // The radius the beam's own profile gives, where the one in force disagrees (#611). Here and not in `action`, which a
+            // row with a set-aside origin does not carry.
+            if inPrepare, item.kind == .originProbe, let radius = CalibrationReadinessReport.probeRadiusOffer(
+                calibration: appState.calibrationSession.calibration, provenance: appState.calibrationSession.provenance
+            ) {
+                InspectorActionRow {
+                    InspectorAdaptiveButton(
+                        "Use \(CalibrationUnitConversion.displayNumber(Double(radius), digits: 3)) px", systemImage: "circle.dashed",
+                        help: "Takes the beam's radius at half maximum as the probe radius, as if you had typed it, and rebuilds a "
+                            + "synthetic kernel already built. The origin must lie in the beam's middle for it. In Bragg Disks the "
+                            + "circles on the detected disks show whether a radius fits."
+                    ) {
+                        PendingEdits.run { await appState.useProbeRadius(radius) }
+                    }
+                    .disabled(appState.isBusy)
+                    .accessibilityIdentifier("calibration.action.useProbeHalfMaximum")
+                }
+            }
             // Prepare only: the same view's Info tab says why the saved
             // calibration was not carried (Info is far down; the row is here).
             if inPrepare, let note = CalibrationCarryNotes.rowNote(

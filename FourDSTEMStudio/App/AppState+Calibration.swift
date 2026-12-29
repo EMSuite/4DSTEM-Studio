@@ -50,6 +50,7 @@ extension AppState {
             meanPattern = DiffractionPattern(qy: d.qy, qx: d.qx, pixels: meanDP)
             maxPattern = DiffractionPattern(qy: d.qy, qx: d.qx, pixels: maxDP)
             patternVersion &+= 1
+            measureProbeHalfMaximum()
             statusText = "DP statistics ✓  (mean + max over \(d.rx) × \(d.ry) positions)"
         } catch {
             if cancellation.isCancelled { statusText = Self.statisticsCancelledStatus }
@@ -143,6 +144,7 @@ extension AppState {
                 clearManualCentre()
                 calibrationSession.calibration.originProvenance = .fitted
             }
+            measureProbeHalfMaximum()
             let rms = result.origin.rmsResidual ?? 0
             let fit = "fit RMS \(Num.fixed(Double(rms), 3)) px" + (region == nil ? "" : " over the ROI")
             let radius = Double(calibrationSession.calibration.probeRadius ?? result.probeRadius)
@@ -216,6 +218,15 @@ extension AppState {
         return statusText == Self.originCancelledStatus ? .cancelled : nil
     }
 
+    /// The beam's radius at half maximum on the mean pattern, around the origin in force (`ProbeHalfMaximum`, #611): called wherever a
+    /// mean pattern or an origin lands, for the Origin & probe row. It reads a quarter of the detector, on the main actor.
+    func measureProbeHalfMaximum() {
+        guard let mean = meanPattern else { return }
+        let centre = calibrationSession.calibration.referenceOrigin(detectorQX: mean.qx, detectorQY: mean.qy)
+        calibrationSession.provenance.probeHalfMaximum = centre.kind == .geometricMiddle ? nil : ProbeHalfMaximum.radius(
+            meanDP: mean.pixels, qy: mean.qy, qx: mean.qx, centreX: centre.x, centreY: centre.y)
+    }
+
     /// The origin from the detected Bragg peaks (mac4DSTEM#138; `OriginCalibration.fromBraggPeaks`), opt-in: for a crystal
     /// whose strong reflections pull the centre of mass off the direct beam. Needs a full-scan disk detection; replaces the
     /// fitted origin maps and recentres the aperture, as Calibrate Origin does, and leaves the probe radius alone.
@@ -263,6 +274,7 @@ extension AppState {
             clearManualCentre()
             calibrationSession.calibration.originProvenance = .fitted
         }
+        measureProbeHalfMaximum()
         let rms = maps.rmsResidual ?? 0
         statusText = "Origin from Bragg peaks ✓  fit RMS \(Num.fixed(Double(rms), 3)) px (\(fitFn.rawValue)\(region == nil ? "" : " over the ROI"))"
             + Self.regionErrorWords(maps.regionFit)

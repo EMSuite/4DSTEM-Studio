@@ -172,7 +172,7 @@ final class OriginSpotPatternTests: XCTestCase {
         let expectedRow = try originRow(demo)
         XCTAssertTrue(expectedRow.detail.contains("Expected\u{00A0}probe ≈\u{00A0}3.99\u{00A0}px"), expectedRow.detail)
         XCTAssertNotEqual(session.provenance.probe, .manual, "fixture: the demo's radius is measured")
-        XCTAssertNil(expectedRow.flag, "a measured radius is the data's own: \(expectedRow.detail)")
+        XCTAssertFalse(expectedRow.flag?.contains("typed") ?? false, "a measured radius is not judged by the optics: \(expectedRow.flag ?? "")")
 
         await demo.useProbeRadius(4.4)   // 10 % off
         let near = try originRow(demo)

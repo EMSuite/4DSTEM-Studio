@@ -76,6 +76,11 @@ package actor DetectorScanReader: FourDDataSource {
         let scan = try ArinaReader(path: path, opensWithoutLastFiles: true)
         let known = CompanionFolder.files(readWith: URL(fileURLWithPath: path)).map(\.lastPathComponent)
         if let other = try ArinaReader.dataFileNames(path: path).first(where: { !known.contains($0) }) {
+            if known.isEmpty, !path.lowercased().hasSuffix("_master.h5") {
+                // Too large to be told from any other HDF5 file by its content.
+                throw VendorRawError.refused("\(displayFileName(path)) is the master file of an ARINA scan under another name. Give it a name that ends in "
+                    + "_master.h5, as the detector does, and open it again.")
+            }
             throw VendorRawError.refused("\(displayFileName(path)) names \(other) as a file of its scan. \(AppName.display) opens a scan whose data files "
                 + "have the names the detector gives them, such as scan_data_000001.h5.")
         }

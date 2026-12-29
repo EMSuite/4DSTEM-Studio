@@ -296,6 +296,28 @@ final class DetectorScanReaderTests: XCTestCase {
         XCTAssertEqual(FileRouting.route(path: directory.appendingPathComponent("wide_data_000001.h5").path), .hdf5)
     }
 
+    /// The master of a scan of 3000 x 3000 can be 72 MB large, with the names of its files at the end. Here an HDF5 file with a user block of
+    /// 64 MiB, which takes no room on the disk. Under another name it is too large to be known by its content.
+    /// Mutation: look for the names in the first 64 MiB only - red.
+    func testTheNamesInAVeryLargeMasterAreFound() throws {
+        try copy(["wide_data_000001.h5", "wide_data_000002.h5"])
+        let master = directory.appendingPathComponent("wide_master.h5"), renamed = directory.appendingPathComponent("wide.h5")
+        XCTAssertTrue(FileManager.default.createFile(atPath: master.path, contents: nil))
+        let file = try FileHandle(forWritingTo: master)
+        try file.seek(toOffset: 64 << 20)
+        try file.write(contentsOf: Data(contentsOf: fixtures.appendingPathComponent("wide_master.h5")))
+        try file.close()
+        XCTAssertEqual(refusal(ofMaster: master.path), "it opened")
+        XCTAssertTrue(CompanionFolder.isRead(directory.appendingPathComponent("wide_data_000002.h5"), with: master))
+        guard case .refused(let why) = FileRouting.route(path: directory.appendingPathComponent("wide_data_000001.h5").path) else {
+            return XCTFail("a part of the scan is not a dataset")
+        }
+        XCTAssertTrue(why.contains("open wide_master.h5"), why)
+        try FileManager.default.moveItem(at: master, to: renamed)
+        XCTAssertEqual(refusal(ofMaster: renamed.path), "wide.h5 is the master file of an ARINA scan under another name. Give it a name that ends in "
+            + "_master.h5, as the detector does, and open it again.")
+    }
+
     /// What the HDF5 layer cannot read is said with the scan's name and what to do, without the folders above it.
     /// Mutation: pass the HDF5 layer's own sentence through - red.
     func testADamagedOrForbiddenDataFileIsSaidInPlainWords() throws {

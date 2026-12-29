@@ -879,13 +879,13 @@ struct RealSpacePane: View {
         let fieldWords = product.qualityFields.first.map { "quality · \($0.name) (\($0.units))" }
         if let field = appState.displayedQualityField, let fieldWords {
             return ResultPaneHeader.Status(
-                words: fieldWords, otherWords: words, symbol: "magnifyingglass.circle", color: .gray,
+                words: fieldWords, otherWords: words, short: "Quality field", symbol: "magnifyingglass.circle", color: .gray,
                 detail: "The quality field paired with the result is shown, not the result itself.",
                 spoken: "Inspecting quality field \(field.name), units \(field.units)")
         }
         let note = appState.displayedStatusNote
         return ResultPaneHeader.Status(
-            words: words, otherWords: fieldWords,
+            words: words, otherWords: fieldWords, short: status.rawValue.capitalized,
             symbol: Self.symbol(of: status, hasNotes: !notes.isEmpty), color: Self.color(of: status),
             detail: note ?? "Interpretation status of the displayed result",
             spoken: "Interpretation status: \(words)" + (note.map { ". " + $0 } ?? ""))

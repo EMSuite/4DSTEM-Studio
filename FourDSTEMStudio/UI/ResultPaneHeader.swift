@@ -50,8 +50,8 @@ private struct PaneHeaderFrame: ViewModifier {
     }
 }
 
-/// Two layouts, the first that fits wins: the title with its status in words and the view controls beside it, or the title and one
-/// symbol that opens all of that. So the status is whole or a symbol, never a cut word.
+/// Three layouts, the first that fits wins: the title with its status in words and the view controls beside it; the title and the
+/// status's symbol with its one word, which open all of that; or the symbol alone. So the status is never a cut word.
 /// Which one fits never depends on the pointer or on a passing mark, and both are one height, so the picture under the header stays
 /// where it is. A title wider than its room takes two smaller lines; one longer than that (a phase's own name from a CIF file) loses
 /// its middle, and the symbol's panel has it whole.
@@ -63,6 +63,8 @@ struct ResultPaneHeader: View {
         /// What `words` turns into when the quality field is switched on or off. The full row keeps room for both, so the switch
         /// does not go from under the pointer that pressed it.
         var otherWords: String?
+        /// The one word that stands beside the symbol where `words` do not fit; the symbol says whether there is more to know.
+        var short: String
         var symbol: String
         var color: Color
         /// Why the status reads as it does.
@@ -108,6 +110,7 @@ struct ResultPaneHeader: View {
     var body: some View {
         ViewThatFits(in: .horizontal) {
             fullRow
+            wordRow
             compactRow
         }
         .paneHeaderFrame()
@@ -124,7 +127,7 @@ struct ResultPaneHeader: View {
     /// Two lines of it and the pointer's line under them fit the header's 44 points.
     static let longTitleFont = Font.subheadline.bold()
 
-    // MARK: The two rows
+    // MARK: The three rows
 
     var fullRow: some View {
         HStack(spacing: 8) {
@@ -134,6 +137,14 @@ struct ResultPaneHeader: View {
                 qualityToggle
                 orientationMenu
             }
+        }
+    }
+
+    /// What a window of the usual 1280 points has room for beside a strain map's name.
+    var wordRow: some View {
+        HStack(spacing: 8) {
+            text
+            statusOpener(withWord: true)
         }
     }
 
@@ -196,14 +207,17 @@ struct ResultPaneHeader: View {
         }
     }
 
+    var statusSymbol: some View { statusOpener(withWord: false) }
+
     @ViewBuilder
-    var statusSymbol: some View {
+    private func statusOpener(withWord: Bool) -> some View {
         if let status {
             Button {
                 showsPanel = true
             } label: {
                 HStack(spacing: 2) {
                     Image(systemName: status.symbol).foregroundStyle(status.color)
+                    if withWord { Text(status.short).font(.caption.weight(.semibold)).foregroundStyle(status.color) }
                     Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
                 }
                 .fixedSize()

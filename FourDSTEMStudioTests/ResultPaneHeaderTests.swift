@@ -38,7 +38,9 @@ final class ResultPaneHeaderTests: XCTestCase {
         cursor.sample = sample
         return ResultPaneHeader(
             title: title,
-            status: words.map { ResultPaneHeader.Status(words: $0, symbol: "exclamationmark.circle", color: .green, detail: "Why.", spoken: $0) },
+            status: words.map {
+                ResultPaneHeader.Status(words: $0, short: "Quantitative", symbol: "exclamationmark.circle", color: .green, detail: "Why.", spoken: $0)
+            },
             marks: marks, size: .init(width: side, height: side), units: "strain", showsDetectorAxes: false,
             offersQualityField: true, offersOrientation: true, inspectsQualityField: .constant(false),
             orientation: .constant(.identity), mirrored: .constant(false), cursor: cursor)
@@ -94,6 +96,25 @@ final class ResultPaneHeaderTests: XCTestCase {
         XCTAssertGreaterThan(whole(header().fullRow).width, narrow, "precondition: the words of the status do not fit there")
     }
 
+    /// In a window as wide as the app opens it, a strain map's status is a word and not only a symbol. Mutation: `wordRow` out of the
+    /// body, or the status's full words in it - red.
+    func testTheStatusIsAWordInAWindowOfTheUsualWidth() throws {
+        let usual = headerWidth(window: LayoutPolicy.datasetWindowIdealSize.width, sidebar: LayoutPolicy.sidebarWidth.ideal,
+                                inspector: LayoutPolicy.inspectorWidth.ideal)
+        func drawn<V: View>(_ view: V) throws -> Data {
+            let image = try XCTUnwrap(ImageRenderer(content: view.frame(width: usual)).cgImage)
+            return try XCTUnwrap(image.dataProvider?.data) as Data
+        }
+        for title in Self.titles {
+            let header = header(title: title)
+            XCTAssertGreaterThan(whole(header.fullRow).width, usual, "precondition: all the words do not fit")
+            XCTAssertLessThanOrEqual(whole(header.wordRow).width, usual, title)
+            let shown = try drawn(header)
+            XCTAssertEqual(shown, try drawn(header.wordRow.paneHeaderFrame()), "\(title): not the row with the word")
+            XCTAssertNotEqual(shown, try drawn(header.compactRow.paneHeaderFrame()), "the probe sees no difference")
+        }
+    }
+
     /// The pointer never picks the layout, for then a control would go from under it. Mutation: `reserve` read from the sample - red.
     func testNothingAsksForAnotherWidthWhenAValueOrAMarkComes() {
         for side in [16, 1024] {
@@ -101,6 +122,7 @@ final class ResultPaneHeaderTests: XCTestCase {
             for other in [header(sample: Self.sample, side: side), header(marks: [earlier, zoomed], side: side),
                           header(marks: [earlier, zoomed], sample: Self.sample, side: side)] {
                 XCTAssertEqual(whole(other.fullRow), whole(idle.fullRow), "\(side)")
+                XCTAssertEqual(whole(other.wordRow), whole(idle.wordRow), "\(side)")
                 XCTAssertEqual(whole(other.compactRow), whole(idle.compactRow), "\(side)")
             }
         }
@@ -135,7 +157,7 @@ final class ResultPaneHeaderTests: XCTestCase {
     /// alone - red.
     func testTheQualitySwitchKeepsTheLayout() {
         func width(_ words: String, _ other: String) -> CGFloat {
-            var status = ResultPaneHeader.Status(words: words, symbol: "circle", color: .green, detail: "", spoken: "")
+            var status = ResultPaneHeader.Status(words: words, short: "", symbol: "circle", color: .green, detail: "", spoken: "")
             status.otherWords = other
             return whole(ResultPaneHeader(
                 title: "Strain · ε_xx", status: status, marks: [], size: nil, units: "strain", showsDetectorAxes: false,
@@ -157,6 +179,7 @@ final class ResultPaneHeaderTests: XCTestCase {
                 XCTAssertEqual(size.height, LayoutPolicy.touchTarget, "state \(i) at \(width)")
             }
             XCTAssertLessThanOrEqual(whole(state.fullRow).height, LayoutPolicy.touchTarget, "state \(i)")
+            XCTAssertLessThanOrEqual(whole(state.wordRow).height, LayoutPolicy.touchTarget, "state \(i)")
             XCTAssertLessThanOrEqual(whole(state.compactRow).height, LayoutPolicy.touchTarget, "state \(i)")
         }
         // A title in two lines makes the row its tallest.

@@ -355,7 +355,7 @@ struct PhaseMappingSections: View {
             // same conditions.
             InspectorActionRow {
                 InspectorAdaptiveButton("Map Phases", systemImage: "square.grid.3x3.topleft.filled") {
-                    PendingEdits.run { await appState.runPhaseMapping() }
+                    PendingEdits.run { _ = await appState.runPhaseMapping() }
                 }
                 // C4(a): the toolbar's own readiness (Bragg vectors current,
                 // a physical Q scale), plus the phase list's own refusal.

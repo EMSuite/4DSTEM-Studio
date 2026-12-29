@@ -113,7 +113,7 @@ package nonisolated enum ObjectCompositionJoin {
                 var scan = [Bool](repeating: false, count: objects.width * objects.height)
                 for i in object.pixelIndices where i >= 0 && i < scan.count { scan[i] = true }
                 do { mask = try MaskTransport.transport(mask: scan, registration: registration).mask(forClass: 0) } catch {
-                    return .init(unavailable: (error as? CustomStringConvertible)?.description ?? "\(error)")
+                    return .init(unavailable: "\(error)")
                 }
             }
             let pixels = mask.reduce(0) { $0 + ($1 ? 1 : 0) }

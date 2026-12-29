@@ -211,7 +211,7 @@ struct PhaseSwatch: View {
 /// Numbers as the reader's locale writes them (the inspector's fields do),
 /// three significant digits, never an exponent. The CSV keeps its own
 /// locale-independent format.
-enum PrecipitateFormat {
+nonisolated enum PrecipitateFormat {
     static func number(_ value: Double) -> String {
         guard value.isFinite else { return "—" }
         return value.formatted(.number.precision(.significantDigits(3)))

@@ -701,6 +701,40 @@ final class FitAnywayRestoresOnReopenTests: XCTestCase {
         XCTAssertTrue(again.contains { $0.contains("origin is flagged") }, "\(again)")
     }
 
+    /// #617: an origin measured on the whole scan, then saved on a part of it. The part's centre is another number than the run's, so
+    /// the maps speak: they scatter by 1.4 px about their fit. Origins from Bragg peaks are not judged by that limit, nor are good
+    /// maps flagged. On the whole scan such maps belong to another origin, a file's for one, and nobody judged that. In a session
+    /// binned by 2 the same scatter is half as many pixels. Mutation: only the run whose centre matches asked - red; the method, the
+    /// part of the scan or the bin not asked - red.
+    func testAnOriginSavedOnAPartOfTheScanKeepsItsFlag() async throws {
+        var part = LoadSpecification()
+        part.scanCrop = AxisCrop(yOffset: 0, xOffset: 0, height: 4, width: 4)
+        func reasons(_ method: String, scatter: Double, on view: LoadSpecification) async throws -> [String] {
+            let bin = Double(view.detectorBin), centre = (row: 31 / bin, column: 30 / bin), side = view.scanCrop?.width ?? 12
+            var saved = PixelCalibration(qx0Mean: centre.row, qy0Mean: centre.column)
+            saved.probeSemiangle = 4
+            let sign = (0..<side * side).map { $0.isMultiple(of: 2) ? 1.0 : -1.0 }
+            saved.originMaps = PixelOriginMaps(
+                shape: [side, side], fittedQX: sign.map { _ in centre.row }, fittedQY: sign.map { _ in centre.column },
+                measuredQX: sign.map { centre.row + $0 * scatter / bin }, measuredQY: sign.map { centre.column + $0 * scatter / bin })
+            let run = ["method": method, "fit_rms_px": "1.8", "origin_x_px": "32.0", "origin_y_px": "33.0"]
+            let state = try await reopen(saved: saved, lineage: originLineage(run), on: view)
+            XCTAssertEqual(state.calibrationSession.calibration.originProvenance, .sessionMaps, "precondition: the maps came back")
+            return state.braggQualityReasons(originKind: .fittedMaps)
+        }
+        let scattered = try await reasons("centreOfMass", scatter: 1, on: part)
+        XCTAssertTrue(scattered.contains { $0.contains("origin is flagged") }, "\(scattered)")
+        let good = try await reasons("centreOfMass", scatter: 0.1, on: part)
+        XCTAssertFalse(good.contains { $0.contains("origin is flagged") }, "\(good)")
+        let bragg = try await reasons("bragg_peaks", scatter: 1, on: part)
+        XCTAssertFalse(bragg.contains { $0.contains("origin is flagged") }, "\(bragg)")
+        let whole = try await reasons("centreOfMass", scatter: 1, on: .fullExtent)
+        XCTAssertFalse(whole.contains { $0.contains("origin is flagged") }, "\(whole)")
+        part.detectorBin = 2
+        let binned = try await reasons("centreOfMass", scatter: 1, on: part)
+        XCTAssertTrue(binned.contains { $0.contains("origin is flagged") }, "\(binned)")
+    }
+
     /// #577 for the ellipse: the axes were fitted in pixels of the whole detector and saved in binned ones.
     /// Mutation: the axes compared as they stand - red.
     func testAFitAnywayEllipseKeepsItsMarkInAReducedSession() async throws {

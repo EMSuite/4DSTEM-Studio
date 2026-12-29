@@ -181,10 +181,18 @@ extension AppState {
         // The displayed product names its own run (`lineage_step`, R2) — after a
         // rewind that is not necessarily the active run of its kind.
         let named = lineageNode(named: resultPresentation.product?.provenance["lineage_step"], kind: kind)
-        guard let node = named ?? replay.lineage.activeNodes().first(where: { $0.kind == kind })
-        else { return nil }
+        guard let node = named ?? activeRunBehindProduct(ofKind: kind) else { return nil }
         replay.markProduct(step: node.id, as: BraggVectorEMDWriter.resultNodeName(forKind: productKind))
         return (node.id, node.product)
+    }
+
+    /// The active run of a kind, for a product that names none. Objects counted from another phase map than that run's, or with other
+    /// settings, are not its product: a rewind makes such a run the active one (#625).
+    private func activeRunBehindProduct(ofKind kind: String) -> SessionLineage.Node? {
+        guard let node = replay.lineage.activeNodes().first(where: { $0.kind == kind }) else { return nil }
+        guard kind == "precipitate_objects", precipitateClassification.result != nil else { return node }
+        if let map = lineageProducer(ofKind: "phase_mapping"), node.inputs?.contains(where: { $0.step == map.id }) != true { return nil }
+        return node.parameters == objectsRunParameters ? node : nil
     }
 
     func undoLineageProductMark(_ mark: (step: String, previous: String?)?) {
@@ -221,7 +229,7 @@ extension AppState {
         if !isPartOfScan, let productKind, let kind = SessionLineage.lineageKind(forProductKind: productKind),
            let node = lineageNode(named: productStep, kind: kind)
                ?? lineageNode(named: replay.producedStep[kind], kind: kind)
-               ?? replay.lineage.activeNodes().first(where: { $0.kind == kind }) {
+               ?? activeRunBehindProduct(ofKind: kind) {
             sources.append(SessionLineage.Input(step: node.id, role: "product"))
         }
         let id = replay.record(

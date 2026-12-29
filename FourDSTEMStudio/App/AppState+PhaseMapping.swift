@@ -402,7 +402,7 @@ extension AppState {
     }
 
     /// What the objects run records: the connectivity and the reader's minimum size.
-    private var objectsRunParameters: [String: String] {
+    var objectsRunParameters: [String: String] {
         var p = ["connectivity": "8", "minimum_object_area_px": String(precipitateClassification.minimumObjectAreaPx)]
         if let t = precipitateThickness, t.isUsable { p.merge(t.parameters) { $1 } }
         if let v = precipitateVariantSettings { p.merge(v.parameters) { $1 } }
@@ -415,9 +415,7 @@ extension AppState {
         guard settings != precipitateVariantSettings else { return }
         assignPrecipitateVariantSettings(settings)
         refreshPrecipitateJoins()
-        let kind = "precipitate_objects"
-        guard lineageProducer(ofKind: kind) != nil || replay.lineage.activeNodes().contains(where: { $0.kind == kind }) else { return }
-        recordLineageRun(kind: kind, parameters: objectsRunParameters)
+        recordChangedObjectsRun()
     }
 
     /// After a sidecar's lineage is adopted: the standing objects node's variant settings are this window's.
@@ -427,14 +425,13 @@ extension AppState {
     }
 
     /// Types (or clears) the thickness behind the counts. A standing objects run records it, so the sidecar carries it and the
-    /// objects CSV names it; with no run yet it is held and recorded by the run that comes.
+    /// objects CSV names it; with no run yet, or while the phase map is out of date (`recordChangedObjectsRun`), it is held and
+    /// recorded by the run that comes.
     func setPrecipitateThickness(_ entry: ThicknessEntry?) {
         let usable = entry.flatMap { $0.isUsable ? $0 : nil }
         guard usable != precipitateThickness else { return }
         assignPrecipitateThickness(usable)
-        let kind = "precipitate_objects"
-        guard lineageProducer(ofKind: kind) != nil || replay.lineage.activeNodes().contains(where: { $0.kind == kind }) else { return }
-        recordLineageRun(kind: kind, parameters: objectsRunParameters)
+        recordChangedObjectsRun()
     }
 
     /// After a sidecar's lineage is adopted: the standing objects node's thickness is this window's thickness.
@@ -450,12 +447,29 @@ extension AppState {
     /// published under the run of the old size). Nothing is recorded when the size
     /// is the one on record, or when no objects run stands behind the picture.
     private func recordObjectsRunIfMinimumSizeChanged() {
-        let kind = "precipitate_objects"
-        guard let standing = lineageProducer(ofKind: kind)
-                ?? replay.lineage.activeNodes().first(where: { $0.kind == kind }),
+        guard let standing = standingObjectsRun,
               standing.parameters["minimum_object_area_px"] != objectsRunParameters["minimum_object_area_px"]
         else { return }   // (a thickness change records its own run: `setPrecipitateThickness`)
-        recordLineageRun(kind: kind, parameters: objectsRunParameters)
+        recordChangedObjectsRun()
+    }
+
+    /// The run behind the objects this window holds.
+    private var standingObjectsRun: SessionLineage.Node? {
+        lineageProducer(ofKind: "precipitate_objects") ?? replay.lineage.activeNodes().first { $0.kind == "precipitate_objects" }
+    }
+
+    /// The standing objects with a changed setting are another run on the phase map they were counted from. With that map off the
+    /// active path (disks detected again since, or a rewind) none is recorded, because it would name no map, or another one
+    /// (#625); the objects then name no run, because none on record has their settings.
+    private func recordChangedObjectsRun() {
+        guard let standing = standingObjectsRun else { return }
+        func map(of objects: SessionLineage.Node?) -> String? { objects?.inputs?.first { $0.role == "phases" }?.step }
+        let map = map(of: lineageProducer(ofKind: "precipitate_objects")) ?? lineageProducer(ofKind: "phase_mapping")?.id ?? map(of: standing)
+        guard map == nil || replay.lineage.activeNodes().contains(where: { $0.id == map }) else {
+            replay.forgetProducedStep(kind: "precipitate_objects")
+            return
+        }
+        recordLineageRun(kind: "precipitate_objects", parameters: objectsRunParameters)
     }
 
     /// The phase-mapping lineage node: the run's settings and phase list — the

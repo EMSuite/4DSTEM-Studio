@@ -48,7 +48,7 @@ extension AppState {
             if let volume = WorkspaceRecoveryStore.unmountedVolumeName(
                 forBookmark: recent.bookmark
             ) {
-                present(SimpleError(
+                presentOpenFailure(SimpleError(
                     "The volume “\(volume)” is not mounted. Connect it in Finder, then open the dataset again."
                 ))
             } else {
@@ -59,7 +59,7 @@ extension AppState {
                 // A bookmark that fails to resolve (the volume case is above)
                 // means the file is gone: "renew permission" was the wrong advice.
                 removeRecent(recent)
-                present(SimpleError(
+                presentOpenFailure(SimpleError(
                     "“\(recent.displayName)” can no longer be found — it was moved, renamed or deleted, so it was removed from Recents. Open it again with File › Open Dataset…"
                 ))
             }
@@ -77,7 +77,7 @@ extension AppState {
             recoveryRecord = nil
             WorkspaceRecoveryStore.clearRecovery()
             let name = URL(fileURLWithPath: record.datasetID).lastPathComponent
-            present(SimpleError("“\(name)” is no longer in Recents. Open it again with File › Open Dataset…"))
+            presentOpenFailure(SimpleError("“\(name)” is no longer in Recents. Open it again with File › Open Dataset…"))
             return
         }
         openRecent(recent)

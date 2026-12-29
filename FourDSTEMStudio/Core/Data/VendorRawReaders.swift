@@ -12,23 +12,21 @@ import FormatoCore
 import FormatoEMPAD
 import FormatoMIB
 
+/// The text of every case but `cannotOpen` and `volumeGone` is a whole sentence for the person, shown as it stands (#605).
 package enum VendorRawError: LocalizedError {
-    case cannotOpen(String)
+    /// The file, and what is wrong as a whole sentence where that is known.
+    case cannotOpen(String, reason: String? = nil)
     case malformed(String)
     case unsupported(String)
     case truncated(String)
-    /// A refusal that is a whole sentence already (FormatoKit's own words).
     case refused(String)
     /// The disk a mapped file came from is gone (file name only, never the folders above it).
     case volumeGone(String)
 
     package var errorDescription: String? {
         switch self {
-        case .cannotOpen(let path): return "Could not open \(displayFileName(path))."
-        case .malformed(let detail): return "Malformed vendor data: \(detail)"
-        case .unsupported(let detail): return "Unsupported vendor data layout: \(detail)"
-        case .truncated(let detail): return "Vendor data is truncated: \(detail)"
-        case .refused(let sentence): return sentence
+        case .cannotOpen(let path, let reason): return reason ?? "Could not open \(displayFileName(path))."
+        case .malformed(let sentence), .unsupported(let sentence), .truncated(let sentence), .refused(let sentence): return sentence
         case .volumeGone(let name):
             return "\(name) is no longer reachable: its disk was disconnected. Reconnect it and reopen."
         }
@@ -39,14 +37,13 @@ package enum VendorRawError: LocalizedError {
         switch error {
         case let error as VendorRawError: return error
         case let MIBError.cannotOpen(detail): return .cannotOpen(detail.isEmpty ? path : detail)
-        case let MIBError.malformed(detail): return .malformed(detail)
-        case let MIBError.unsupported(detail): return .unsupported(detail)
+        // Not "damaged": a whole Merlin file whose .hdr names no scan is refused by the same case.
+        case MIBError.malformed: return .malformed("\(displayFileName(path)) cannot be read as a scan: \(mibMessage(error)).")
+        case MIBError.unsupported: return .unsupported(error.localizedDescription)
         case let EMPADError.cannotOpen(detail): return .cannotOpen(detail)
         case let cocoa as NSError where cocoa.domain == NSCocoaErrorDomain
             && [NSFileNoSuchFileError, NSFileReadNoSuchFileError, NSFileReadNoPermissionError].contains(cocoa.code): return .cannotOpen(path)
-        case let EMPADError.invalidXML(detail): return .malformed(detail)
-        case let EMPADError.rawSizeMismatch(expected, actual):
-            return .malformed("EMPAD raw file has \(actual) bytes where its header needs \(expected).")
+        case EMPADError.invalidXML, EMPADError.rawSizeMismatch: return .malformed(error.localizedDescription)
         default: return .truncated(error.localizedDescription)
         }
     }
@@ -60,7 +57,7 @@ private nonisolated func vendorSlab(
 ) throws -> [Float] {
     let slab = try vendorStoredSlab(array, view: view, viewRows: viewRows, viewColumns: viewColumns, detector: detector,
                                     hasScanY: hasScanY, hasScanX: hasScanX, path: path)
-    guard let values = slab.float32Values() else { throw VendorRawError.malformed("pixels are not numeric.") }
+    guard let values = slab.float32Values() else { throw VendorRawError.malformed("The file's pixels are not numbers.") }
     return values
 }
 
@@ -76,9 +73,9 @@ nonisolated func vendorStoredSlab(
     let width = view.readDetectorCrop?.width ?? detector.width
     var start = [Int](), count = [Int]()
     if hasScanY { start.append(view.sourceScanY(viewRows.lowerBound)); count.append(viewRows.count) }
-    else if view.sourceScanY(viewRows.lowerBound) != 0 || viewRows.count != 1 { throw VendorRawError.malformed("scan row is out of bounds.") }
+    else if view.sourceScanY(viewRows.lowerBound) != 0 || viewRows.count != 1 { throw VendorRawError.malformed("The scan row lies outside the file's scan.") }
     if hasScanX { start.append(view.sourceScanX(viewColumns.lowerBound)); count.append(viewColumns.count) }
-    else if view.sourceScanX(viewColumns.lowerBound) != 0 || viewColumns.count != 1 { throw VendorRawError.malformed("scan column is out of bounds.") }
+    else if view.sourceScanX(viewColumns.lowerBound) != 0 || viewColumns.count != 1 { throw VendorRawError.malformed("The scan column lies outside the file's scan.") }
     start += [cropY, cropX]; count += [height, width]
     do {
         return try array.read(start: start, count: count)
@@ -95,17 +92,39 @@ nonisolated func vendorStoredType(_ type: FormatoDataType?, view: LoadView) -> F
     return type
 }
 
-/// The mapped file's disk watch: opened BEFORE the kit maps the file, so it can only belong to the disk the mapping comes from.
 /// The sentence inside a FormatoMIB refusal.
 private nonisolated func mibMessage(_ error: Error) -> String {
-    switch error as? FormatoMIB.MIBError {
-    case .malformed(let message)?, .unsupported(let message)?, .cannotOpen(let message)?: return message
-    case nil: return error.localizedDescription
+    let message = switch error as? FormatoMIB.MIBError {
+    case .malformed(let message)?, .unsupported(let message)?: message
+    case .cannotOpen(let path)?: "\(displayFileName(path)) could not be opened"
+    case nil: error.localizedDescription
+    }
+    return message.hasSuffix(".") ? String(message.dropLast()) : message
+}
+
+/// The mapped file's disk watch: opened BEFORE the kit maps the file, so it can only belong to the disk the mapping comes from.
+nonisolated func vendorLiveness(path: String) throws -> MappingLiveness {
+    do { return try MappingLiveness.descriptor(path: path) } catch {
+        throw VendorRawError.cannotOpen(path, reason: fileUnreadableReason(path).map { "\(displayFileName(path)) can't be read: \($0)." })
     }
 }
 
-nonisolated func vendorLiveness(path: String) throws -> MappingLiveness {
-    do { return try MappingLiveness.descriptor(path: path) } catch { throw VendorRawError.cannotOpen(path) }
+/// The header file of a scan that is there but holds nothing or may not be read: said of the header, not of the data beside it (#605).
+private nonisolated func requireReadableHeader(_ path: String) throws {
+    if let empty = emptyFileRefusal(path) { throw VendorRawError.malformed(empty) }
+    guard let reason = fileUnreadableReason(path) else { return }
+    throw VendorRawError.cannotOpen(path, reason: unreadableHeader(displayFileName(path), reason: reason))
+}
+
+/// The sandbox answers EPERM for a file it has not granted, and the Finder's Get Info shows nothing wrong then; opening the header grants
+/// it, and a header opens its scan.
+package nonisolated func unreadableHeader(_ name: String, reason: String) -> String {
+    let advice = switch reason {
+    case String(cString: strerror(EACCES)): " Check its permissions in the Finder (File > Get Info)."
+    case String(cString: strerror(EPERM)): " Open \(name) itself (File > Open Dataset…): that gives the app access to it."
+    default: ""
+    }
+    return "\(name), the header of the scan, can't be read: \(reason)." + advice
 }
 
 /// EMPAD v1 reader contract: little-endian float32 frames of 130×128 values, with the final two detector rows treated as a per-frame
@@ -148,35 +167,50 @@ package actor EMPADReader: FourDDataSource {
         let watch: MappingLiveness
         do {
             if let xml = sourceXML {
-                // The raw file is named by the XML: the app maps its last component beside the XML (where scan_resolution gives the
-                // scan); the kit resolves the whole `filename` against the XML's folder (where it reads the XML itself).
+                // The raw file is named by the XML. Where scan_resolution gives the scan, the app opens it in the folder the name states
+                // when it is there (as `CompanionFolder` looks for it), else under its own name beside the XML; the kit resolves the
+                // whole `filename` against the XML's folder (where it reads the XML itself).
+                try requireReadableHeader(xml.path)
                 let rawFile = try Self.rawFileAttribute(xml)
+                let rawPlace = rawFile.split { $0 == "/" || $0 == "\\" }.map(String.init), rawName = rawPlace.last ?? rawFile
                 let directory = xml.deletingLastPathComponent()
+                let leadsOut = rawFile.hasPrefix("/") || rawFile.hasPrefix("~") || rawFile.contains("\\") || rawPlace.contains("..")
                 if let scan = try? Self.scanResolution(xml) {
-                    let raw = directory.appendingPathComponent(URL(fileURLWithPath: rawFile).lastPathComponent).standardizedFileURL.path
+                    let stated = directory.appendingPathComponent(rawFile).standardizedFileURL.path
+                    let isStated = !leadsOut && FileManager.default.fileExists(atPath: stated)
+                    let raw = isStated ? stated : directory.appendingPathComponent(rawName).standardizedFileURL.path
+                    try Self.requireRaw(raw, in: [], of: xml)
                     watch = try vendorLiveness(path: raw)
                     kit = try FormatoEMPAD.EMPADReader(rawPath: raw, scanSize: (y: scan.y, x: scan.x))
                 } else {
-                    watch = try vendorLiveness(path: URL(fileURLWithPath: rawFile, relativeTo: directory).standardizedFileURL.path)
+                    // The kit follows no path out of the header's folder.
+                    guard !leadsOut else {
+                        throw VendorRawError.unsupported("\(xml.lastPathComponent) names \(rawName) with a path that the app does not follow. "
+                            + "Put \(rawName) beside it and write only the file's name into its raw_file entry.")
+                    }
+                    let raw = URL(fileURLWithPath: rawFile, relativeTo: directory).standardizedFileURL.path
+                    try Self.requireRaw(raw, in: rawPlace.dropLast().filter { $0 != "." }, of: xml)
+                    watch = try vendorLiveness(path: raw)
                     kit = try FormatoEMPAD.EMPADReader(path: xml.path)
                     // An image series is not a scan.
                     if kit.signal.axes.contains(where: { $0.name == "series_count" }) {
-                        throw VendorRawError.malformed("EMPAD XML describes an image series, not a scan (no positive acquire scan_resolution_x/y).")
+                        throw VendorRawError.malformed("\(xml.lastPathComponent) describes an image series, not a scan: it states no scan_resolution_x and scan_resolution_y.")
                     }
                 }
             } else {
                 guard url.pathExtension.lowercased() == "raw" else {
-                    throw VendorRawError.unsupported("EMPAD input must be a .xml or .raw file.")
+                    throw VendorRawError.unsupported("An EMPAD scan is opened from its .xml or its .raw file.")
                 }
                 let bytes = try Self.fileSize(path)
                 guard bytes % Self.frameBytes == 0 else {
-                    throw VendorRawError.malformed("EMPAD byte count is not a multiple of a 130×128 float32 frame.")
+                    throw VendorRawError.malformed("\(url.lastPathComponent) does not hold a whole number of EMPAD patterns: it is cut off, or not an EMPAD file.")
                 }
                 watch = try vendorLiveness(path: path)
                 do {
                     kit = try FormatoEMPAD.EMPADReader(rawPath: path)
                 } catch EMPADError.invalidXML("Missing scan dimensions") {
-                    throw VendorRawError.unsupported("raw-only EMPAD scan has \(bytes / Self.frameBytes) frames; add its XML companion to define a non-square scan.")
+                    throw VendorRawError.unsupported("\(url.lastPathComponent) holds \(bytes / Self.frameBytes) patterns, which make no square scan. "
+                        + "Put its .xml file beside it, which states the scan's rows and columns.")
                 }
             }
         } catch {
@@ -221,7 +255,7 @@ package actor EMPADReader: FourDDataSource {
     package func readPattern(_ view: LoadView, ry: Int, rx: Int) throws -> [Float] {
         try view.requireSource(shape: [scanHeight, scanWidth, Self.imageHeight, Self.width])
         guard ry >= 0, ry < view.descriptor.ry, rx >= 0, rx < view.descriptor.rx else {
-            throw VendorRawError.malformed("EMPAD scan index is out of bounds.")
+            throw VendorRawError.malformed("The scan position lies outside the file's scan.")
         }
         return view.binned(try block(view, viewRows: ry..<(ry + 1), viewColumns: rx..<(rx + 1)), patternCount: 1)
     }
@@ -232,7 +266,7 @@ package actor EMPADReader: FourDDataSource {
         // which is a silent answer to a question that should be refused.
         try view.requireSource(shape: [scanHeight, scanWidth, Self.imageHeight, Self.width])
         guard ry >= 0, ry < view.descriptor.ry else {
-            throw VendorRawError.malformed("EMPAD scan row is out of bounds.")
+            throw VendorRawError.malformed("The scan row lies outside the file's scan.")
         }
         return view.binned(try block(view, viewRows: ry..<(ry + 1), viewColumns: 0..<view.descriptor.rx),
                            patternCount: view.descriptor.rx)
@@ -241,7 +275,7 @@ package actor EMPADReader: FourDDataSource {
     package func readScanTile(_ view: LoadView, yRange: Range<Int>) throws -> FourDScanTile {
         try view.requireSource(shape: [scanHeight, scanWidth, Self.imageHeight, Self.width])
         guard yRange.lowerBound >= 0, yRange.upperBound <= view.descriptor.ry else {
-            throw VendorRawError.malformed("EMPAD tile is out of bounds.")
+            throw VendorRawError.malformed("The scan rows lie outside the file's scan.")
         }
         let pixels = yRange.isEmpty ? [] : view.binned(
             try block(view, viewRows: yRange, viewColumns: 0..<view.descriptor.rx),
@@ -264,35 +298,44 @@ package actor EMPADReader: FourDDataSource {
         guard let type = storedElementType(for: view) else { throw FourDDataSourceError.noStoredRead }
         try view.requireSource(shape: [scanHeight, scanWidth, Self.imageHeight, Self.width])
         guard yRange.lowerBound >= 0, yRange.upperBound <= view.descriptor.ry, !yRange.isEmpty else {
-            throw VendorRawError.malformed("EMPAD tile is out of bounds.")
+            throw VendorRawError.malformed("The scan rows lie outside the file's scan.")
         }
         try requireDiskAlive()
         let slab = try vendorStoredSlab(array, view: view, viewRows: yRange, viewColumns: 0..<view.descriptor.rx,
                                         detector: (Self.imageHeight, Self.width), hasScanY: hasScanY, hasScanX: hasScanX,
                                         path: rawPath)
-        guard slab.dataType == type else { throw VendorRawError.malformed("pixels are not \(type.rawValue).") }
+        guard slab.dataType == type else { throw VendorRawError.malformed("The file's pixels are not \(type.rawValue).") }
         return FourDStoredTile(yRange: yRange, dataType: type, bytes: slab.bytes)
+    }
+
+    /// The raw file an XML names must be there: "could not open scan.raw" did not say that it is the file that is missing (#605).
+    /// `folders`: where below its own folder the XML looks for it.
+    private static func requireRaw(_ raw: String, in folders: [String], of xml: URL) throws {
+        guard let reason = fileUnreadableReason(raw), reason == String(cString: strerror(ENOENT)) else { return }
+        let header = xml.lastPathComponent
+        let place = folders.isEmpty ? "beside \(header)" : "into the folder \(folders.joined(separator: "/")) beside \(header)"
+        throw VendorRawError.cannotOpen(raw, reason: "\(displayFileName(raw)) is missing: \(header) names it as the scan's data. Put it \(place), under exactly this name.")
     }
 
     /// The `filename` attribute of the XML's `raw_file` element, as written.
     private static func rawFileAttribute(_ url: URL) throws -> String {
         let data = try Data(contentsOf: url)
         guard let text = String(data: data, encoding: .utf8) else {
-            throw VendorRawError.malformed("EMPAD XML is not UTF-8.")
+            throw VendorRawError.malformed("\(url.lastPathComponent) is not an EMPAD header: it is not readable text.")
         }
         guard let rawTagStart = text.range(of: "<raw_file"),
               let rawTagEnd = text[rawTagStart.lowerBound...].firstIndex(of: ">") else {
-            throw VendorRawError.malformed("EMPAD XML has no raw_file element.")
+            throw VendorRawError.malformed("\(url.lastPathComponent) does not name the scan's .raw file: it has no raw_file entry.")
         }
         let rawTag = String(text[rawTagStart.lowerBound...rawTagEnd])
         guard let filenameRange = rawTag.range(of: #"filename\s*=\s*[\"'][^\"']+[\"']"#,
                                                options: .regularExpression),
               let quote = rawTag[filenameRange].firstIndex(where: { $0 == "\"" || $0 == "'" }) else {
-            throw VendorRawError.malformed("EMPAD raw_file has no filename attribute.")
+            throw VendorRawError.malformed("\(url.lastPathComponent) does not name the scan's .raw file: its raw_file entry has no filename.")
         }
         let afterQuote = rawTag.index(after: quote)
         guard let endQuote = rawTag[afterQuote...].firstIndex(of: rawTag[quote]) else {
-            throw VendorRawError.malformed("EMPAD raw filename is unterminated.")
+            throw VendorRawError.malformed("\(url.lastPathComponent) is damaged: the name of the scan's .raw file has no end.")
         }
         return String(rawTag[afterQuote..<endQuote])
     }
@@ -315,7 +358,7 @@ package actor EMPADReader: FourDDataSource {
         } else { acquireBody = text }
         guard let xText = element("scan_resolution_x", in: acquireBody), let scanX = Int(xText), scanX > 0,
               let yText = element("scan_resolution_y", in: acquireBody), let scanY = Int(yText), scanY > 0 else {
-            throw VendorRawError.malformed("EMPAD XML has no positive acquire scan_resolution_x/y.")
+            throw VendorRawError.malformed("\(url.lastPathComponent) states no scan_resolution_x and scan_resolution_y above 0.")
         }
         return (scanX, scanY)
     }
@@ -357,14 +400,17 @@ package actor MIBReader: FourDDataSource {
         // a window holding it refuses the same set opened from another part.
         if let set = FormatoMIB.MerlinSet.containing(path) {
             self.path = set.parts[0]
+            for part in set.parts { if let empty = emptyFileRefusal(part) { throw VendorRawError.malformed(empty) } }
+            try requireReadableHeader(set.header)
             let watch = try vendorLiveness(path: set.parts[0])
             let kit: FormatoMIB.MIBReader
             do { kit = try FormatoMIB.MIBReader(set: set, keepStoredType: true) } catch {
                 let name = URL(fileURLWithPath: set.header).lastPathComponent
-                throw VendorRawError.malformed("This Merlin acquisition (\(set.parts.count) files with \(name)) cannot be read as one scan: \(mibMessage(error)).")
+                throw VendorRawError.malformed("This Merlin acquisition (\(set.parts.count) files with \(name)) cannot be read as one scan: \(mibMessage(error)). "
+                    + "If parts are missing, \((name as NSString).deletingPathExtension)\(set.parts.count + 1).mib is the first of them.")
             }
             let shape = kit.signal.array.shape
-            guard shape.count == 4 else { throw VendorRawError.malformed("This Merlin acquisition's frames are not scan-shaped.") }
+            guard shape.count == 4 else { throw VendorRawError.malformed("The patterns of this Merlin acquisition do not form a scan.") }
             (scanHeight, scanWidth, detectorHeight, detectorWidth) = (shape[0], shape[1], shape[2], shape[3])
             dtype = kit.pixelCode
             source = .kit(array: kit.signal.array, liveness: watch)
@@ -372,33 +418,47 @@ package actor MIBReader: FourDDataSource {
             return
         }
         self.path = path
-        // try? accepted with a stated limit (v2 S7 audit): this collapses
-        // "no .hdr" with "an .hdr the sandbox refused" — the .hdr is a
-        // SIBLING of the user-picked file, the same access shape as the S1
-        // session sidecar, so an EPERM here reads as "missing". The guard
-        // still throws a named refusal rather than guessing a scan shape;
-        // distinguishing the two belongs to the deferred MIB-out-of-Preview
-        // work (docs/v2-release.md §3), which owns this reader's contract.
+        // The .hdr is a sibling of the picked file: one that is there and may not be read (the sandbox) is not called missing.
         let hdrURL = URL(fileURLWithPath: path).deletingPathExtension().appendingPathExtension("hdr")
+        if fileUnreadableReason(hdrURL.path) == String(cString: strerror(ENOENT)) {
+            if let (part, header) = Self.missingPart(ofSetWith: path) {
+                throw VendorRawError.cannotOpen(part, reason: "\(displayFileName(part)) is missing: \(displayFileName(path)) is one part of the scan of \(displayFileName(header)). "
+                    + "Keep all files of the scan in one folder.")
+            }
+            throw VendorRawError.unsupported("\(displayFileName(path)) needs its .hdr file beside it, which states the scan's rows and columns "
+                + "(ScanX and ScanY, or Merlin's Frames per Trigger): they are never guessed.")
+        }
+        try requireReadableHeader(hdrURL.path)
         guard (try? String(contentsOf: hdrURL, encoding: .utf8)) != nil else {
-            throw VendorRawError.unsupported("MIB needs its companion .hdr (ScanX and ScanY, or Merlin's Frames per Trigger) so the scan shape is never guessed.")
+            throw VendorRawError.malformed("\(hdrURL.lastPathComponent) is not a Merlin header: it is not readable text.")
         }
         // The descriptor is opened BEFORE the kit maps the file.
-        let watch: MappingLiveness
-        do { watch = try vendorLiveness(path: path) } catch {
-            throw VendorRawError.malformed("This MIB file's disk could not be watched.")
-        }
+        let watch = try vendorLiveness(path: path)
         let kit: FormatoMIB.MIBReader
         // The kit's refusal keeps its kind (unsupported layout, malformed header, unreadable file), as the app's reader gave it.
         do { kit = try FormatoMIB.MIBReader(path: path, convention: .appScanXY, keepStoredType: true) } catch {
             throw VendorRawError.from(error, path: path)
         }
         let shape = kit.signal.array.shape
-        guard shape.count == 4 else { throw VendorRawError.malformed("This MIB file's frames are not scan-shaped.") }
+        guard shape.count == 4 else { throw VendorRawError.malformed("The patterns of \(displayFileName(path)) do not form a scan.") }
         (scanHeight, scanWidth, detectorHeight, detectorWidth) = (shape[0], shape[1], shape[2], shape[3])
         dtype = kit.pixelCode
         source = .kit(array: kit.signal.array, liveness: watch)
         storedType = kit.signal.array.dataType
+    }
+
+    /// The first part that is missing before `path` in Merlin's numbered set, with the set's header: `MerlinSet` takes the parts up to the
+    /// first gap, so a part behind the gap belongs to no set and would be asked for a header of its own.
+    private static func missingPart(ofSetWith path: String) -> (part: String, header: String)? {
+        let url = URL(fileURLWithPath: path), name = url.deletingPathExtension().lastPathComponent
+        let digits = String(name.reversed().prefix { $0.isASCII && $0.isNumber }.reversed())
+        guard let number = Int(digits), !digits.hasPrefix("0"), digits.count < name.count else { return nil }
+        let stem = url.deletingLastPathComponent().appendingPathComponent(String(name.dropLast(digits.count))).path
+        func exists(_ file: String) -> Bool { FileManager.default.fileExists(atPath: file) }
+        guard exists(stem + ".hdr"), !exists(stem + ".mib") else { return nil }   // else the header is that file's own
+        var part = 1
+        while part < number, exists("\(stem)\(part).\(url.pathExtension)") { part += 1 }
+        return part < number ? ("\(stem)\(part).\(url.pathExtension)", stem + ".hdr") : nil
     }
 
     /// The stored integer type (little-endian, `keepStoredType`) for an unbinned view.
@@ -410,7 +470,7 @@ package actor MIBReader: FourDDataSource {
         guard let type = storedElementType(for: view) else { throw FourDDataSourceError.noStoredRead }
         try view.requireSource(shape: [scanHeight, scanWidth, detectorHeight, detectorWidth])
         guard yRange.lowerBound >= 0, yRange.upperBound <= view.descriptor.ry, !yRange.isEmpty else {
-            throw VendorRawError.malformed("MIB tile is out of bounds.")
+            throw VendorRawError.malformed("The scan rows lie outside the file's scan.")
         }
         try requireDiskAlive()
         let slab: FormatoArray
@@ -419,7 +479,7 @@ package actor MIBReader: FourDDataSource {
             slab = try vendorStoredSlab(array, view: view, viewRows: yRange, viewColumns: 0..<view.descriptor.rx,
                                         detector: (detectorHeight, detectorWidth), path: path)
         }
-        guard slab.dataType == type else { throw VendorRawError.malformed("pixels are not \(type.rawValue).") }
+        guard slab.dataType == type else { throw VendorRawError.malformed("The file's pixels are not \(type.rawValue).") }
         return FourDStoredTile(yRange: yRange, dataType: type, bytes: slab.bytes)
     }
 
@@ -454,7 +514,7 @@ package actor MIBReader: FourDDataSource {
     package func readPattern(_ view: LoadView, ry: Int, rx: Int) throws -> [Float] {
         try view.requireSource(shape: [scanHeight, scanWidth, detectorHeight, detectorWidth])
         guard ry >= 0, ry < view.descriptor.ry, rx >= 0, rx < view.descriptor.rx else {
-            throw VendorRawError.malformed("MIB scan index is out of bounds.")
+            throw VendorRawError.malformed("The scan position lies outside the file's scan.")
         }
         return view.binned(try block(view, viewRows: ry..<(ry + 1), viewColumns: rx..<(rx + 1)), patternCount: 1)
     }
@@ -463,7 +523,7 @@ package actor MIBReader: FourDDataSource {
         // See EMPADReader.readScanRow: validated here, not only inside the loop.
         try view.requireSource(shape: [scanHeight, scanWidth, detectorHeight, detectorWidth])
         guard ry >= 0, ry < view.descriptor.ry else {
-            throw VendorRawError.malformed("MIB scan row is out of bounds.")
+            throw VendorRawError.malformed("The scan row lies outside the file's scan.")
         }
         return view.binned(try block(view, viewRows: ry..<(ry + 1), viewColumns: 0..<view.descriptor.rx),
                            patternCount: view.descriptor.rx)
@@ -472,7 +532,7 @@ package actor MIBReader: FourDDataSource {
     package func readScanTile(_ view: LoadView, yRange: Range<Int>) throws -> FourDScanTile {
         try view.requireSource(shape: [scanHeight, scanWidth, detectorHeight, detectorWidth])
         guard yRange.lowerBound >= 0, yRange.upperBound <= view.descriptor.ry else {
-            throw VendorRawError.malformed("MIB tile is out of bounds.")
+            throw VendorRawError.malformed("The scan rows lie outside the file's scan.")
         }
         let pixels = yRange.isEmpty ? [] : view.binned(
             try block(view, viewRows: yRange, viewColumns: 0..<view.descriptor.rx),

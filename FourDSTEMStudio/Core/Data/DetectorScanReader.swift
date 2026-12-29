@@ -254,7 +254,7 @@ package actor DetectorScanReader: FourDDataSource {
         try view.requireSource(shape: descriptor.shape)
         guard viewRows.lowerBound >= 0, viewRows.upperBound <= view.descriptor.ry,
               viewColumns.lowerBound >= 0, viewColumns.upperBound <= view.descriptor.rx else {
-            throw VendorRawError.malformed("the scan position is out of bounds.")
+            throw VendorRawError.malformed("The scan position lies outside the file's scan.")
         }
     }
 
@@ -293,7 +293,7 @@ package actor DetectorScanReader: FourDDataSource {
         try validate(view, viewRows: viewRows, viewColumns: viewColumns)
         guard !viewRows.isEmpty, !viewColumns.isEmpty else { return [] }
         guard let values = try stored(view, viewRows: viewRows, viewColumns: viewColumns).float32Values() else {
-            throw VendorRawError.malformed("pixels are not numeric.")
+            throw VendorRawError.malformed("The file's pixels are not numbers.")
         }
         return view.binned(values, patternCount: viewRows.count * viewColumns.count)
     }
@@ -317,7 +317,7 @@ package actor DetectorScanReader: FourDDataSource {
     package func readStoredScanTile(_ view: LoadView, yRange: Range<Int>) throws -> FourDStoredTile {
         guard let type = storedElementType(for: view) else { throw FourDDataSourceError.noStoredRead }
         try validate(view, viewRows: yRange, viewColumns: 0 ..< view.descriptor.rx)
-        guard !yRange.isEmpty else { throw VendorRawError.malformed("the tile is empty.") }
+        guard !yRange.isEmpty else { throw VendorRawError.malformed("No scan rows were asked for.") }
         return FourDStoredTile(yRange: yRange, dataType: type,
                                bytes: try stored(view, viewRows: yRange, viewColumns: 0 ..< view.descriptor.rx).bytes)
     }

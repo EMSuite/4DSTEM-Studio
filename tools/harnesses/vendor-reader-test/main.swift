@@ -59,7 +59,7 @@ func fail(_ message: String) -> Never {
             _ = try EMPADReader(path: root.appendingPathComponent("ambiguous.raw").path)
             fail("ambiguous raw-only EMPAD was accepted")
         } catch let error as VendorRawError {
-            guard error.localizedDescription.contains("XML companion") else {
+            guard error.localizedDescription.contains(".xml file beside it") else {
                 fail("EMPAD ambiguity error was not actionable: \(error.localizedDescription)")
             }
         }

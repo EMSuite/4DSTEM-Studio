@@ -33,7 +33,7 @@ extension AppState {
         do {
             return try importCrystalModelOrThrow(from: url, selectsForOrientation: selectsForOrientation)
         } catch {
-            present(error)
+            presentOpenFailure(error)
             return nil
         }
     }

@@ -594,7 +594,12 @@ final class AppState {
     var statusText = "No file loaded" {
         didSet { activityLog.record(statusText) }
     }
-    var errorMessage: String?
+    /// The alert's words, nil when none is up. A message set anywhere takes the general title; `present` names a better one after it.
+    var errorMessage: String? {
+        didSet { if errorMessage != nil { errorTitle = Self.generalErrorTitle } }
+    }
+    var errorTitle = AppState.generalErrorTitle
+    static let generalErrorTitle = "Something went wrong"
     /// Owner: the open (`claimOpen`, mac4DSTEM#303). True from the moment an open is claimed, synchronously on the main actor, until
     /// it returns: the one-load guard. `datasetSession.isLoading` starts only after the open's first awaits, so two opens (a drop and
     /// ⌘O, a double Finder open, an agent's open_file) both passed a guard on it alone.

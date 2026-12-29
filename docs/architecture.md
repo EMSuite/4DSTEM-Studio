@@ -176,8 +176,9 @@ CSV, py4DSTEM `BraggVectors`, calibrated reduced `DataCube` with the recipe.
    or ptychography picture says "Out of date" instead once the recorded origin,
    ellipse or Q scale its run read was replaced, or its run left the recipe
    (`AppState.displayedResultOutOfDate`, #576). A saved picture that names no
-   run (a phase orientation or reliability map) is not judged. A moved control
-   of its task changes only the task's row in the sidebar.
+   run (a phase orientation or reliability map) and a map of part of the scan
+   are not judged. A moved control of its task changes only the task's row in
+   the sidebar.
 7. **Record the recipe.** `Session/SessionReplay.swift` records completed
    runs into a `SessionReplayRecord` — one step per analysis kind, in
    first-run order, not a keystroke log. `Session/ReplayPlan.swift` parses a

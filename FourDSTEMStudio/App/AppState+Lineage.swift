@@ -414,7 +414,7 @@ extension AppState {
         displayedProduct.flatMap(run(behind:)).flatMap(outOfDateReason(of:))
     }
 
-    /// The recorded run a displayed map stands on, of the kinds whose numbers move with the calibration. Every picture of the phase room is
+    /// The recorded run a displayed map stands on, of the kinds whose numbers move with the calibration. Every live picture of the phase room is
     /// judged by the phase map it is drawn from, the one the window holds: the objects' own run can name another map or none, for a
     /// minimum size or a thickness typed since records it anew.
     private func run(behind product: DisplayedProduct) -> SessionLineage.Node? {

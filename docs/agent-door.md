@@ -249,7 +249,8 @@ result's display `orientation` (0, 90, 180, 270) and `mirrored` (display only, n
   for the detector's middle. The displayed result carries `quantitative_status` and, in `quantitative_status_reason`,
   why (the badge's own words, null when there is nothing to say). `out_of_date` is true for a strain, orientation, phase mapping, DPC or
   ptychography picture once the recorded origin, ellipse or Q scale its run read was replaced, or its run left the recipe: the badge
-  then says "Out of date" in place of the status, and the reason what changed (#576). A picture that names no run is not judged.
+  then says "Out of date" in place of the status, and the reason what changed (#576). A saved picture
+  that names no run, and a map of part of the scan, are not judged.
   `statistics` covers its valid finite pixels: `count_finite`, `mean`, `std` (population, numpy's default ddof 0), `min` and `max`; null
   for a colour result. In the session's `saved_results`, `on_screen` marks the one the picture shows; no entry has it while another
   picture is shown.

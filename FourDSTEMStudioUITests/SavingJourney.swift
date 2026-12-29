@@ -86,9 +86,11 @@ final class SavingJourney: Journey {
         step("calibrate the origin") {
             wait(for: "workspace.prepare").click()
             click(reveal(wait(for: "calibration.action.originProbe", timeout: 30)))
-            // The readiness row states the fit only once there is one; the action's own title stays when the fit is flagged.
-            let fitted = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'RMS' OR value CONTAINS 'RMS'")).firstMatch
-            XCTAssertTrue(fitted.waitForExistence(timeout: 120), "the readiness row states no fit")
+            // The readiness row states the fit only once there is one; the action's own title stays when the fit is flagged. Asked by the
+            // row's identifier: the step with a search by text through every element of the window failed on GitHub's Mac (29 Dec 2026).
+            let row = "calibration.item.Origin & probe"
+            let fitted = XCTNSPredicateExpectation(predicate: NSPredicate { [self] _, _ in words(in: row).contains("RMS") }, object: nil)
+            XCTAssertEqual(XCTWaiter().wait(for: [fitted], timeout: 120), .completed, "no fit in the readiness row, which says: \(words(in: row))")
             waitIdle()
         }
         step("save it to the session") {

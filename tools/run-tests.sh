@@ -506,6 +506,11 @@ ui_tests() (
   rm -rf "$gate/ui-saved"; cp -R "$saved" "$gate/ui-saved"
   "$ROOT/tools/lib/ui-screenshots.sh" "$gate/ui.xcresult" "$gate/ui-screenshots/$sha" || true
   echo "ui: screenshots in $gate/ui-screenshots/$sha"
+  # A red run says why in its own log; `-quiet` leaves only the journeys' names there.
+  if (( rc != 0 )); then
+    xcrun xcresulttool get test-results summary --path "$gate/ui.xcresult" --format json \
+      | /usr/bin/python3 -I "$ROOT/tools/lib/ui-failures.py" "$gate/ui-screenshots/$sha" || true
+  fi
   return "$rc"
 )
 

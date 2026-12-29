@@ -66,6 +66,18 @@ class Journey: XCTestCase {
         app.descendants(matching: .any).matching(identifier: identifier).firstMatch
     }
 
+    /// What the element with this identifier and everything inside it say, read in one look; in brackets, why it could not be read.
+    func words(in identifier: String) -> String {
+        func read(_ part: XCUIElementSnapshot) -> [String] {
+            [part.label, part.value as? String ?? ""] + part.children.flatMap(read)
+        }
+        do {
+            return read(try element(identifier).snapshot()).filter { !$0.isEmpty }.joined(separator: " ")
+        } catch {
+            return "(\(error.localizedDescription))"
+        }
+    }
+
     /// Scrolls the inspector until the element is fully inside the window (macOS UI tests do not scroll a click target into view;
     /// a button half under the window's bottom edge takes no click).
     @discardableResult

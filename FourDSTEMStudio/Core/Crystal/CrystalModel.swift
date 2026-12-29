@@ -247,7 +247,7 @@ package nonisolated enum CrystalModelSelection: Hashable, Sendable, Identifiable
 package nonisolated enum CrystalModelLibrary {
     /// Session S5 (owner's product decision): Materials Project is the
     /// default phase source and the user's own CIFs are the other one — this
-    /// library is no longer offered as a UI choice (`UI/MapSettings.swift`'s
+    /// library is no longer offered as a UI choice (`UI/OrientationSettings.swift`'s
     /// ACOM picker, `UI/PhaseMappingSettings.swift`'s "Add Phase" menu now
     /// list only "Materials Project…", "Import CIF…" and already-imported
     /// models). It stays here as a **resolver**: `CrystalModelSelection.library(id)`

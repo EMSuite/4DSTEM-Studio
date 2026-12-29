@@ -33,8 +33,12 @@ enum CompanionFolderAccess {
     /// Returns when `url`'s companions can be read (or it has none of another name); throws a sentence when the user declines
     /// or grants another folder.
     static func grantFolderIfNeeded(for url: URL) async throws {
-        guard let need = CompanionFolder.need(for: url) else { return }
-        if restoreBookmark(for: need.folder), CompanionFolder.need(for: url) == nil { return }
+        /// Off the main actor: it reads files, which can be on a slow disk.
+        func missing() async -> CompanionFolder.Need? {
+            await Task.detached(priority: .userInitiated) { CompanionFolder.need(for: url) }.value
+        }
+        guard let need = await missing() else { return }
+        if restoreBookmark(for: need.folder), await missing() == nil { return }
         let panel = NSOpenPanel()
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
@@ -52,7 +56,7 @@ enum CompanionFolderAccess {
         }
         if folder.startAccessingSecurityScopedResource() { held.append(folder) }
         saveBookmark(of: folder)
-        guard CompanionFolder.need(for: url) == nil else {
+        guard await missing() == nil else {
             throw SimpleError("The folder chosen is not the one that holds \(url.lastPathComponent). Open it again and allow its own folder.")
         }
     }

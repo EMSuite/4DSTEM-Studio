@@ -58,11 +58,7 @@ struct ResultsWorkspace: View {
                 QuantificationRowsList(rows: quantifications)
             }
 
-            if let a = appState.comparisonProductA, let b = appState.comparisonProductB {
-                Divider()
-                // "Same scale" is the window's (`AppState.comparisonSameScale`), so it outlives this view and the door sets it.
-                ProductComparisonView(a: a, b: b, sameScale: Bindable(appState).comparisonSameScale)
-            }
+            ProductComparisonSection()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -399,6 +395,20 @@ nonisolated enum ComparisonSampleCursor {
         }
         return ComparisonSamplePoint(x: min(max(x, 0), width - 1),
                                      y: min(max(y, 0), height - 1))
+    }
+}
+
+/// The comparison, when both slots hold a product. A view of its own because making `ProductComparisonView` normalises both products
+/// and builds their difference: here that runs when a product or "Same scale" changes, not whenever the room's body does (#304).
+private struct ProductComparisonSection: View {
+    @Environment(AppState.self) private var appState
+
+    var body: some View {
+        if let a = appState.comparisonProductA, let b = appState.comparisonProductB {
+            Divider()
+            // "Same scale" is the window's (`AppState.comparisonSameScale`), so it outlives this view and the door sets it.
+            ProductComparisonView(a: a, b: b, sameScale: Bindable(appState).comparisonSameScale)
+        }
     }
 }
 

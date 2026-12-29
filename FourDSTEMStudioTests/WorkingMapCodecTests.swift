@@ -10,7 +10,6 @@ import DiffractoCore
 import DiffractoOrientation
 import DSTEMCore
 import DSTEMSession
-@testable import FourDSTEMStudio
 
 @MainActor
 final class WorkingMapCodecTests: XCTestCase {

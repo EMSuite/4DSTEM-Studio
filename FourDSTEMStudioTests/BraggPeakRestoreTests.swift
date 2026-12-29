@@ -614,7 +614,7 @@ final class BraggPeakRestoreOnOpenTests: XCTestCase {
             ProductWorkflow.currentReplaySignature(
                 for: .disks, virtualDetectorShape: "annulus",
                 aperture: Aperture(centerX: 0, centerY: 0, inner: 0, outer: 1),
-                dpcOriginReference: "global center",
+                dpcReference: .point(.init(x: 16, y: 16)),
                 diskKernel: nil, diskParams: DiskDetectionParams(),
                 learnedDetectorParameters: [:], strainSignature: [:], acomSignature: nil,
                 diskPeaksProvenance: provenance)

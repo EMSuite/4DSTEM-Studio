@@ -496,6 +496,13 @@ extension AppState {
         }
     }
 
+    /// Bring a retained product back to the viewer.
+    /// Deliberately an **explicit action**, not a side effect of `changeMode`:
+    /// navigating between tasks must never silently relabel the visible
+    /// result, which `testNavigationDoesNotRelabelTheVisibleScientificResult`
+    /// pins. The navigation/restored overrides are cleared first, because the
+    /// user is now asking for a specific product rather than carrying the
+    /// previous one along.
     func showComputedProduct(_ product: ComputedProduct) {
         resultPresentation.inspectQualityField = false
         switch product {

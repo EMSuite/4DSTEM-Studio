@@ -26,6 +26,25 @@ final class CalibrationReReferenceTests: XCTestCase {
         shape: [4, 3, 10, 8], dtypeDescription: "float32", chunkShape: nil
     )
 
+    /// A position goes into a reduced frame where `apply` puts it, and back out of it unchanged; from one reduced frame it goes
+    /// into another. Mutation: x and y offsets swapped, or the bin taken before the crop - red.
+    func testAPointMovesBetweenFramesAsTheCalibrationDoes() throws {
+        var specification = LoadSpecification()
+        specification.detectorCrop = AxisCrop(yOffset: 4, xOffset: 2, height: 6, width: 4)
+        specification.detectorBin = 2
+        let whole = (bin: 1, crop: LoadSpecification().detectorCrop), reduced = (bin: 2, crop: specification.detectorCrop)
+        let point = CalibrationReReference.DetectorPoint(x: 4, y: 7)
+        let view = try LoadView(source: source, specification: specification)
+        let applied = CalibrationReReference.apply(view, to: Calibration(), provenance: CalibrationProvenance(), apertureCenter: point)
+        let moved = CalibrationReReference.point(point, from: whole, to: reduced)
+        XCTAssertEqual(moved, .init(x: 0.75, y: 1.25))
+        XCTAssertEqual(moved, applied.apertureCenter)
+        XCTAssertEqual(CalibrationReReference.point(moved, from: reduced, to: whole), point)
+        XCTAssertEqual(CalibrationReReference.point(moved, from: reduced, to: (bin: 1, crop: specification.detectorCrop)),
+                       .init(x: 2, y: 3))
+        XCTAssertEqual(CalibrationReReference.point(point, from: reduced, to: reduced), point)
+    }
+
     /// Origins that differ per scan position AND differ between x and y, so any
     /// mis-indexing changes a value rather than shuffling equal ones.
     private func maps(width: Int = 3, height: Int = 4) -> OriginMaps {

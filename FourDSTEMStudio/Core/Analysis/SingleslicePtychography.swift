@@ -209,10 +209,19 @@ package nonisolated enum PtychographyReconstructor {
         }
     }
 
-    /// The reconstruction is CuboPtycho's `SingleslicePtychography`: Float32 on vDSP's DFT where the detector size allows it
-    /// (`reconstructSingle`, no position correction, as before), otherwise the kit's Double path (about twice the memory, so the
-    /// working-set check is repeated for it). The app keeps its Float façade (input, options, result, error text) and the
-    /// cancellation token and progress fraction the UI is wired to.
+    /// What a run holds at its peak, by CuboPtycho's `reconstructSingle` (CuboKit 140): the caller's pattern stack, which it reads in
+    /// place; the buffers of one batch of positions, 28 bytes a detector pixel and position and at most 256 MB unless a single
+    /// position needs more; and per pixel of the object and the probe the caller's Float pair, its Double copy, the engine's Float
+    /// grids and the Double result (15 and, with the probe's spectrum, 20 Float widths).
+    package static func workingBytes(patternCount: Int, probeCount: Int, objectCount: Int) -> Int {
+        let floatBytes = MemoryLayout<Float>.stride
+        let batchBytes = min(patternCount * probeCount * 28, max(256 << 20, probeCount * 28))
+        return patternCount * probeCount * floatBytes + batchBytes + (objectCount * 15 + probeCount * 20) * floatBytes
+    }
+
+    /// The reconstruction is CuboPtycho's `SingleslicePtychography` in Float32 (`reconstructSingle`, every detector size, no position
+    /// correction, as before). The app keeps its Float façade (input, options, result, error text) and the cancellation token and
+    /// progress fraction the UI is wired to.
     package static func reconstruct(
         input: SingleslicePtychographyInput,
         options: SingleslicePtychographyOptions = .init(),
@@ -254,11 +263,7 @@ package nonisolated enum PtychographyReconstructor {
                 "iterations/step, normalization, or constraint parameters are invalid"
             )
         }
-        // Float32 working set of the kit's single path: the caller's stack plus the kit's transposed copy of it, the object and probe
-        // buffers. The Double fallback holds the Float stack, a Double copy of it and the kit's Double copy: five Float-widths a value.
-        let floatBytes = MemoryLayout<Float>.stride
-        let workingBytes = (input.amplitudes.count * 2 + objectCount * 7 + probeCount * 12) * floatBytes
-        let fallbackBytes = (input.amplitudes.count * 5 + objectCount * 14 + probeCount * 24) * floatBytes
+        let workingBytes = Self.workingBytes(patternCount: patternCount, probeCount: probeCount, objectCount: objectCount)
         guard workingBytes <= options.maxWorkingBytes else {
             throw ReconstructionError.memoryLimit(bytes: workingBytes, limit: options.maxWorkingBytes)
         }
@@ -277,36 +282,17 @@ package nonisolated enum PtychographyReconstructor {
         let kitProgress: (Int, Int) -> Void = { completed, total in progress?(Double(completed) / Double(total)) }
         let kit: SingleslicePtychography.Result
         do {
-            do {
-                kit = try SingleslicePtychography.reconstructSingle(
-                    amplitudes: input.amplitudes, positions: positions, object: object, probe: probe,
-                    iterations: options.iterations, stepSize: Double(options.stepSize),
-                    normalizationMinimum: Double(options.normalizationMinimum), fixProbe: options.fixProbe,
-                    purePhaseObject: options.purePhaseObject, constrainObjectAmplitude: options.constrainObjectAmplitude,
-                    fixProbeCenterOfMass: options.fixProbeCenterOfMass,
-                    constrainProbeAmplitude: options.constrainProbeAmplitude,
-                    probeAmplitudeRelativeRadius: Double(options.probeAmplitudeRelativeRadius),
-                    probeAmplitudeRelativeWidth: Double(options.probeAmplitudeRelativeWidth),
-                    isCancelled: isCancelled, progress: kitProgress
-                )
-            } catch PtychographyError.invalidInput {
-                // The input was validated above, so this is a detector size vDSP's DFT does not take (2^n x {1, 3, 5, 15}, >= 16):
-                // the kit's Double path, about twice the memory.
-                guard fallbackBytes <= options.maxWorkingBytes else {
-                    throw ReconstructionError.memoryLimit(bytes: fallbackBytes, limit: options.maxWorkingBytes)
-                }
-                kit = try SingleslicePtychography.reconstruct(
-                    amplitudes: input.amplitudes.map { Double($0) }, positions: positions, object: object, probe: probe,
-                    iterations: options.iterations, stepSize: Double(options.stepSize),
-                    normalizationMinimum: Double(options.normalizationMinimum), fixProbe: options.fixProbe,
-                    purePhaseObject: options.purePhaseObject, constrainObjectAmplitude: options.constrainObjectAmplitude,
-                    fixProbeCenterOfMass: options.fixProbeCenterOfMass,
-                    constrainProbeAmplitude: options.constrainProbeAmplitude,
-                    probeAmplitudeRelativeRadius: Double(options.probeAmplitudeRelativeRadius),
-                    probeAmplitudeRelativeWidth: Double(options.probeAmplitudeRelativeWidth),
-                    isCancelled: isCancelled, progress: kitProgress
-                )
-            }
+            kit = try SingleslicePtychography.reconstructSingle(
+                amplitudes: input.amplitudes, positions: positions, object: object, probe: probe,
+                iterations: options.iterations, stepSize: Double(options.stepSize),
+                normalizationMinimum: Double(options.normalizationMinimum), fixProbe: options.fixProbe,
+                purePhaseObject: options.purePhaseObject, constrainObjectAmplitude: options.constrainObjectAmplitude,
+                fixProbeCenterOfMass: options.fixProbeCenterOfMass,
+                constrainProbeAmplitude: options.constrainProbeAmplitude,
+                probeAmplitudeRelativeRadius: Double(options.probeAmplitudeRelativeRadius),
+                probeAmplitudeRelativeWidth: Double(options.probeAmplitudeRelativeWidth),
+                isCancelled: isCancelled, progress: kitProgress
+            )
         } catch is CancellationError {
             throw ReconstructionError.cancelled
         } catch PtychographyError.invalidInput {

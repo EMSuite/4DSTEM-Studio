@@ -73,7 +73,7 @@ extension OperationMetricsFormat {
 }
 
 /// How an already-imported phase model is labelled in the ACOM picker and
-/// the Phase Mapping "Add Phase" menu (`UI/MapSettings.swift`,
+/// the Phase Mapping "Add Phase" menu (`UI/OrientationSettings.swift`,
 /// `UI/PhaseMappingSettings.swift`) — one spelling shared by both, cheap
 /// (no computation, just the fields the model already carries): a Materials
 /// Project fetch names its mp-id, a CIF import stays labelled the way it
@@ -88,7 +88,7 @@ func importedCrystalModelLabel(_ model: CrystalModel) -> String {
 /// The ACOM "Phase model" row's value text: the CURRENT selection's name,
 /// tagged with where it came from — e.g. "Aluminium (mp-134)" for a
 /// Materials Project fetch, "β″ (CIF)" for an imported CIF
-/// (`UI/MapSettings.swift`). Distinct from `importedCrystalModelLabel`
+/// (`UI/OrientationSettings.swift`). Distinct from `importedCrystalModelLabel`
 /// above, which labels one row of a *list* (the switch-between-imports
 /// menu); this labels the single active choice next to "Phase model". A
 /// `.library`/`.customCubic` resolution — replay/tests only, never offered

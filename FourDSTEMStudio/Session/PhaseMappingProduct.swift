@@ -90,7 +90,7 @@ package struct PhaseMappingSlot: Identifiable, Sendable, Equatable {
     /// crystallographer happens to write them. Nil when it is not three
     /// integers, so the caller can keep the last valid axis instead of
     /// silently becoming [0 0 0], which names no direction.
-    package static func parseZoneAxis(_ text: String) -> SIMD3<Int>? {
+    package nonisolated static func parseZoneAxis(_ text: String) -> SIMD3<Int>? {
         let cleaned = text.replacingOccurrences(of: "[", with: " ")
             .replacingOccurrences(of: "]", with: " ")
             .replacingOccurrences(of: ",", with: " ")
@@ -119,7 +119,7 @@ package struct PhaseMappingSlot: Identifiable, Sendable, Equatable {
     /// rules inside) or a direction "[uvw]" (brackets required). Empty or
     /// whitespace is `[]`, not a refusal — a string field is used because one
     /// field fits the inspector and "(002) ∥ (200)" is how a paper writes it.
-    package static func parseOrientationRelationships(_ text: String) -> [OrientationRelationship]? {
+    package nonisolated static func parseOrientationRelationships(_ text: String) -> [OrientationRelationship]? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return [] }
         var out: [OrientationRelationship] = []
@@ -131,9 +131,9 @@ package struct PhaseMappingSlot: Identifiable, Sendable, Equatable {
     }
 
     /// Longest signs first, so "||" is not read as a lone "|" cut short.
-    private static let orientationParallelSigns = ["∥", "||", "//", "|"]
+    private nonisolated static let orientationParallelSigns = ["∥", "||", "//", "|"]
 
-    private static func parseOneOrientationPair(_ text: String) -> OrientationRelationship? {
+    private nonisolated static func parseOneOrientationPair(_ text: String) -> OrientationRelationship? {
         let s = text.trimmingCharacters(in: .whitespaces)
         for sign in orientationParallelSigns {
             guard let range = s.range(of: sign) else { continue }
@@ -149,7 +149,7 @@ package struct PhaseMappingSlot: Identifiable, Sendable, Equatable {
     /// "[uvw]" (brackets required) is a direction; "(hkl)", or bare "hkl"
     /// with parens optional, is a plane. Either way the three integers
     /// inside parse by `parseZoneAxis`'s own rules.
-    private static func parseOrientationVector(_ text: String) -> LatticeVector? {
+    private nonisolated static func parseOrientationVector(_ text: String) -> LatticeVector? {
         let s = text.trimmingCharacters(in: .whitespaces)
         guard !s.isEmpty else { return nil }
         if s.hasPrefix("[") {

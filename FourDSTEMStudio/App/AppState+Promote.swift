@@ -24,6 +24,7 @@ extension AppState {
         guard let pending = promotionRun.pendingLoad, pending.view != nil,
               pending.directBeamRefusal == nil else { return }
         _ = promotionRun.take()
+        withdrawLoadQuestion()
         pending.cancelSingleDPFetch()
         // The person's own setting when they touched the switch (or it is refused); otherwise nil, and the open applies the
         // default rule with what is held at that moment (#314).
@@ -189,6 +190,7 @@ extension AppState {
     /// cancelled load, is not remembered.
     func discardPendingLoad() {
         guard let pending = promotionRun.take() else { return }
+        withdrawLoadQuestion()
         // Before releasing the scope: a dropped PendingLoad must not keep a
         // detached pattern read running against a URL the app no longer has
         // scoped access to. // v2 S4

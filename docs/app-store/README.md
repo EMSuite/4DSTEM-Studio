@@ -9,7 +9,7 @@ One plain UTF-8 file per App Store Connect field. Counts are characters (`wc -m`
 - `name.txt`: 13 / 30
 - `subtitle.txt`: 28 / 30
 - `promotional-text.txt`: 147 / 170
-- `description.txt`: 2761 / 4000 (plain text, no markdown)
+- `description.txt`: 2849 / 4000 (plain text, no markdown)
 - `keywords.txt`: 93 / 100 (comma-separated, no spaces after commas; no word from the name or subtitle, which Apple indexes already, and no other product names)
 - `whats-new.txt`: 900 / 4000 (5.5.0)
 - `category.txt`: primary Education, secondary Productivity (no limit)

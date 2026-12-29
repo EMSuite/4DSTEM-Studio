@@ -93,7 +93,11 @@ package final class ACOMSession {
     // AppState, so a template library never sits inside the observation
     // graph.
     @ObservationIgnored package var orientationPlan: OrientationPlan?
-    @ObservationIgnored package var orientationMap: OrientationMap?
+    @ObservationIgnored package var orientationMap: OrientationMap? {
+        didSet { automaticReliabilityThreshold = orientationMap?.reliabilityThreshold(percentile: 0.1) }
+    }
+    /// The 10th percentile of the map's reliabilities, found once per map: it sorts every matched position, and views read it in `body` (#304).
+    @ObservationIgnored private var automaticReliabilityThreshold: Float?
     package var hasOrientationPlan = false
     package var hasOrientationMap = false
 
@@ -236,7 +240,7 @@ package final class ACOMSession {
     /// percentile of matched reliabilities; a number overrides it (the
     /// colorbar chip's slider, when it lands). Positions below it draw grey.
     package var effectiveReliabilityThreshold: Float? {
-        reliabilityThreshold ?? orientationMap?.reliabilityThreshold(percentile: 0.1)
+        reliabilityThreshold ?? automaticReliabilityThreshold
     }
 
     package init() {}
@@ -247,9 +251,7 @@ package final class ACOMSession {
         invalidateResult()
     }
 
-    /// Dataset activation's ACOM reset (moved out of `AppState.activate`,
-    /// C7 session 2, to hold the line budget in `AppState.swift`/
-    /// `ResultExport.swift`): every plan/result/run fact plus the region
+    /// Dataset activation's ACOM reset (moved out of `AppState.activate`): every plan/result/run fact plus the region
     /// controls, back to their just-opened defaults. `scope` and
     /// `regionRadius` fire their AppState-owned hooks like any other write,
     /// unchanged from when these assignments lived in `AppState`. Order

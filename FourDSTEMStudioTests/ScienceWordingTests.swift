@@ -17,7 +17,7 @@ final class ScienceWordingTests: XCTestCase {
 
     /// Mutation: the note names another count than the fit's default, or the old sentence comes back - red.
     func testTheStrainRemedyNamesTheFitsMinimumPeakCount() throws {
-        let settings = try source("FourDSTEMStudio/UI/MapSettings.swift")
+        let settings = try source("FourDSTEMStudio/UI/StrainSettings.swift")
         XCTAssertFalse(settings.contains("two more reflections"))
         XCTAssertTrue(settings.contains("needs at least 5 indexed disks at a position, as py4DSTEM's fit_lattice_vectors"))
         let mapping = try source("FourDSTEMStudio/Core/Analysis/StrainMapping.swift")

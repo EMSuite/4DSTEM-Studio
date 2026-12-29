@@ -25,10 +25,11 @@ builds `Core/` as `DSTEMCore` and `Session/` as `DSTEMSession`, standalone
 SwiftPM targets whose own comment states the purpose: `swift build` fails the
 moment `Core/` reaches upward into `App/`, `UI/` or `Support/` — run as
 `tools/run-tests.sh core`. The Xcode app target does not compile them a
-second time: an explicit exception list in `project.pbxproj` excludes every
-`Core/`/`Session/` file from the app target, which links the packages
-instead. A `Session/` file missing from that list is compiled into both;
-check `FourDSTEMStudio.SwiftFileList` under DerivedData. Declarations use the `package` access level throughout (app
+second time: it takes the folders `App/`, `UI/`, `Support/` and `Resources/`
+and links the packages; `Core/`, `Session/` and `Training/` stand in the project
+to be read and belong to no target. So a new file needs no change to the project,
+whichever folder it goes to (`ProjectFoldersTests`). The iPad target `FourDSTEMStudioPad` has its
+own folder beside them and is empty so far; it will compile the same four. Declarations use the `package` access level throughout (app
 and test targets set `SWIFT_PACKAGE_NAME = "$(SRCROOT:file:lower:c99extidentifier)"`, the identity SwiftPM gives the local package from the checkout folder, so a clone in any folder builds; `tools/run-tests.sh inventory` refuses a literal name); a file compiled into
 both the app target and a standalone `tools/` harness guards the imports
 with `#if canImport(DSTEMCore) import DSTEMCore import DSTEMSession #endif`. `tools/run-tests.sh inventory` backs the UI half: it greps
@@ -60,9 +61,10 @@ only from an explicit primary action, runs detached with live progress and
 Cancel, and reports in the infobar.
 
 **Data and display.** HDF5 (`.h5`/`.hdf5`/`.emd` — py4DSTEM, Gatan, HyperSpy
-and arbitrary EMD layouts via link traversal), Gatan DM3/DM4, Preview-tier EMPAD RAW/XML and Merlin MIB. The
-format parsing is FormatoKit's; `Core/Data/` keeps the app's adapters (HDF5 notes, below). Open with options: scan crop,
-detector crop, detector bin; streaming residency bounds peak memory
+and arbitrary EMD layouts via link traversal), Gatan DM3/DM4, DECTRIS ARINA scans (the `_master.h5` with its data files),
+NanoMEGAS blockfiles (`.blo`), NumPy arrays (`.npy`), HyperSpy's `.zspy` (a Zarr store, as a zip archive or a folder),
+Direct Electron's movies (`_movie.mrc` with its `_info.txt`), Preview-tier EMPAD RAW/XML and Merlin MIB. The format parsing is
+FormatoKit's; `Core/Data/` keeps the app's adapters (HDF5 notes, below). Open with options: scan crop, detector crop, detector bin; streaming residency bounds peak memory
 independent of scan size. GPU-rendered viewers with colormap LUTs, log
 scaling, per-view contrast/gamma, calibrated 1-2-5 scale bars.
 
@@ -70,7 +72,10 @@ scaling, per-view contrast/gamma, calibrated 1-2-5 scale bars.
 aperture, rectangle and point detectors, and the reciprocal operation:
 real-space ROIs drive selected-area diffraction.
 **Calibration.** Origin (py4DSTEM `get_probe_size` → `get_origin` →
-`fit_origin`), R–Q rotation via CoM-curl minimisation with explicit 180°
+`fit_origin`, over the whole scan or, as its `mask`, over the real-space ROI; an ROI
+that does not fix the surface is refused, and one whose surface may be off by more
+than the probe radius somewhere in the scan is flagged, two checks py4DSTEM does not
+make), R–Q rotation via CoM-curl minimisation with explicit 180°
 flip, elliptical distortion (conic and 11-parameter amorphous-ring), Q
 calibration against a known crystal. Every value
 carries provenance; a fit that fails its gate reports "not quantitative"
@@ -133,9 +138,9 @@ CSV, py4DSTEM `BraggVectors`, calibrated reduced `DataCube` with the recipe.
 
 ## Data flow: file → screen
 
-1. **Open.** `AppState` picks a reader by extension (`.dm4`/`.dm3` →
-   `DM4Reader`, `.mib`/`.raw`/`.xml` → `VendorRawReaders`, default →
-   `H5Reader`; `Core/Data/`). Every reader conforms to `package protocol
+1. **Open.** `AppState` picks a reader by what the file is (`FileRouting`: `.dm4`/`.dm3` →
+   `DM4Reader`, `.mib`/`.raw`/`.xml` → `VendorRawReaders`, an ARINA master file, a `.blo`, a `.npy`,
+   a `.zspy` or a Direct Electron movie → `DetectorScanReader`, any other HDF5 → `H5Reader`; `Core/Data/`). Every reader conforms to `package protocol
    FourDDataSource: Actor`, so file I/O is off the main actor.
 2. **Discover.** `reader.discoverPrimaryDataset()` returns a
    `DatasetDescriptor` describing the file's shape/dtype at full extent.
@@ -158,7 +163,7 @@ CSV, py4DSTEM `BraggVectors`, calibrated reduced `DataCube` with the recipe.
    `provenance: [String:String]` and overlays, so UI never infers semantics
    from a display title. `Session/ResultPresentation.swift` (AppState seam 5)
    owns the live one;
-   `AppState.publishProduct(...)` (`App/AppState.swift`) is the one choke
+   `AppState.publishProduct(...)` (`App/AppState+DisplayedResult.swift`) is the one choke
    point that writes it, and `appState.displayedProduct` is the one read
    site every viewer, comparison and export path uses.
    *What the badge means (2026-12-21, #414, #539).* "Quantitative" needs a
@@ -187,8 +192,8 @@ CSV, py4DSTEM `BraggVectors`, calibrated reduced `DataCube` with the recipe.
 8. **Show.** `UI/` renders `appState.displayedProduct` via
    `@Environment(AppState.self)` (`ContentView.swift`) through the one
    SwiftUI↔Metal bridge, `UI/MetalImageView.swift`; a `contentVersion` gates re-upload.
-9. **Export / persist.** `Support/ResultExport.swift` writes PNG, CSV of
-   Bragg peaks, and py4DSTEM/EMD-compatible HDF5
+9. **Export / persist.** `Support/ResultExport.swift` writes the images and the scientific bundle,
+   `Support/SessionSaving.swift` the session file, py4DSTEM/EMD-compatible HDF5
    (`Core/Data/BraggVectorEMDWriter.swift`: the API, the publish and the attribute names; `SessionSidecarReading`, `SessionSidecarWriting`,
    `CalibratedDataCubeWriter` beside it, all over FormatoKit's `HDF5NewFile`, `HDF5WriteSession` and `EMDDatacubeWriter`). Sidecar-rewriting entry points
    call `gates.sidecarRewriteRefusal()` first (`Session/SessionGates.swift`);
@@ -197,8 +202,8 @@ CSV, py4DSTEM `BraggVectors`, calibrated reduced `DataCube` with the recipe.
 
 ## Project structure and where files go
 
-Synchronized folder groups: any file under `FourDSTEMStudio/` joins the app target.
-Placement is wiring.
+Synchronized folders: a file under `App/`, `UI/`, `Support/` or `Resources/` joins the app target, one under
+`Core/`, `Session/` or `Training/` its package target. Placement is wiring.
 
 | Putting in… | goes under… |
 |---|---|
@@ -230,9 +235,9 @@ A new `Core/Data` file must also join the right group in
 stops compiling against it (Tools and harnesses, below). Apple-Silicon-only
 code is guarded with `#if !arch(arm64) #error(...)`, not a silent `#if
 arch(arm64)`, so a bare `#if` cannot ship a broken x86_64 slice
-(`Core/ML/LearnedDiskDetector.swift`). `UI/PaneOverlays.swift` is the one
-file where ad hoc drawing geometry is expected — "none of it sizes text for
-a form," per its header.
+(`Core/ML/LearnedDiskDetector.swift`). Ad hoc drawing geometry is expected only
+where something is drawn on or beside a scientific image: `UI/PaneOverlays.swift`,
+`UI/ApertureOverlay.swift`, `UI/PatternFitOverlay.swift` and `UI/MapLegends.swift`.
 
 Science with a kit equivalent is the kit's, imported from its repo's branch `integration` during the big step, by version range otherwise (`Package.swift`; `Package.resolved` holds the exact commits or versions built): standalone EDS (the fit, quantification) is SpectroKit's (`SpectroCore`, `SpectroEDX`); the file readers, the HDF5 lock (`HDF5Serial`) and libhdf5 are FormatoKit's; the crystallography, ring and ellipse fit, phase mapping and the ACOM matcher are DiffractoKit's; the 4D core (virtual imaging, centre of mass, origins, strain, DPC/iDPC, parallax, ptychography) is CuboKit's; the exact-length FFTs are ImagoKit's. 4D × spectroscopy correlation stays here
 (`Core/Spectroscopy/Registration/`, `Session/Spectroscopy*`, the App/UI Spectroscopy room). A fix to EDS science goes to
@@ -243,7 +248,7 @@ SpectroKit and arrives by a `chore(deps):` pull request that moves the commit (a
 The AppState seams extraction (all seven seams,
 complete 2026-09-18) moved every feature's state into one `@Observable`
 owner in `Session/` plus one orchestration extension in `App/`; `AppState`
-(`App/AppState.swift`, 1642 lines at HEAD) now composes those owners plus
+(`App/AppState.swift`; what it derives is in `App/AppState+*.swift`, by subject) now composes those owners plus
 the window, publishing glue and the dataset epoch, rather than holding
 feature state directly, and `ContentView` reconstructs workflow rules from
 it. Current owners (`FourDSTEMStudio/Session/`): `ACOMSession`, `ACOMWorkflow`,
@@ -269,11 +274,8 @@ runs and replay. That unification is not built — the per-feature owner
 pattern above is the seams plan's actual, shipped shape.
 Rules while extending: no new stored state in `AppState`; a feature names its
 owner first; numerical code is split only at scientifically meaningful
-boundaries. `AppState.swift` + `Support/ResultExport.swift` (3315 lines together) are
-size-tracked by `inventory` against the previous commit (`HEAD^` on a clean
-tree, `HEAD` on a dirty one): growth is allowed where one of these two files
-is the honest home for the state, and a commit that grows them says in its
-message why no other home would do (owner, 2026-09-16).
+boundaries; a commit that grows `AppState.swift` says in its message why no
+other home would do (owner, 2026-09-16).
 
 ## The UI contract
 
@@ -416,6 +418,17 @@ deadlock and never held across an `await`. The HDF5, SZ and AEC binaries are For
 - No non-Metal fallback; `MetalEngine` (EMSuiteUI) fails fatally without a device.
 - R–Q rotation has an inherent 180° ambiguity (Flip 180° in Calibration).
 - The MIB and EMPAD readers are less tested than the EMD and DM ones: no real vendor acquisition is in the fixtures.
+- An ARINA scan whose files do not state its shape opens with one line for each trigger of the detector, else as a square, and says
+  so. It does not open when its patterns make neither; the app cannot ask for the shape yet (#582). A scan without its last data files
+  opens with zeros there and names them, when the detector stored the shape or the triggers give it. Flat field and the detector's own
+  binning are not applied.
+- A blockfile's detector pixel is in centimetres on the camera, so its reciprocal pixel size has to be calibrated.
+- A `.npy` states its dimensions and nothing else: every pixel size has to be typed or calibrated, and a stack of patterns opens
+  as a square, or as one line when its count makes none, and says so. The app cannot ask for the shape yet (#582).
+- Direct Electron's movies were checked on scans of the maker's own software with a simulated camera, on none of a real one. A scan
+  that visits positions several times is refused. A `.de5` is HDF5 and goes to `H5Reader`; none was tried.
+- Of a `.zspy` with several signals the first 4D one opens; there is no way to pick another. Stores of Zarr format 3 and
+  compressors other than Blosc with Zstandard or LZ4 are refused by name.
 - Bundle identifier `com.mac4dstem.mac4DSTEM` keys the sandbox container and
   bookmarks; it cannot change again without breaking existing installs.
 

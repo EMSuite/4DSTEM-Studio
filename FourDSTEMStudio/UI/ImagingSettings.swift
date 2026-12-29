@@ -84,34 +84,7 @@ struct ImagingSettings: View {
             }
         } else {
             InspectorSection("Region to diffraction") {
-                InspectorRow("Shape") {
-                    Picker("Region shape", selection: $appState.realSpaceShape) {
-                        // Words, not glyphs: three segments fit, and a bare square or circle names neither the point nor the
-                        // region it selects (design review 2026-10-21).
-                        ForEach(RegionShape.allCases) { shape in
-                            Text(shape.rawValue)
-                                .tag(shape)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .help("The scan region summed into the diffraction pattern: "
-                          + "one position, a rectangle, or a circle.")
-                }
-
-                if appState.realSpaceShape != .point, let d = appState.descriptor {
-                    AdjustmentSlider(
-                        appState.realSpaceShape == .rectangle ? "Half-width" : "Radius",
-                        value: Binding(
-                            get: { Double(appState.realSpaceRadius) },
-                            set: { appState.realSpaceRadius = Float($0) }
-                        ),
-                        in: 1...Double(max(d.rx, d.ry) / 2),
-                        format: .number.precision(.fractionLength(0)),
-                        unit: "px"
-                    )
-                    .accessibilityLabel(appState.realSpaceShape == .rectangle ? "Region half-width in pixels" : "Region radius in pixels")
-                }
+                ScanRegionRows(appState: appState)
                 InspectorNote(appState.realSpaceShape == .point
                      ? "Drag on the real-space image to scrub the diffraction pattern."
                      : "Drag the region on the real-space image; the summed pattern updates live.")

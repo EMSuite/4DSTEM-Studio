@@ -229,7 +229,7 @@ struct DatasetInfoSections: View {
     var body: some View {
         datasetSection
         dimensionsSection
-        previewSection
+        DatasetPreviewSection()
         loadedViewSection
         // Its own view: it alone reads the scan position, so a scrub
         // invalidates this child and not the parent body (see the struct).
@@ -246,10 +246,14 @@ struct DatasetInfoSections: View {
             InspectorValueRow("dtype", descriptor.dtypeDescription, mono: true)
             InspectorValueRow(
                 "Chunks",
-                descriptor.chunkShape.map { $0.map(String.init).joined(separator: " x ") } ?? "contiguous",
+                descriptor.chunkShape.map { $0.isEmpty ? "size not stated" : $0.map(String.init).joined(separator: " x ") } ?? "contiguous",
                 mono: true
             )
             InspectorValueRow("Size as float32", displayByteString(descriptor.byteCountAsFloat32))
+            if let note = descriptor.openingNote {
+                InspectorNote(note)
+                    .accessibilityIdentifier("dataset.openingNote")
+            }
         }
     }
 
@@ -260,42 +264,11 @@ struct DatasetInfoSections: View {
             // every other surface prints. The file's own axis order is
             // [Ry, Rx, Qy, Qx], so `rx`/`qx` ARE the columns; py4DSTEM names
             // the other axis qx, which is why anything printing py4DSTEM's
-            // convention says so (`ImagePanes`).
+            // convention says so (`RealSpacePane`).
             InspectorValueRow("Scan (Rx × Ry)", "\(descriptor.rx) × \(descriptor.ry)")
             InspectorValueRow("Detector (Qx × Qy)", "\(descriptor.qx) × \(descriptor.qy)")
             if let acceleratingVoltage = appState.calibrationSession.acceleratingVoltage {
                 InspectorValueRow("Accel. voltage", String(format: "%.0f kV", locale: .autoupdatingCurrent, acceleratingVoltage))
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var previewSection: some View {
-        if let preview = appState.datasetSession.preview {
-            InspectorSection("Preview") {
-                // INVARIANT I4: a sampled preview is not a result. The
-                // summary states the stride and is drawn FIRST, above the
-                // images, so nothing here can be read as a virtual image.
-                InspectorNote(preview.summary)
-                    .accessibilityIdentifier("preview.summary")
-                previewImage(
-                    "Real space", pixels: preview.realSpace.normalized(),
-                    width: preview.realSpace.width,
-                    height: preview.realSpace.height, colormap: .gray
-                )
-                previewImage(
-                    "Mean pattern", pixels: preview.meanDP.normalized(useLog: true),
-                    width: preview.meanDP.qx, height: preview.meanDP.qy,
-                    colormap: .viridis
-                )
-                previewImage(
-                    "Max pattern", pixels: preview.maxDP.normalized(useLog: true),
-                    width: preview.maxDP.qx, height: preview.maxDP.qy,
-                    colormap: .viridis
-                )
-                if preview.isSampled {
-                    InspectorNote("Not a result — cannot be exported or saved.")
-                }
             }
         }
     }
@@ -335,6 +308,42 @@ struct DatasetInfoSections: View {
             InspectorValueRow("Outer r", String(format: "%.1f", locale: .autoupdatingCurrent, appState.aperture.outer))
         }
     }
+}
+
+/// The sampled preview an open leaves. A view of its own because its three images are normalised when its body runs: here that is once
+/// per preview, not on every tick of an aperture drag (#304).
+private struct DatasetPreviewSection: View {
+    @Environment(AppState.self) private var appState
+
+    var body: some View {
+        if let preview = appState.datasetSession.preview {
+            InspectorSection("Preview") {
+                // INVARIANT I4: a sampled preview is not a result. The
+                // summary states the stride and is drawn FIRST, above the
+                // images, so nothing here can be read as a virtual image.
+                InspectorNote(preview.summary)
+                    .accessibilityIdentifier("preview.summary")
+                previewImage(
+                    "Real space", pixels: preview.realSpace.normalized(),
+                    width: preview.realSpace.width,
+                    height: preview.realSpace.height, colormap: .gray
+                )
+                previewImage(
+                    "Mean pattern", pixels: preview.meanDP.normalized(useLog: true),
+                    width: preview.meanDP.qx, height: preview.meanDP.qy,
+                    colormap: .viridis
+                )
+                previewImage(
+                    "Max pattern", pixels: preview.maxDP.normalized(useLog: true),
+                    width: preview.maxDP.qx, height: preview.maxDP.qy,
+                    colormap: .viridis
+                )
+                if preview.isSampled {
+                    InspectorNote("Not a result — cannot be exported or saved.")
+                }
+            }
+        }
+    }
 
     /// One preview thumbnail. LETTERBOXED: `MetalImageView` maps the image to
     /// normalized view UVs, so a height-only frame stretches it to the
@@ -351,8 +360,7 @@ struct DatasetInfoSections: View {
             pixels: pixels, width: width, height: height,
             // `datasetSession.preview` is written exactly once per open, so the
             // dataset epoch IS this image's version — it changes precisely
-            // when the preview does, including a same-shape swap, and it is
-            // O(1) in a body that re-evaluates on every AppState change.
+            // when the preview does, including a same-shape swap.
             contentVersion: appState.datasetSession.epoch,
             colormap: colormap
         )
@@ -649,7 +657,6 @@ private struct SessionProductsSections: View {
         return InspectorStatusRow(title: name, systemImage: glyph.0, tint: glyph.1, status: detail ?? "")
             .help(state.staleReason ?? "")
     }
-
 }
 
 // MARK: Info — diagnostics
@@ -866,8 +873,8 @@ struct PromoteRunCaption: View {
             // A re-referenced replay is never a silent substitution: the
             // numbers the entry points will receive are exact re-expressions
             // of the rehearsal's, and the caption says so BEFORE the click —
-            // shown only when a step actually carries detector numbers, so a
-            // DPC-only recipe does not claim a mapping it never uses.
+            // shown only when a step actually carries detector numbers (DPC
+            // about fitted origins carries none).
             if let note = frame?.reReferenceDescription,
                planned.contains(where: {
                    if case .success(let plan) = $0.result {

@@ -1,4 +1,5 @@
 import XCTest
+import AppKit
 import SwiftUI
 import Observation
 import DSTEMSession
@@ -137,6 +138,22 @@ final class AppPreferencesTests: XCTestCase {
         XCTAssertNil(AppAppearance.system.colorScheme)
         XCTAssertEqual(AppAppearance.light.colorScheme, .light)
         XCTAssertEqual(AppAppearance.dark.colorScheme, .dark)
+    }
+
+    /// #592: a window nobody gave an appearance (a file panel, an alert, Settings) follows the app's setting, not the Mac's.
+    /// Mutation: `applyToApp` does nothing, or `.light` answers `.darkAqua` - red.
+    func testTheAppearanceReachesWindowsOfTheirOwn() {
+        let before = NSApplication.shared.appearance
+        defer { NSApplication.shared.appearance = before }
+        let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 10, height: 10), styleMask: .titled, backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+
+        AppAppearance.light.applyToApp()
+        XCTAssertEqual(window.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]), .aqua)
+        AppAppearance.dark.applyToApp()
+        XCTAssertEqual(window.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]), .darkAqua)
+        AppAppearance.system.applyToApp()
+        XCTAssertNil(NSApplication.shared.appearance, "System gives the choice back to the Mac")
     }
 
     // MARK: AppState reads the defaults at construction

@@ -660,12 +660,22 @@ final class ProductWorkflowTests: XCTestCase {
         XCTAssertEqual(state.displayedResultImage?.height, 153)
         XCTAssertEqual(state.displayedResultKind, "acom_region_reference")
         XCTAssertEqual(state.displayedResultPixelMetadata.units, "nm")
+        // #619: the colour popover offered controls here that changed the result kept behind the reference. It shows this sentence
+        // in their place, and speaks of a map only when there is one. Mutation: always nil, or the map always named - red.
+        XCTAssertEqual(state.regionReferenceColourNote, "This image only serves to choose the region.")
 
         // owner card S5 (a), 2026-10-02: entering ACOM with no ACOM result clears the Bragg map from
         // the underlying result (the reference above still displays). Re-showing it on return to Disks
         // needs held vectors: ProductKindModeSwitchTests.testReturningToDisksReShowsTheBraggMapFromHeldVectors.
         XCTAssertNil(state.resultPresentation.product)
         XCTAssertNotEqual(state.currentResultKind, "bragg_vector_map")
+
+        state.publishProduct(
+            kind: "acom_reliability", displayName: "Reliability", valueUnits: "",
+            payload: .scalar(FloatImage(width: 106, height: 153, pixels: [Float](repeating: 1, count: 106 * 153))))
+        XCTAssertEqual(state.regionReferenceColourNote?.hasSuffix("set Area to Full scan."), true)
+        state.acomSession.scope = .fullScan
+        XCTAssertNil(state.regionReferenceColourNote)
     }
 
     func testCalibrationReadinessExplainsWhatEveryFieldUnlocks() {

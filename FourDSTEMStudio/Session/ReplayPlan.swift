@@ -89,6 +89,10 @@ package enum ReplayParameterFrame: Equatable {
         return .detectorReduced(bin: spec.detectorBin, crop: spec.detectorCrop)
     }
 
+    package static func of(_ frame: SessionLineage.Frame) -> ReplayParameterFrame {
+        frame == SessionLineage.Frame() ? .detectorIdentity : .detectorReduced(bin: frame.bin, crop: frame.crop)
+    }
+
     package func merging(_ other: ReplayParameterFrame) -> ReplayParameterFrame {
         self == other ? self : .mixed
     }
@@ -379,10 +383,10 @@ package struct ReplayRefusal: Equatable, Error {
 /// value becomes a `ReplayRefusal` naming the key — never a default.
 package enum ReplayStepPlan: Equatable {
     case virtualDetector(shape: VirtualShapeMode, aperture: Aperture)
-    /// `wantsFittedOrigin` mirrors the recorded `origin_reference`: replay must
-    /// run against the same origin class or refuse — silently substituting the
-    /// other one would be a parameter change the summary never states.
-    case dpc(wantsFittedOrigin: Bool)
+    /// What the field was measured about: replay must run against the same
+    /// one or refuse — silently substituting another would be a parameter
+    /// change the summary never states.
+    case dpc(DPCReference)
     case diskDetection(DiskDetectionParams, detector: DiskDetectorReplay)
     case strain(StrainReplayPlan)
     case acom(ACOMReplayPlan)
@@ -594,7 +598,7 @@ package enum ReplayStepPlan: Equatable {
         case .virtualDetector, .diskDetection, .acom, .ptychography: true
         // Parallax reads the Q sampling, per detector pixel.
         case .parallax: true
-        case .dpc: false
+        case .dpc(let reference): reference.point != nil
         case .strain(let plan): plan.manualBasis != nil
         }
     }
@@ -711,10 +715,17 @@ package enum ReplayPlanner {
 
     static func parseDPC(_ step: SessionReplayRecord.Step) -> Result<ReplayStepPlan, ReplayRefusal> {
         let p = step.parameters
-        // The two strings `runDPC` writes, verbatim.
+        // `DPCReference.replayParameters`.
         switch p["origin_reference"] {
-        case "calibrated origins": return .success(.dpc(wantsFittedOrigin: true))
-        case "global center": return .success(.dpc(wantsFittedOrigin: false))
+        case DPCReference.fittedOriginsName: return .success(.dpc(.fittedOrigins))
+        case DPCReference.pointName:
+            guard p["origin_x_px"] != nil || p["origin_y_px"] != nil else {
+                return .failure(ReplayRefusal(reason: "the recipe does not say which point of the detector DPC was measured about "
+                    + "(an earlier version of \(AppName.display) made it). Run DPC again, then replay"))
+            }
+            guard let x = finiteFloat(p["origin_x_px"]) else { return refused(step, key: "origin_x_px", value: p["origin_x_px"]) }
+            guard let y = finiteFloat(p["origin_y_px"]) else { return refused(step, key: "origin_y_px", value: p["origin_y_px"]) }
+            return .success(.dpc(.point(.init(x: x, y: y))))
         default: return refused(step, key: "origin_reference", value: p["origin_reference"])
         }
     }

@@ -137,7 +137,7 @@ final class CalibrationDisclosureTests: XCTestCase {
 
     /// The mechanical carry: `OriginMaps.init` must STORE the mask it is handed,
     /// verbatim. This pins the initializer assignment ONLY — break-first M1
-    /// (`self.originValidity = nil` in the init, `Calibration.swift`) turns it
+    /// (`self.originValidity = nil` in the init, `OriginMaps.swift`) turns it
     /// red. It deliberately does NOT claim to cover the two production
     /// constructors in `OriginCalibration` (tiledRun/run) — those are Metal-bound
     /// and pinned end-to-end in `ProbeSizeTests`

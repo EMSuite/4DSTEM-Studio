@@ -86,7 +86,7 @@ final class SessionReplayAppStateTests: XCTestCase {
 
     func testACalibrationSaveCarriesTheRecipeIntoTheSidecar() async throws {
         // End-to-end through the app's own save path: the wiring line in
-        // ResultExport that threads `replay.recordForSaving` is exactly the
+        // SessionSaving that threads `replay.recordForSaving` is exactly the
         // kind of defaulted argument whose deletion no writer-level test can
         // see (F8).
         //

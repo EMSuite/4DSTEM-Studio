@@ -1,6 +1,7 @@
 import XCTest
 import DSTEMCore
 import DSTEMSession
+import ShellLayout
 @testable import FourDSTEMStudio
 
 /// Lane K2 (owner 2026-10-01): the per-open "Keep in memory" switch.
@@ -75,6 +76,18 @@ final class KeepInMemoryTests: XCTestCase {
             .hasPrefix("Streaming: "))
         XCTAssertTrue(KeepInMemoryDecision.defaultReason(cubeBytes: Int(1 * GB), heldElsewhere: 0, physicalMemory: 8 * GB)
             .hasPrefix("Kept in memory: "))
+    }
+
+    /// #592: the number beside "this Mac's memory" was the quarter, so a Mac of 64 GB read as one of 17 GB. Mutation: the old
+    /// words, or the limit computed from anything but the share.
+    func testTheReasonNamesTheLimitAndNotTheMacsMemory() {
+        let limit = "the limit of \(displayByteString(Int(2 * GB))) (a quarter of this Mac's memory)"
+        XCTAssertEqual(KeepInMemoryDecision.defaultReason(cubeBytes: Int(1 * GB), heldElsewhere: 0, physicalMemory: 8 * GB),
+                       "Kept in memory: \(displayByteString(Int(1 * GB))) is within \(limit).")
+        XCTAssertEqual(
+            KeepInMemoryDecision.defaultReason(cubeBytes: Int(1 * GB), heldElsewhere: Int(3 * GB), physicalMemory: 8 * GB),
+            "Streaming: \(displayByteString(Int(1 * GB))), with \(displayByteString(Int(3 * GB))) held by other windows, is above "
+                + "\(limit). Turn on Keep in memory in Open with Options to hold it anyway.")
     }
 
     /// Mutation: `activate` ignoring `keepInMemory` (never requesting `.resident`), or the default rule not applied.

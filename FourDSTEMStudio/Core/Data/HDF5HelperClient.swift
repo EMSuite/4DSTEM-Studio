@@ -49,9 +49,14 @@ package nonisolated final class HDF5HelperClient: @unchecked Sendable {
     package static let serviceName = "com.mac4dstem.mac4DSTEM.HDF5Helper"
     /// The user default that turns the helper on. Off by default: the in-process path is unchanged.
     package static let defaultsKey = "HDF5ReadsInHelper"
+    #if os(macOS)
     package static var isEnabled: Bool { UserDefaults.standard.bool(forKey: defaultsKey) }
     /// The app's one client of the embedded service; every window shares the one helper (docs/hdf5-helper.md).
     package static let shared = HDF5HelperClient()
+    #else
+    /// An iPad app cannot embed an XPC service, so every file is read in process there.
+    package static let isEnabled = false
+    #endif
 
     /// Seconds the helper's watchdog allows one call. The client waits `grace` longer before it gives up itself.
     package let seconds: Double
@@ -60,10 +65,12 @@ package nonisolated final class HDF5HelperClient: @unchecked Sendable {
     private let lock = NSLock()
     private var connection: NSXPCConnection?
 
+    #if os(macOS)
     /// The embedded XPC service.
     package convenience init(seconds: Double = 30) {
         self.init(seconds: seconds) { NSXPCConnection(serviceName: HDF5HelperClient.serviceName) }
     }
+    #endif
 
     /// Any connection to an `HDF5HelperXPC` listener (tests: an anonymous listener in process).
     package init(seconds: Double, makeConnection: @escaping @Sendable () -> NSXPCConnection) {

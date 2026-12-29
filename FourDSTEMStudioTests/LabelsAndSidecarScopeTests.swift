@@ -115,6 +115,31 @@ final class LabelsAndSidecarScopeTests: XCTestCase {
             directory.appendingPathComponent("raw_preprocessed.h5"), sourcePath: source.path))
     }
 
+    /// An ARINA scan is opened by its master, and its patterns are in the files that the master names: an export replaces none of them,
+    /// nor a link to one, nor a data file that is still to be copied, nor the file with the scan step where there is one.
+    /// Mutation: compare the master alone -> red (the export would replace the measured patterns).
+    func testAnExportReplacesNoFileOfAScanOfSeveralFiles() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("cr3-scan-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Fixtures/DetectorScan")
+        let master = directory.appendingPathComponent("wide_master.h5")
+        try FileManager.default.copyItem(at: fixtures.appendingPathComponent("wide_master.h5"), to: master)
+        try Data([1]).write(to: directory.appendingPathComponent("wide_data_000001.h5"))
+        try FileManager.default.createSymbolicLink(at: directory.appendingPathComponent("link.h5"),
+                                                   withDestinationURL: directory.appendingPathComponent("wide_data_000001.h5"))
+        XCTAssertNil(BraggVectorEMDWriter.exportDestinationRefusal(directory.appendingPathComponent("wide.h5"), sourcePath: master.path),
+                     "a name that is free")
+        try Data([2]).write(to: directory.appendingPathComponent("wide.h5"))
+        for name in ["wide_data_000001.h5", "link.h5", "wide_data_000002.h5", "wide.h5"] {
+            let refusal = BraggVectorEMDWriter.exportDestinationRefusal(directory.appendingPathComponent(name), sourcePath: master.path)
+            XCTAssertEqual(refusal, "Choose a different file: \(name) belongs to wide_master.h5, and the source is never changed.")
+        }
+        XCTAssertNil(BraggVectorEMDWriter.exportDestinationRefusal(
+            directory.appendingPathComponent("wide_master_preprocessed.h5"), sourcePath: master.path))
+    }
+
     /// The Core entry refuses too, before any write, and leaves the file as it was.
     /// Mutation: drop the guard in `writeCalibratedDataCube` -> red (the write would replace the file).
     func testTheCoreWriteRefusesToReplaceItsSource() async throws {

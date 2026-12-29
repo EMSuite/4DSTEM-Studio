@@ -39,7 +39,8 @@ extension Mac4DSTEMAgentDoor {
                   summary: "The files in the Agent folder the person chose in Settings > Agents (and its subfolders): path relative to "
                       + "the folder, size in bytes, modification date, sorted by path, and the folder's absolute path. path keeps one "
                       + "subfolder, pattern a shell glob (*.h5; with a / it matches the whole path), offset and limit page through "
-                      + "the list: total counts every match. open_file opens one; the save tools save into the folder.",
+                      + "the list: total counts every match. A HyperSpy .zspy that is a folder is one entry, its bytes null. open_file opens "
+                      + "one; the save tools save into the folder.",
                   input: .noWindow,
                   parameters: [
                       AgentParameter("path", .text, summary: "A subfolder, relative to the Agent folder; leave out for all of it."),
@@ -84,8 +85,27 @@ extension Mac4DSTEMAgentDoor {
             case .failure(let refusal): return .refusal(status: 404, message: refusal.message)
             }
             var isFolder: ObjCBool = false
-            guard FileManager.default.fileExists(atPath: file.path, isDirectory: &isFolder), !isFolder.boolValue else {
+            guard FileManager.default.fileExists(atPath: file.path, isDirectory: &isFolder),
+                  !isFolder.boolValue || FileRouting.isFolderDataset(file) else {
                 return .refusal(status: 404, message: noFileMessage(file))
+            }
+            if isFolder.boolValue, !AgentFolder.isFreeOfLinks(file) {
+                return .refusal(status: 404, message: "\(folder.relativePath(of: file)) holds a symbolic link, which may lead outside the Agent folder, "
+                                + "or cannot be looked through; the person can open it with File > Open.")
+            }
+            let fresh = call.arguments["without_session"] == "true"
+            // A scan's other files (`CompanionFolder`) and the session saved beside it are read with the file named here: one that is a link
+            // leads out like a link named here.
+            let parts = CompanionFolder.files(readWith: file)
+            let sessions = fresh ? [] : ([file] + parts).flatMap {
+                [BraggVectorEMDWriter.sessionSidecarURL(forSourcePath: $0.path), BraggVectorEMDWriter.ownSessionSidecarURL(forSourcePath: $0.path)]
+            }
+            if let outside = (parts + sessions).first(where: {
+                FileManager.default.fileExists(atPath: $0.path) && !folder.contains(AgentFolder.canonical($0))
+            }) {
+                return .refusal(status: 404, message: "\(folder.relativePath(of: file)) is read together with \(outside.lastPathComponent), which leads outside "
+                                + "the Agent folder; the person can open it with File > Open."
+                                + (sessions.contains(outside) ? " With without_session true it opens without that file." : ""))
             }
             if let refusal = openRefusal(state, discardUnsaved: call.arguments["discard_unsaved"] == "true",
                                          by: .open(file, configure: false)) { return refusal }
@@ -93,7 +113,6 @@ extension Mac4DSTEMAgentDoor {
             // window's open is claimed now (`claimOpen`, the one-load guard of #303, which every open shares).
             guard state.claimOpen() else { return busyRefusal }
             state.statusText = "An agent opened \(quotedAgentText(file.lastPathComponent))."
-            let fresh = call.arguments["without_session"] == "true"
             if fresh { state.ignoreSessionForDatasetID = file.standardizedFileURL.path }
             let id = state.agentRun("open_file") { await state.openFileAsync(url: file, claimed: true) }
             return .json(["opening": folder.relativePath(of: file), "without_session": fresh, "run_id": id])
@@ -128,7 +147,7 @@ extension Mac4DSTEMAgentDoor {
             do { made = try state.resultExportImage(scale: scale) } catch {
                 return .refusal(status: 404, message: error.localizedDescription)
             }
-            let properties = AppState.pngProperties(title: state.currentResultDisplayName,
+            let properties = AppState.pngProperties(title: state.displayedResultName,
                                                     record: state.exportedImageProvenanceRecord(), pixelScale: scale)
             // Encoded in memory, then written only as a new file (O_EXCL): a file or link that appeared after the check above is
             // never replaced or followed.

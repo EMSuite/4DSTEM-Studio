@@ -88,6 +88,10 @@ final class NavigatorVisibilityTests: XCTestCase {
         return try swift.map { ($0, try String(contentsOf: ui.appendingPathComponent($0), encoding: .utf8)) }
     }
 
+    private func uiSource(_ name: String) throws -> String {
+        try XCTUnwrap(try uiSources().first { $0.name == name }, name).text
+    }
+
     private func occurrences(of needle: String, in text: String) -> Int {
         text.components(separatedBy: needle).count - 1
     }
@@ -103,9 +107,8 @@ final class NavigatorVisibilityTests: XCTestCase {
     /// Mutation it catches: the navigator drawn again by the result pane (a second copy of the view
     /// or of the rule there), or dropped from the diffraction pane.
     func testOnlyTheDiffractionPaneDrawsTheNavigator() throws {
-        let panes = try XCTUnwrap(try uiSources().first { $0.name == "ImagePanes.swift" }, "ImagePanes.swift").text
-        let diffraction = try segment(panes, from: "struct DiffractionPane: View {", to: ["struct ScanNavigatorInset: View {"])
-        let realSpace = try segment(panes, from: "struct RealSpacePane: View {", to: [])   // to the end of the file
+        let diffraction = try uiSource("DiffractionPane.swift")
+        let realSpace = try uiSource("RealSpacePane.swift") + uiSource("RealSpacePane+Content.swift")
 
         XCTAssertEqual(occurrences(of: "ScanNavigatorInset(image:", in: diffraction), 1, "drawn once in the diffraction pane")
         XCTAssertEqual(occurrences(of: "ScanNavigatorPlacement.isShown(", in: diffraction), 1, "under the one rule")
@@ -118,8 +121,7 @@ final class NavigatorVisibilityTests: XCTestCase {
     /// Mutation it catches: the call moved before `.zoomPan` (inside the scaled, clipped ZStack, where it
     /// would be magnified 4x and clipped away when panned) or its alignment changed to another corner.
     func testTheNavigatorSitsOutsideTheZoomLayerAtTheTopTrailingCorner() throws {
-        let panes = try XCTUnwrap(try uiSources().first { $0.name == "ImagePanes.swift" }, "ImagePanes.swift").text
-        let diffraction = try segment(panes, from: "struct DiffractionPane: View {", to: ["struct ScanNavigatorInset: View {"])
+        let diffraction = try uiSource("DiffractionPane.swift")
 
         let zoom = try XCTUnwrap(diffraction.range(of: ".zoomPan(zoomModel, box: box)"), ".zoomPan marker")
         let call = try XCTUnwrap(diffraction.range(of: "ScanNavigatorInset(image:"), "the navigator call")

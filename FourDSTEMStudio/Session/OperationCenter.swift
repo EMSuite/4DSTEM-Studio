@@ -18,7 +18,7 @@ import DSTEMCore
 @Observable
 package final class OperationCenter {
     /// The single source of "something is running" — `begin`/`finish`
-    /// (interactive analyses) and `setBusy` (dataset load, `AppState+Open.swift`)
+    /// (interactive analyses) and `setBusy` (dataset load, `AppState+DatasetLoading.swift`)
     /// are two different call paths, but both land here, so a `didSet` on
     /// THIS property, not on either caller, is the one true run-start/run-end
     /// seam. Settings' "Keep the Mac awake during long runs" hangs off it

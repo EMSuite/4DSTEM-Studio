@@ -204,6 +204,22 @@ final class DisplayPrecisionAndLegendTests: XCTestCase {
         assertColour(with.rgb(Self.margin + 40 + Self.legendGap + 1, Self.margin + Int(last.top)), tone, "the last row is whole")
     }
 
+    /// #571: a phase map in a figure of several images carries its legend too. Red before: the figure had only the map.
+    func testAPhaseMapInAFigureCarriesItsLegend() throws {
+        let state = AppState()
+        let map = columnsMap(["Al", "T1", "S"])
+        publish(map, in: state)
+        let made = try state.figureImage(chosen: [FigureChoice.resultID], scale: 1)
+        guard case .legend(let legend)? = made.panels.first?.key else { return XCTFail("the phase map has no legend") }
+        XCTAssertEqual(legend.rows.map { $0.label }, ["Al (matrix)", "T1", "S", "Not indexed"])
+        let image = try XCTUnwrap(FigureRendering.plan(made.panels).cells.first).imageRect
+        let pixels = try Pixels(made.image)
+        for row in legend.placedRows {
+            let swatch = try XCTUnwrap(row.swatch)
+            assertColour(pixels.rgb(Int(image.maxX + FigurePanelKey.gap) + 1, Int(image.minY + row.top) + 1), swatch.color, row.label)
+        }
+    }
+
     /// The group map is keyed by swatches in its pane, so its figure is too. Mutation: the figure keeps the colorbar.
     func testTheExportedGroupMapCarriesItsLegend() throws {
         let state = AppState()

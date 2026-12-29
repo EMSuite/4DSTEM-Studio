@@ -7,7 +7,7 @@ import struct CuboParallax.ParallaxHigherOrderAberrationFitResult
 import struct CuboParallax.ParallaxAberrationTerm
 @testable import FourDSTEMStudio
 
-/// `UI/ReconstructionSettings.swift`'s `ParallaxStageSections.stageIsComplete(4)` used
+/// `UI/ParallaxSettings.swift`'s `ParallaxStageSections.stageIsComplete(4)` used
 /// to read `phaseContrast.singleslicePtychography != nil` as an alternate
 /// completion signal — a copy-paste survivor from the 2026-09-04 SwiftUI
 /// rewrite (`345c7c7`) with nothing to do with parallax: single-slice

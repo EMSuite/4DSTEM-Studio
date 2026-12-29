@@ -26,19 +26,27 @@ extension Mac4DSTEMAgentDoor {
     /// may go ahead. During an analysis it names the run (#313), and results the session file does not hold are named too (#576)
     /// unless the agent said to discard them: the window asks the person before an open stops a run or loses results
     /// (`RunInterruptionDialog`), and an agent neither raises that question nor does either by opening.
-    /// `action` is what would lose the results, when it is known: a single spectrum takes nothing from the window.
+    /// `action` is what would lose the results, when it is known: a file of spectra takes nothing from the window.
     /// `answered` are the results an earlier step of the same open was already told to discard.
     static func openRefusal(_ state: AppState, discardUnsaved: Bool, by action: RunInterruption? = nil,
                             answered: UnsavedWork.Stamp = .none) -> AgentToolOutput? {
         if state.analysisIsRunning {
             return .refusal(status: 409, message: RunInterruptionWording.doorRefusal(operation: state.activeOperation))
         }
-        if state.agentBusy { return busyRefusal }
+        // A file a person is opening may still be looked into (`askBeforeOpening`); an agent's open would end that look without a word.
+        if state.agentBusy || state.openLook != nil { return busyRefusal }
         let unsaved = state.unsavedWork.landed(since: answered, among: action.map(state.resultsLost) ?? state.unsavedResults)
         guard !unsaved.isEmpty, !discardUnsaved else { return nil }
+        var spectra = ""
+        if case .open(let url, _) = action, state.mayOpenBeside(url) {
+            // A single spectrum takes nothing. Of the other kinds only a look into the file would tell, and a tool answers at once.
+            if url.pathExtension.lowercased() == "msa" { return nil }
+            spectra = " If \(quotedAgentText(url.lastPathComponent)) holds an EDS spectrum image and no 4D scan, it opens in a window of its own "
+                + "and nothing is lost: pass discard_unsaved true."
+        }
         let message = action == .reopenWhole ? RunInterruptionWording.doorRefusal(unsaved: unsaved, action: "reopening the whole file")
             : RunInterruptionWording.doorRefusal(unsaved: unsaved)
-        return .refusal(status: 409, message: message)
+        return .refusal(status: 409, message: message + spectra)
     }
 
     static let discardUnsavedParameter = AgentParameter(

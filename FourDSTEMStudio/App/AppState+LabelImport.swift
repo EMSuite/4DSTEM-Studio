@@ -1,7 +1,7 @@
 //
 //  AppState+LabelImport.swift
 //  Role: the import behind "Import Labels…" (T3). The file is picked by the view's `.fileImporter`
-//        (UI/MapSettings.swift); the decision (cube path, scan bounds, replace) is
+//        (UI/DiskCentreLabelSettings.swift); the decision (cube path, scan bounds, replace) is
 //        `DiskCentreLabelStore.importLabels`; this only reads the picked file. No stored state here.
 //
 

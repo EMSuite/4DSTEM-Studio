@@ -23,6 +23,8 @@ package final class CalibrationSession {
     /// optics imply, which the Origin & probe row shows and checks a typed radius against. Per dataset, like the voltage.
     package var convergenceSemiAngleMrad: Double?
     package var originFitFunction: OriginFitFunction = .plane
+    /// Which positions the surface is fitted over (#452). A region is read when a calibration starts, not kept here.
+    package var originFitScope: OriginFitScope = .wholeScan
     /// How per-position origins are measured before the smooth fit. `.friedel`
     /// is the beamstop-tolerant path (`get_origin_friedel`), opt-in. // v3.1
     package var originMethod: OriginMethod = .centreOfMass
@@ -52,11 +54,11 @@ package final class CalibrationSession {
         package var x: Float
         package var y: Float
         package var provenance: OriginProvenance
-        /// The parameters of the recorded run that measured this centre, when the session has it. The centre set by hand can
-        /// take that run's place in the record, and Restore then writes it back (#568).
-        package var run: [String: String]?
+        /// The recorded run that measured this centre, when the session has it. The centre set by hand can take that run's place
+        /// in the record, and Restore then writes it back (#568).
+        package var run: SessionLineage.Node?
 
-        package init(x: Float, y: Float, provenance: OriginProvenance, run: [String: String]? = nil) {
+        package init(x: Float, y: Float, provenance: OriginProvenance, run: SessionLineage.Node? = nil) {
             self.x = x
             self.y = y
             self.provenance = provenance
@@ -188,6 +190,7 @@ package final class CalibrationSession {
     package func resetSettingsForNewDataset() {
         let fresh = CalibrationSession()
         originFitFunction = fresh.originFitFunction
+        originFitScope = fresh.originFitScope
         originMethod = fresh.originMethod
         probeRadiusSource = fresh.probeRadiusSource
     }

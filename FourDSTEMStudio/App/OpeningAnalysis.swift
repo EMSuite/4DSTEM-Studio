@@ -43,6 +43,9 @@ extension AppState {
             selected: selectedScan, hasProduct: resultPresentation.product != nil
         ) {
             showReadout(OpeningAnalysis.patternReadout(selectedScan))
+        } else if let note = descriptor?.openingNote, resultPresentation.product != nil {
+            // How the file was read outlasts the lines of the load; it is in the log already (`activate`).
+            showReadout(note)
         }
     }
 }

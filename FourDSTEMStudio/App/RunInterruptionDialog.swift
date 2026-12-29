@@ -2,22 +2,29 @@
 //  RunInterruptionDialog.swift
 //  Role: The question before closing the window, opening another file in it or quitting stops a running analysis (#313) or loses
 //        results the session file does not hold (#576). Its words are `RunInterruptionWording`'s. Hosted on the dataset window, like
-//        `ReopenWithoutSessionDialog`; its flag is `AppState.pendingRunInterruption`, its words `askedInterruption`. `WindowCloseGuard` asks it for the
-//        window's close button and ⌘W.
+//        `ReopenWithoutSessionDialog`, and on the Open with Options sheet while that is up: a question on the window behind a sheet
+//        waits unseen until the sheet goes (#606). Its flag is `AppState.pendingRunInterruption`, its words `askedInterruption`.
+//        `WindowCloseGuard` asks it for the window's close button and ⌘W.
 //
 
 import AppKit
+import DSTEMSession
 import SwiftUI
 
 private struct RunInterruptionDialog: ViewModifier {
     let appState: AppState
+    let onSheet: Bool
+
+    private var isShown: Bool {
+        appState.pendingRunInterruption != nil && onSheet == (appState.promotionRun.pendingLoad != nil)
+    }
 
     func body(content: Content) -> some View {
         let question = appState.askedInterruption?.question
         content.confirmationDialog(
             question?.title ?? "",
             isPresented: Binding(
-                get: { appState.pendingRunInterruption != nil },
+                get: { isShown },
                 set: { if !$0 { appState.dismissRunInterruption() } }
             ),
             titleVisibility: .visible,
@@ -32,8 +39,12 @@ private struct RunInterruptionDialog: ViewModifier {
         } message: { question in
             Text(question.message)
         }
-        .background(WindowCloseGuard(appState: appState, isEdited: !appState.unsavedResults.isEmpty)
-            .frame(width: 0, height: 0).accessibilityHidden(true))
+        .background {
+            if !onSheet {
+                WindowCloseGuard(appState: appState, isEdited: !appState.unsavedResults.isEmpty)
+                    .frame(width: 0, height: 0).accessibilityHidden(true)
+            }
+        }
     }
 }
 
@@ -114,6 +125,11 @@ final class Mac4DSTEMAppDelegate: NSObject, NSApplicationDelegate {
 extension View {
     /// Hosts the question for `appState`'s window, and asks it before the window closes.
     func runInterruptionDialog(_ appState: AppState) -> some View {
-        modifier(RunInterruptionDialog(appState: appState))
+        modifier(RunInterruptionDialog(appState: appState, onSheet: false))
+    }
+
+    /// The same question on the Open with Options sheet, which hides the window's own.
+    func runInterruptionDialogOnSheet(_ appState: AppState) -> some View {
+        modifier(RunInterruptionDialog(appState: appState, onSheet: true))
     }
 }

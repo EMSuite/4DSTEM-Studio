@@ -73,12 +73,12 @@ final class SoftwareUpdate {
         observations = [
             updater.observe(\.canCheckForUpdates, options: [.initial, .new]) { [weak self] updater, _ in
                 let value = updater.canCheckForUpdates
-                Task { @MainActor in self?.canCheck = value }
+                Task { @MainActor [weak self] in self?.canCheck = value }
             },
             // The second-launch answer arrives here too, so the Settings switch shows it.
             updater.observe(\.automaticallyChecksForUpdates, options: [.initial, .new]) { [weak self] updater, _ in
                 let value = updater.automaticallyChecksForUpdates
-                Task { @MainActor in self?.automaticallyChecks = value }
+                Task { @MainActor [weak self] in self?.automaticallyChecks = value }
             },
         ]
     }

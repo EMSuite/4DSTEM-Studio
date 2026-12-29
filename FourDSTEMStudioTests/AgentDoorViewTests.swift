@@ -122,5 +122,17 @@ final class AgentDoorViewTests: XCTestCase {
         XCTAssertEqual(try object(full.text)["fraction_beyond_range"] as? Double ?? 1, 0)
         _ = try await call("set_view", ["contrast": "automatic"])
         XCTAssertEqual(state.resultPresentation.contrast, .automatic)
+        func result() throws -> [String: Any] { try XCTUnwrap(state.agentSnapshot()["result"] as? [String: Any]) }
+        XCTAssertEqual(try result()["contrast"] as? String, "automatic")
+        XCTAssertNotNil(try result()["fraction_beyond_range"])
+
+        // An angle spans its whole turn: get_window gives that range and says nothing of a contrast, which set_view refuses to set.
+        state.resultPresentation.publish(DisplayedProduct(
+            kind: "dpc_angle", displayName: "Angle", payload: .scalar(FloatImage(width: 2, height: 1, pixels: [0.5, 3])), domain: .scan,
+            sampling: ProductSampling(row: 1, column: 1, units: "px"), valueUnits: "rad", quantitativeStatus: .relative))
+        XCTAssertNotNil(try result()["display_range"])
+        XCTAssertNil(try result()["contrast"]); XCTAssertNil(try result()["fraction_beyond_range"])
+        let angle = try await call("set_view", ["contrast": "full_range"])
+        XCTAssertTrue(angle.refused)
     }
 }

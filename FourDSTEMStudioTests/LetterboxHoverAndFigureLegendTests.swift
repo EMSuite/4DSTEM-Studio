@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 @testable import FourDSTEMStudio
 
@@ -77,6 +78,20 @@ final class LetterboxHoverAndFigureLegendTests: XCTestCase {
             )),
             "the default stays legend-free, so existing callers are unchanged"
         )
+    }
+
+    /// The unit under the bar of an exported picture is whole: its column grows with it, and under a short one the figure is as wide as it
+    /// always was. Mutation: 76 points for every bar - red.
+    func testTheUnitUnderTheColourBarIsNotCut() throws {
+        let base = try XCTUnwrap(solidImage(width: 60, height: 40))
+        func width(_ unit: String) -> Int {
+            AppState.publicationFigure(image: base, title: "t", caption: "c", valueRange: (low: 0, high: 1), valueUnits: unit, colormap: .viridis).width
+        }
+        let long = "log intensity per probe position", needed = (long as NSString).size(
+            withAttributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .regular)]).width
+        XCTAssertGreaterThan(needed, 100)
+        XCTAssertEqual(width("rad"), 60 + 2 * 18 + 76)
+        XCTAssertGreaterThanOrEqual(CGFloat(width(long)), 60 + 2 * 18 + 14 + needed)
     }
 
     private func solidImage(width: Int, height: Int) -> CGImage? {

@@ -1120,7 +1120,7 @@ final class ProductWorkflowTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(product.sample(x: 0, y: 0)).value, 1.25)
         XCTAssertEqual(product.sample(x: 0, y: 0)?.quality["fit residual"], 0.02)
         XCTAssertNil(product.sample(x: 1, y: 0)?.value)
-        XCTAssertTrue(product.sample(x: 1, y: 0)?.accessibilityText.contains("no data") == true)
+        XCTAssertTrue(product.sample(x: 1, y: 0)?.readout.contains("no data") == true)
         XCTAssertNil(product.sample(x: 2, y: 0))
     }
 

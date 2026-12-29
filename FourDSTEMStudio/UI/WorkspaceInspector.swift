@@ -494,7 +494,7 @@ struct ProductInfoSections: View {
                                 ? "Computed this session" : "Restored from the session file")
                 InspectorValueRow("Size", "\(product.width) × \(product.height) px", mono: true)
                 InspectorValueRow("Frame", Self.frameLabel(product.domain))
-                InspectorValueRow("Values", product.valueUnits)
+                InspectorValueRow("Values", ResultWords.unit(product.valueUnits))
                 InspectorValueRow("Status", Self.statusLabel(product.quantitativeStatus))
                 if let note = appState.displayedStatusNote { InspectorNote(note) }
                 // One wording authority for sampling, shared with the

@@ -23,9 +23,10 @@ final class CursorSampleModel {
 }
 
 extension ProductSample {
-    /// The sample as a header shows it: "X 12, Y 4: −1.23 × 10⁻⁶ log intensity". VoiceOver speaks `accessibilityText`.
+    /// The sample as a header shows it and VoiceOver speaks it: "X 12, Y 4: −1.23 × 10⁻⁶ log intensity". Four significant digits, as the
+    /// colour bar and the inspector have: a raw `Float` prints seven, a precision the number does not have.
     var readout: String {
-        guard let value else { return accessibilityText }
+        guard let value else { return "X \(x), Y \(y): no data" }
         return "X \(x), Y \(y): \(ReadingNumber.text(Double(value))) \(ResultWords.unit(units))"
     }
 }
@@ -54,7 +55,7 @@ struct CursorAccessibilityValue: ViewModifier {
     let fallback: String
 
     func body(content: Content) -> some View {
-        content.accessibilityValue(model.sample?.accessibilityText ?? fallback)
+        content.accessibilityValue(model.sample?.readout ?? fallback)
     }
 }
 

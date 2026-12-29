@@ -20,6 +20,7 @@
 
 import XCTest
 import DSTEMCore
+import ShellControls
 @testable import FourDSTEMStudio
 
 final class ComparisonPanelVersionTests: XCTestCase {
@@ -105,16 +106,17 @@ final class ComparisonPanelVersionTests: XCTestCase {
         XCTAssertNil(panel.valueRange)
     }
 
-    /// Finding (e): the cursor readout printed a raw Float, seven-plus digits.
+    /// The reading, seen and spoken: four significant digits, not the seven of a raw Float. Mutation: the plain value - red.
     func testTheCursorReadoutPrintsFourSignificantDigits() {
         let product = scalarProduct([0.123456789, 12345.678, .nan, 2], width: 2, height: 2)
-        XCTAssertEqual(product.sample(x: 0, y: 0)?.accessibilityText, "X 0, Y 0: 0.1235 counts")
-        XCTAssertEqual(product.sample(x: 1, y: 0)?.accessibilityText, "X 1, Y 0: 1.235e+04 counts")
-        XCTAssertEqual(product.sample(x: 0, y: 1)?.accessibilityText, "X 0, Y 1: no data")
-        XCTAssertEqual(product.sample(x: 1, y: 1)?.accessibilityText, "X 1, Y 1: 2 counts")
+        XCTAssertEqual(product.sample(x: 0, y: 0)?.readout, "X 0, Y 0: \(ReadingNumber.text(0.1235)) counts")
+        XCTAssertEqual(product.sample(x: 1, y: 0)?.readout, "X 1, Y 0: \(ReadingNumber.text(12_345.678)) counts")
+        XCTAssertEqual(product.sample(x: 0, y: 1)?.readout, "X 0, Y 1: no data")
+        XCTAssertEqual(product.sample(x: 1, y: 1)?.readout, "X 1, Y 1: 2 counts")
+        XCTAssertFalse(product.sample(x: 1, y: 0)?.readout.contains("e+") ?? true, "VoiceOver reads \"e plus\" for a power of ten")
     }
 
-    /// On screen the reading has a minus sign and a power of ten, and the unit no underscore. Mutation: the stored unit - red.
+    /// It has a minus sign and a power of ten, and the unit no underscore. Mutation: the stored unit - red.
     func testTheReadingUnderThePointerIsWrittenForAPerson() {
         let small = ProductSample(x: 3, y: 1, value: -0.000_001_23, units: "log_intensity", quality: [:]).readout
         XCTAssertTrue(small.hasPrefix("X 3, Y 1: \u{2212}1"), small)

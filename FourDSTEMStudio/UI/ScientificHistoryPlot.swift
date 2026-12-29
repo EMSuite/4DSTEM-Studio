@@ -45,49 +45,66 @@ struct ScientificHistoryPlot: View {
     }
 
     private func chart(_ history: HistoryCurve, selected: ScientificSeriesPoint) -> some View {
-        Chart { marks(history, selected: selected) }
-            .plotAxes(x: history.x(xName), y: history.y(title))
-            .chartOverlay { chart in
-                GeometryReader { space in picker(history, chart: chart, space: space) }
+        Chart {
+            curve(history)
+            lone(history)
+            pick(selected)
+        }
+        .plotAxes(x: history.x(xName), y: history.y(title))
+        .chartOverlay { chart in
+            GeometryReader { space in picker(history, chart: chart, space: space) }
+        }
+        .frame(height: LayoutPolicy.diagnosticPlotHeight)
+        // Full keyboard access: Tab to the plot (the system focus ring shows), Left and Right step the selected sample, as the VoiceOver
+        // adjustable action below does. A held key repeats.
+        .focusable()
+        .onKeyPress(phases: [.down, .repeat]) { press in
+            switch press.key {
+            case .leftArrow: return step(history, by: -1)
+            case .rightArrow: return step(history, by: 1)
+            default: return .ignored
             }
-            .frame(height: LayoutPolicy.diagnosticPlotHeight)
-            // Full keyboard access: Tab to the plot (the system focus ring shows), Left and Right step the selected sample, as the VoiceOver
-            // adjustable action below does. A held key repeats.
-            .focusable()
-            .onKeyPress(phases: [.down, .repeat]) { press in
-                switch press.key {
-                case .leftArrow: return step(history, by: -1)
-                case .rightArrow: return step(history, by: 1)
-                default: return .ignored
-                }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
+        .accessibilityValue(reading(selected))
+        .accessibilityHint("Adjust to inspect finite samples")
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment: _ = step(history, by: 1)
+            case .decrement: _ = step(history, by: -1)
+            @unknown default: break
             }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(title)
-            .accessibilityValue(reading(selected))
-            .accessibilityHint("Adjust to inspect finite samples")
-            .accessibilityAdjustableAction { direction in
-                switch direction {
-                case .increment: _ = step(history, by: 1)
-                case .decrement: _ = step(history, by: -1)
-                @unknown default: break
-                }
-            }
-            .accessibilityIdentifier("history.axes")
+        }
+        .accessibilityIdentifier("history.axes")
+    }
+
+    // One builder for each kind of mark: Xcode's compiler gives up on all of them in one expression.
+
+    @ChartContentBuilder
+    private func curve(_ history: HistoryCurve) -> some ChartContent {
+        ForEach(history.lines) { line in part(line) }
     }
 
     @ChartContentBuilder
-    private func marks(_ history: HistoryCurve, selected: ScientificSeriesPoint) -> some ChartContent {
-        ForEach(history.lines) { line in
-            ForEach(line.samples, id: \.index) { sample in
-                LineMark(x: place(sample), y: height(sample), series: .value("Part", line.id))
-                    .plotInk(.measured, increasedContrast: contrast == .increased)
-            }
+    private func part(_ line: HistoryCurve.Line) -> some ChartContent {
+        let strong = contrast == .increased
+        ForEach(line.samples, id: \.index) { sample in
+            LineMark(x: place(sample), y: height(sample), series: .value("Part", line.id)).plotInk(.measured, increasedContrast: strong)
         }
-        // A sample with a gap on both sides has no line to stand on.
+    }
+
+    /// A sample with a gap on both sides has no line to stand on.
+    @ChartContentBuilder
+    private func lone(_ history: HistoryCurve) -> some ChartContent {
         ForEach(history.lone, id: \.index) { sample in
             PointMark(x: place(sample), y: height(sample)).plotInk(.measured).symbolSize(12)
         }
-        PointMark(x: place(selected), y: height(selected)).plotInk(.selected).symbolSize(36)
+    }
+
+    @ChartContentBuilder
+    private func pick(_ sample: ScientificSeriesPoint) -> some ChartContent {
+        PointMark(x: place(sample), y: height(sample)).plotInk(.selected).symbolSize(36)
     }
 
     private func place(_ sample: ScientificSeriesPoint) -> PlottableValue<Double> { .value(xName, Double(sample.index)) }

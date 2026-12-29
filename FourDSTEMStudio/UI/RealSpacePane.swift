@@ -179,7 +179,6 @@ struct RealSpacePane: View {
             title
             statusBadge
             staleBadge
-            zoomModeBadge
             Spacer(minLength: 8)
             cursorReadout
             compactControls
@@ -229,7 +228,6 @@ struct RealSpacePane: View {
             staleBadge
             qualityToggle
             orientationControl
-            zoomModeBadge
 
             Spacer(minLength: 8)
 
@@ -308,13 +306,14 @@ struct RealSpacePane: View {
 
     /// Zooming in changes who owns a drag (#35), and a mode nobody can see is
     /// just confusing — so the pane says which one it is in, and how to leave.
+    /// On the picture's upper left corner, as the diffraction pane says its zoom.
     @ViewBuilder
-    private var zoomModeBadge: some View {
+    var zoomModeBadge: some View {
         if isZoomed, mapsScanPositions {
             Text("Pan ×\(zp.effectiveZoom, specifier: "%.1f")")
-                .font(.caption.weight(.semibold).monospacedDigit())
-                .foregroundStyle(Color.accentColor)
+                .lineLimit(1)
                 .fixedSize()
+                .picturePlate()
                 .help("Zoomed in: drag to pan, drag the white marker to move the "
                       + "scan position, double-click to reset. At 1× a click "
                       + "anywhere moves the scan position.")
@@ -323,15 +322,9 @@ struct RealSpacePane: View {
                         + "dragging pans, and the scan position moves by its marker handle"
                 )
                 .accessibilityIdentifier("result.zoomModeBadge")
-        } else if let text = ZoomPan.badgeText(zoom: zp.effectiveZoom),
-                  let spoken = ZoomPan.badgeSpoken(zoom: zp.effectiveZoom) {
+        } else {
             // Zoomed out, or a result with no scan marker to explain: only the zoom (View > Zoom changes it with no gesture).
-            Text(text)
-                .font(.caption.weight(.semibold).monospacedDigit())
-                .foregroundStyle(Color.accentColor)
-                .fixedSize()
-                .help("\(spoken). Drag to pan; double-click, or View \u{203A} Zoom to Fit, to see the whole image.")
-                .accessibilityLabel(spoken)
+            PictureZoomBadge(zoom: zp.effectiveZoom, hint: "Drag to pan; double-click, or View \u{203A} Zoom to Fit, to see the whole image.")
                 .accessibilityIdentifier("result.zoomBadge")
         }
     }

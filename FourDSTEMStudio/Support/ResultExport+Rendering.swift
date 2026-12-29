@@ -152,7 +152,10 @@ struct FigureColorbar {
         [.font: NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .regular), .foregroundColor: NSColor.white]
     }
 
-    /// The width of the strip with its texts, never less than the 62 pt the single-image export keeps for it.
+    /// The points beside an image for the strip and its texts, the gap to the image included.
+    var columnWidth: CGFloat { FigurePanelKey.gap + textWidth }
+
+    /// The width of the strip with its texts: the unit under it is never cut, and a figure with a short one is as wide as ever (62 pt).
     var textWidth: CGFloat {
         func width(_ text: String) -> CGFloat { ceil((text as NSString).size(withAttributes: Self.attributes).width) + 1 }
         return max(62, width(units), 19 + max(width(highText), width(lowText)))
@@ -202,7 +205,7 @@ enum FigurePanelKey {
     var size: CGSize {
         switch self {
         case .legend(let legend): CGSize(width: legend.columnWidth, height: legend.height)
-        case .colorbar(let bar): CGSize(width: Self.gap + bar.textWidth, height: Self.shortestStrip + Self.unitsBand)
+        case .colorbar(let bar): CGSize(width: bar.columnWidth, height: Self.shortestStrip + Self.unitsBand)
         }
     }
 
@@ -261,10 +264,13 @@ extension AppState {
         let pixels = CGFloat(max(pixelScale, 1))
         let imageWidth = CGFloat(image.width) / pixels, imageHeight = CGFloat(image.height) / pixels   // points
         let margin: CGFloat = 18
-        let colorbarWidth: CGFloat = legend?.columnWidth ?? (valueRange == nil ? 0 : 76)
+        let bar = valueRange.map {
+            FigureColorbar(low: $0.low, high: $0.high, units: valueUnits, colormap: colormap, gamma: gamma, masksNoData: masksNoData, beyond: beyond)
+        }
+        let keyWidth = legend?.columnWidth ?? bar?.columnWidth ?? 0
         // A legend taller than the image makes the figure taller; it is never cut.
         let contentHeight = max(imageHeight, legend?.height ?? 0)
-        let width = imageWidth + margin * 2 + colorbarWidth
+        let width = imageWidth + margin * 2 + keyWidth
         // The caption WRAPS; the figure grows to hold it (v2 S7). It used to
         // truncate at one 17 pt line with `.byTruncatingTail` — and the
         // burned-in caption is the provenance record of the exported pixels,
@@ -318,10 +324,10 @@ extension AppState {
             ]
         )
         if let legend {
-            legend.draw(x: imageRect.maxX + 14, top: imageRect.maxY)
-        } else if let range = valueRange {
-            FigureColorbar(low: range.low, high: range.high, units: valueUnits, colormap: colormap, gamma: gamma, masksNoData: masksNoData, beyond: beyond)
-                .draw(bar: NSRect(x: imageRect.maxX + 14, y: imageRect.minY, width: 14, height: imageRect.height), unitsWidth: 65)
+            legend.draw(x: imageRect.maxX + FigurePanelKey.gap, top: imageRect.maxY)
+        } else if let bar {
+            bar.draw(bar: NSRect(x: imageRect.maxX + FigurePanelKey.gap, y: imageRect.minY, width: 14, height: imageRect.height),
+                     unitsWidth: bar.textWidth)
         }
         return bitmap.cgImage ?? image
     }

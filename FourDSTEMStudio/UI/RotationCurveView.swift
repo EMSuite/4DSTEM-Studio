@@ -19,7 +19,12 @@ struct RotationCurveView: View {
     var body: some View {
         let curve = RotationCurve(result)
         if !curve.asIs.isEmpty || !curve.transposed.isEmpty {
-            Chart { marks(curve) }
+            // One builder for each kind of mark: Xcode's compiler gives up on all of them in one expression.
+            Chart {
+                line(curve.transposed, name: "Transposed", ink: .background)
+                line(curve.asIs, name: "As is", ink: .measured)
+                minimum(curve)
+            }
                 .plotAxes(x: curve.x, y: curve.y, key: [PlotKeyEntry("As is", ink: .measured), PlotKeyEntry("Transposed", ink: .background)])
                 .frame(height: LayoutPolicy.diagnosticPlotHeight)
                 .accessibilityElement(children: .ignore)
@@ -29,25 +34,27 @@ struct RotationCurveView: View {
     }
 
     @ChartContentBuilder
-    private func marks(_ curve: RotationCurve) -> some ChartContent {
-        line(curve.transposed, name: "Transposed", ink: .background)
-        line(curve.asIs, name: "As is", ink: .measured)
+    private func line(_ points: [RotationCurve.Point], name: String, ink: PlotInk) -> some ChartContent {
+        let strong = contrast == .increased
+        ForEach(points, id: \.degrees) { point in
+            LineMark(x: angle(point), y: objective(point), series: .value("Detector", name)).plotInk(ink, increasedContrast: strong)
+        }
+    }
+
+    /// The angle the fit chose, with its number inside the plot, on the side with more room.
+    @ChartContentBuilder
+    private func minimum(_ curve: RotationCurve) -> some ChartContent {
+        let strong = contrast == .increased
         if let chosen = curve.chosen {
-            // The word stands inside the plot, on the side with more room.
+            let side: AnnotationPosition = chosen.degrees > curve.middle ? .leading : .trailing
             RuleMark(x: angle(chosen))
-                .plotInk(.model, increasedContrast: contrast == .increased)
-                .annotation(position: chosen.degrees > curve.middle ? .leading : .trailing, alignment: .top, spacing: 4) {
-                    Text(curve.chosenText).font(PlotLook.numberFont).foregroundStyle(.primary)
-                }
+                .plotInk(.model, increasedContrast: strong)
+                .annotation(position: side, alignment: .top, spacing: 4) { number(curve.chosenText) }
             PointMark(x: angle(chosen), y: objective(chosen)).plotInk(.model).symbolSize(36)
         }
     }
 
-    private func line(_ points: [RotationCurve.Point], name: String, ink: PlotInk) -> some ChartContent {
-        ForEach(points, id: \.degrees) { point in
-            LineMark(x: angle(point), y: objective(point), series: .value("Detector", name)).plotInk(ink, increasedContrast: contrast == .increased)
-        }
-    }
+    private func number(_ text: String) -> some View { Text(text).font(PlotLook.numberFont).foregroundStyle(.primary) }
 
     private func angle(_ point: RotationCurve.Point) -> PlottableValue<Double> { .value("Rotation", point.degrees) }
     private func objective(_ point: RotationCurve.Point) -> PlottableValue<Double> { .value("Mean |curl|", point.value) }

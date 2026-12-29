@@ -151,6 +151,10 @@ extension RealSpacePane {
                 .border(Color.primary.opacity(0.08))
                 .zoomPan(zoomModel, box: box)
 
+                zoomModeBadge
+                    .padding(8)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+
                 // The bar and the keys stand in the pane's free strip where it holds them, so they do not cover the map. They are one view
                 // in one place of the tree wherever they stand: as two, the bar's open popover closed when they changed sides.
                 footer(dims: dims, box: box, orientation: orientation, effZoom: effZoom) {

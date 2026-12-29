@@ -255,7 +255,9 @@ of the points whose value lies outside the result's window; both are null where 
   for the detector's middle. The displayed result carries `quantitative_status` and, in `quantitative_status_reason`,
   why (the badge's own words, null when there is nothing to say), and `statistics` over its valid finite pixels: `count_finite`, `mean`,
   `std` (population, numpy's default ddof 0), `min` and `max`; null for a colour result. `display_range` is what the ends of its
-  colour scale stand for, and `contrast` where that window comes from: `automatic` (the app's own), `full_range` or `by_hand`.
+  colour scale stand for, `contrast` where that window comes from: `automatic` (the app's own), `full_range` or `by_hand`, and
+  `fraction_beyond_range` the share of the points outside it. The last two are left out where `set_view` has no contrast to set: an
+  angle, which always spans its whole turn, a quality field, and the picture an orientation map's region is chosen on.
 - **A fresh start on a file (#330).** `open_file` with `without_session` true opens the file with its saved session left aside,
   as Reopen Without Session does: the session file is neither read nor changed.
 - **Numbers as numbers (#515).** `get_result_values` gives the displayed result's fields (those `export_result` data writes,

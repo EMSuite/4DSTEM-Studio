@@ -40,11 +40,12 @@ extension AppState {
                  producer: SessionLineage.Node? = nil, unrecordedProvenance: [String: String] = [:]) {
             let producer = producer ?? mode.replayKind.flatMap(lineageProducer(ofKind:))
             let recipe = mode.replayKind.flatMap(recipeStep(ofKind:))
-            let recorded = producer?.parameters ?? recipe.flatMap { $0.isInLoadedView ? $0.parameters : nil }
+            var recorded = producer?.parameters ?? recipe.flatMap { $0.isInLoadedView ? $0.parameters : nil }
+            if mode == .dpc { recorded = recorded.map(withPointOfHeldField) }
             var changed: [String] = []
             if let recorded, let now = settingsReplaySignature(for: mode) {
                 // Orientation's scope is what `extent` says, and a preview moves the control on to the full scan by itself.
-                changed = now.keys.filter { $0 != "scope" && recorded[$0] != now[$0] }.sorted()
+                changed = now.keys.filter { $0 != "scope" && ReplayContract.differs($0, recorded: recorded, current: now) }.sorted()
             }
             if isStale { changed.append("settings") }
             let isCropped = loadedView.specification.scanCrop != nil

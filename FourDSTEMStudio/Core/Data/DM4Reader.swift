@@ -193,7 +193,7 @@ package actor DM4Reader: FourDDataSource {
         let isMapped = options == .alwaysMapped
         let objects = try DM4Experiment.list(path: path)
         let tree = try DM4Experiment.tagTree(path: path)
-        var chosen: Chosen?
+        var chosen: Chosen?, isCutOff = false
         for object in objects {
             let dims = object.dimensions
             // `ImageData.DataType` is the tag tree's (the object's own copy is package-level in the kit).
@@ -217,15 +217,18 @@ package actor DM4Reader: FourDDataSource {
                                       storage: isMapped ? .mapped : .readIntoMemory, keepStoredType: true)
             } catch DM4Error.cannotOpen(let detail) {
                 throw DM4Error.cannotOpen(detail)
+            } catch DM4Error.truncated {
+                isCutOff = true   // it states more data than the file holds: the next candidate, else this is the reason (#605)
+                continue
             } catch {
-                continue          // a declared length that does not fit the file, or a stack without a usable scan shape: the next candidate
+                continue          // a stack without a usable scan shape: the next candidate
             }
             let shape = kit.layout.permutation.map { kit.layout.storedShape[$0] }
             chosen = Chosen(cube: .kit(kit), object: object, dataType: code, shape: shape,
                             scanFastest: kit.layout.scanFastest, note: kit.calibrationNote)
             break
         }
-        guard let chosen else { throw DM4Error.noDatacube }
+        guard let chosen else { throw isCutOff ? DM4Error.truncated : DM4Error.noDatacube }
         return (chosen, tree)
     }
 

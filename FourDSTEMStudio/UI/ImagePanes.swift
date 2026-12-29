@@ -917,7 +917,7 @@ struct RealSpacePane: View {
         if appState.navigation.analysisMode == .disks,
            appState.diskDetectionSettingsAreStale,
            appState.displayedResultKind == "bragg_vector_map" {
-            marks.append(.init(kind: .earlierSettings, words: "Earlier settings",
+            marks.append(.init(kind: .earlierSettings, words: ResultPaneHeader.Mark.earlierSettingsWords,
                                detail: "This map was produced by the previous detection settings. "
                                    + "Run Detect All Disks again to bring it up to date.",
                                spoken: "Stale: this map was produced by earlier detection settings"))

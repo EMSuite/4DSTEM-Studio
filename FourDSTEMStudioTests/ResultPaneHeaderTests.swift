@@ -1,6 +1,6 @@
 //
 //  ResultPaneHeaderTests.swift
-//  The title line over the real-space result at the widths the window allows (#620): the title whole, the status whole or a symbol,
+//  The title line over the real-space result at the widths the window allows (#620): the title whole, the status never a cut word,
 //  the value under the pointer shown, one height whatever it holds.
 //
 
@@ -33,7 +33,7 @@ final class ResultPaneHeaderTests: XCTestCase {
     private static let sample = ProductSample(x: 1023, y: 1023, value: -1.022e-05, units: "strain", quality: [:])
 
     private func header(title: String = "Strain · ε_xx", words: String? = ResultPaneHeaderTests.longStatus, marks: [ResultPaneHeader.Mark] = [],
-                        sample: ProductSample? = nil, side: Int = 1024) -> ResultPaneHeader {
+                        sample: ProductSample? = nil, side: Int = 1024, units: String = "strain") -> ResultPaneHeader {
         let cursor = CursorSampleModel()
         cursor.sample = sample
         return ResultPaneHeader(
@@ -41,23 +41,23 @@ final class ResultPaneHeaderTests: XCTestCase {
             status: words.map {
                 ResultPaneHeader.Status(words: $0, short: "Quantitative", symbol: "exclamationmark.circle", color: .green, detail: "Why.", spoken: $0)
             },
-            marks: marks, size: .init(width: side, height: side), units: "strain", showsDetectorAxes: false,
+            marks: marks, size: .init(width: side, height: side), units: units, showsDetectorAxes: false,
             offersQualityField: true, offersOrientation: true, inspectsQualityField: .constant(false),
             orientation: .constant(.identity), mirrored: .constant(false), cursor: cursor)
     }
 
     private let zoomed = ResultPaneHeader.Mark(kind: .panZoom, words: "Pan ×2.0", detail: "Drag to pan.", spoken: "Zoomed")
-    private let earlier = ResultPaneHeader.Mark(kind: .earlierSettings, words: "Earlier settings", detail: "Run again.", spoken: "Stale")
+    private let earlier = ResultPaneHeader.Mark(kind: .earlierSettings, words: ResultPaneHeader.Mark.earlierSettingsWords, detail: "Run again.", spoken: "Stale")
 
     /// The size a view asks for when nothing holds it back: every text of it whole.
     private func whole<V: View>(_ view: V) -> CGSize {
         NSHostingController(rootView: view.fixedSize()).sizeThatFits(in: CGSize(width: 10_000, height: 10_000))
     }
 
-    /// What the narrow layout leaves for its text in a pane `width` wide: the pane less all that stands beside the text.
+    /// What the row with the symbol alone leaves for its text in a pane `width` wide: the pane less all that stands beside the text.
     private func column(in width: CGFloat) -> CGFloat {
         let header = header(title: "")
-        return width - (whole(header.compactRow).width - whole(line(header.widestReadout)).width)
+        return width - (whole(header.compactRow).width - whole(line(header.widestReadout.short)).width)
     }
 
     private func line(_ words: String) -> some View { Text(verbatim: words).font(.caption.monospacedDigit()) }
@@ -94,6 +94,7 @@ final class ResultPaneHeaderTests: XCTestCase {
             XCTAssertTrue(isWhole(title, in: column(in: narrow)), "\(title) at 1100 points")
         }
         XCTAssertGreaterThan(whole(header().fullRow).width, narrow, "precondition: the words of the status do not fit there")
+        XCTAssertGreaterThan(whole(header().wordRow).width, narrow, "precondition: nor does the word beside the symbol")
     }
 
     /// In a window as wide as the app opens it, a strain map's status is a word and not only a symbol. Mutation: `wordRow` out of the
@@ -101,17 +102,34 @@ final class ResultPaneHeaderTests: XCTestCase {
     func testTheStatusIsAWordInAWindowOfTheUsualWidth() throws {
         let usual = headerWidth(window: LayoutPolicy.datasetWindowIdealSize.width, sidebar: LayoutPolicy.sidebarWidth.ideal,
                                 inspector: LayoutPolicy.inspectorWidth.ideal)
-        func drawn<V: View>(_ view: V) throws -> Data {
+        func drawn<V: View>(_ view: V) throws -> [UInt8] {
             let image = try XCTUnwrap(ImageRenderer(content: view.frame(width: usual)).cgImage)
-            return try XCTUnwrap(image.dataProvider?.data) as Data
+            return [UInt8](try XCTUnwrap(image.dataProvider?.data) as Data)
+        }
+        // Two drawings of one view can differ by one gray level (`FigureExportTests.testTheEDSPanelIsTheRoomsPicture`).
+        func largestStep(_ one: [UInt8], _ other: [UInt8]) -> Int {
+            one.count == other.count ? zip(one, other).reduce(0) { max($0, abs(Int($1.0) - Int($1.1))) } : 256
         }
         for title in Self.titles {
             let header = header(title: title)
             XCTAssertGreaterThan(whole(header.fullRow).width, usual, "precondition: all the words do not fit")
             XCTAssertLessThanOrEqual(whole(header.wordRow).width, usual, title)
             let shown = try drawn(header)
-            XCTAssertEqual(shown, try drawn(header.wordRow.paneHeaderFrame()), "\(title): not the row with the word")
-            XCTAssertNotEqual(shown, try drawn(header.compactRow.paneHeaderFrame()), "the probe sees no difference")
+            XCTAssertLessThanOrEqual(largestStep(shown, try drawn(header.wordRow.paneHeaderFrame())), 1, "\(title): not the row with the word")
+            XCTAssertGreaterThan(largestStep(shown, try drawn(header.compactRow.paneHeaderFrame())), 1, "the probe sees no difference")
+        }
+    }
+
+    /// The word never costs the value under the pointer its place, whatever the picture's size and unit. Mutation: the short readout
+    /// as the row's reserve - red.
+    func testTheRowWithTheWordLeavesRoomForTheValue() {
+        let warning = whole(Text(earlier.words).font(.caption.weight(.semibold).monospacedDigit())).width
+        for (side, units) in [(12, "strain"), (64, "log_intensity"), (1024, "strain"), (1024, "log_intensity"), (64, "rad")] {
+            let header = header(title: "θ", side: side, units: units)
+            let column = whole(header.wordRow).width - 8 - whole(header.statusOpener(withWord: true)).width
+            let lines = header.widestReadout
+            XCTAssertGreaterThanOrEqual(column, whole(line(lines.full)).width, "\(side) \(units): position with its names")
+            XCTAssertGreaterThanOrEqual(column, warning + 8 + whole(line(lines.minimal)).width, "\(side) \(units): beside the warning")
         }
     }
 
@@ -128,7 +146,7 @@ final class ResultPaneHeaderTests: XCTestCase {
         }
     }
 
-    /// The value has its place in both layouts, also beside the warning of an old map. Mutation: the reserve not passed on, so a
+    /// The value has its place in the other two rows, also beside the warning of an old map. Mutation: the reserve not passed on, so a
     /// short title gives the full row a column the value does not fit - red.
     func testTheValueUnderThePointerFits() {
         let lines = Self.sample.headerLines
@@ -153,7 +171,7 @@ final class ResultPaneHeaderTests: XCTestCase {
         }
     }
 
-    /// Pressing the quality switch leaves the layout, so the switch stays under the pointer. Mutation: room for the words shown
+    /// Pressing the quality switch in the full row leaves the layout, so the switch stays under the pointer. Mutation: room for the words shown
     /// alone - red.
     func testTheQualitySwitchKeepsTheLayout() {
         func width(_ words: String, _ other: String) -> CGFloat {

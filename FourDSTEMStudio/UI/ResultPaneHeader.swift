@@ -10,17 +10,17 @@ import SwiftUI
 import DSTEMCore
 
 /// The text of a pane's header: a row that says what the picture is, and a line under it for the pointer's readout. The line is
-/// always there, and it asks for the width of `reserve` whatever it holds, so a readout that comes, goes or grows moves nothing and
+/// always there, and it asks for the width of the widest `reserve` whatever it holds, so a readout that comes, goes or grows moves nothing and
 /// changes no other choice.
 struct PaneHeaderText<First: View, Second: View>: View {
-    var reserve = " "
+    var reserve = [" "]
     @ViewBuilder var first: First
     @ViewBuilder var second: Second
 
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
             HStack(spacing: 8) { first }
-            Text(verbatim: reserve)
+            ZStack { ForEach(reserve, id: \.self) { Text(verbatim: $0) } }
                 .font(.caption.monospacedDigit())
                 .lineLimit(1)
                 .hidden()
@@ -52,7 +52,7 @@ private struct PaneHeaderFrame: ViewModifier {
 
 /// Three layouts, the first that fits wins: the title with its status in words and the view controls beside it; the title and the
 /// status's symbol with its one word, which open all of that; or the symbol alone. So the status is never a cut word.
-/// Which one fits never depends on the pointer or on a passing mark, and both are one height, so the picture under the header stays
+/// Which one fits never depends on the pointer or on a passing mark, and all are one height, so the picture under the header stays
 /// where it is. A title wider than its room takes two smaller lines; one longer than that (a phase's own name from a CIF file) loses
 /// its middle, and the symbol's panel has it whole.
 struct ResultPaneHeader: View {
@@ -63,7 +63,7 @@ struct ResultPaneHeader: View {
         /// What `words` turns into when the quality field is switched on or off. The full row keeps room for both, so the switch
         /// does not go from under the pointer that pressed it.
         var otherWords: String?
-        /// The one word that stands beside the symbol where `words` do not fit; the symbol says whether there is more to know.
+        /// What stands beside the symbol where `words` do not fit; the symbol says whether there is more to know.
         var short: String
         var symbol: String
         var color: Color
@@ -75,6 +75,7 @@ struct ResultPaneHeader: View {
     /// What a passing state of the pane says in the second line (earlier settings, the zoom).
     struct Mark: Equatable, Identifiable {
         enum Kind { case earlierSettings, panZoom, zoom }
+        static let earlierSettingsWords = "Earlier settings"
         var kind: Kind
         var words: String
         var detail: String
@@ -131,7 +132,7 @@ struct ResultPaneHeader: View {
 
     var fullRow: some View {
         HStack(spacing: 8) {
-            text
+            text(reserve: [widestReadout.short])
             statusWords
             HStack(spacing: 0) {
                 qualityToggle
@@ -140,23 +141,25 @@ struct ResultPaneHeader: View {
         }
     }
 
-    /// What a window of the usual 1280 points has room for beside a strain map's name.
+    /// What a window of the usual 1280 points has room for beside a strain map's name. It is taken only where the second line can
+    /// show all it may have to, the value with its names or the warning of an old map with the value, for the word is worth less.
     var wordRow: some View {
         HStack(spacing: 8) {
-            text
+            // Four spaces: the gap between the two, and the warning's heavier letters.
+            text(reserve: [widestReadout.full, Mark.earlierSettingsWords + "    " + widestReadout.minimal])
             statusOpener(withWord: true)
         }
     }
 
     var compactRow: some View {
         HStack(spacing: 8) {
-            text
+            text(reserve: [widestReadout.short])
             statusSymbol
         }
     }
 
-    private var text: some View {
-        PaneHeaderText(reserve: widestReadout) {
+    private func text(reserve: [String]) -> some View {
+        PaneHeaderText(reserve: reserve) {
             titleText
         } second: {
             ResultPaneSecondLine(marks: marks, size: size, showsDetectorAxes: showsDetectorAxes, cursor: cursor)
@@ -173,11 +176,10 @@ struct ResultPaneHeader: View {
         .accessibilityIdentifier("result.title")
     }
 
-    /// A position and value as wide as this picture's get (`ProductSample.headerLines.short`), so that the full row is taken only
-    /// where both fit under the title.
-    var widestReadout: String {
-        guard let size else { return " " }
-        return ProductSample(x: size.width - 1, y: size.height - 1, value: -0.0008888, units: units, quality: [:]).headerLines.short
+    /// A position and value as wide as this picture's get, so that a row is taken only where they fit under the title.
+    var widestReadout: (full: String, short: String, minimal: String) {
+        guard let size else { return (" ", " ", " ") }
+        return ProductSample(x: size.width - 1, y: size.height - 1, value: -0.0008888, units: units, quality: [:]).headerLines
     }
 
     // MARK: Status
@@ -210,7 +212,7 @@ struct ResultPaneHeader: View {
     var statusSymbol: some View { statusOpener(withWord: false) }
 
     @ViewBuilder
-    private func statusOpener(withWord: Bool) -> some View {
+    func statusOpener(withWord: Bool) -> some View {
         if let status {
             Button {
                 showsPanel = true

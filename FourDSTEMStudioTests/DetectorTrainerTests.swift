@@ -73,7 +73,9 @@ final class DetectorTrainerTests: XCTestCase {
             guard case TrainingError.insufficientMemory(let a, let r)? = $0 as? TrainingError else { return XCTFail("\($0)") }
             XCTAssertEqual(a, bar - 1); XCTAssertEqual(r, bar)
         }
+        #if os(macOS)   // iPadOS answers 0 to a process that is no app, as the package's tests are; `admit` then refuses
         XCTAssertGreaterThan(DetectorTraining.availableMemoryBytes(), 0, "host_statistics64 answered")
+        #endif
     }
 
     func testTrainRefusesOnLowMemoryBeforeTouchingTheGPU() async throws {

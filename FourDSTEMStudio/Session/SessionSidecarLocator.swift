@@ -234,7 +234,7 @@ package final class SessionSidecarLocator {
             // volume otherwise blocks the UI ~30 s per attempt while the
             // system tries to mount it. A sidecar on an absent volume is
             // unreadable NOW — fast failure is the honest answer, and the
-            // catch below already clears the dead key.
+            // catch below decides whether the key stays.
             let url = try URL(
                 resolvingBookmarkData: data,
                 options: .grant,

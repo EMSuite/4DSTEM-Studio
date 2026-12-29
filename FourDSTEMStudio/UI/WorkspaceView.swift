@@ -28,24 +28,17 @@ struct WorkspaceView: View {
             // which is NOT reset for it: reopening the same dataset restores the same split.
             hasDocument: appState.hasDataset && !appState.datasetSession.isLoading,
             statusText: appState.statusText,
-            isRunning: showsOperationProgress,
+            isRunning: appState.showsRunInStatusBar,
             canvas: { content },
             run: { runSlot },
             glance: { glanceSlot })
     }
 
-    /// Whether the infobar draws the live run. `isBusy` alone was not the right question: during a dataset OPEN it is true
-    /// with no metrics and no Cancel, beside a loading column that has its own spinner and Cancel. A load that has started
-    /// an analysis inside its bracket still qualifies, because that pass is cancellable.
-    private var showsOperationProgress: Bool {
-        appState.isBusy && (!appState.datasetSession.isLoading || appState.activeOperation != nil)
-    }
-
     /// The run's numbers while one is in flight (the bar, done / total, the rate, elapsed · ETA and Stop), the last run while idle
-    /// (owner decision: the Run tab's numbers belong in the bar).
+    /// (owner decision: the Run tab's numbers belong in the bar), and neither while a dataset opens.
     @ViewBuilder
     private var runSlot: some View {
-        if showsOperationProgress {
+        if appState.showsRunInStatusBar {
             HStack(spacing: LayoutPolicy.infobarProgressSpacing) {
                 InfobarRunReadout(
                     operation: appState.activeOperation,
@@ -75,7 +68,7 @@ struct WorkspaceView: View {
                     .accessibilityIdentifier("status.footer.stop")
                 }
             }
-        } else if let last = appState.operationCenter.lastFinished {
+        } else if !appState.datasetSession.isLoading, let last = appState.operationCenter.lastFinished {
             InfobarLastRun(OperationMetricsFormat.lastRun(last.name, elapsed: last.elapsed, cancelled: last.outcome == .cancelled))
         }
     }

@@ -247,9 +247,9 @@ result's display `orientation` (0, 90, 180, 270) and `mirrored` (display only, n
 - **Origin and result numbers (#330).** `get_window`'s calibration gives `origin_fit_rms_px` (the status line's fit RMS) and
   `origin_method`: `centre_of_mass`, `friedel`, `bragg_peaks` or `manual` from the run in force, else `file`, `session` or null
   for the detector's middle. The displayed result carries `quantitative_status` and, in `quantitative_status_reason`,
-  why (the badge's own words, null when there is nothing to say). `out_of_date` is true once the calibration or the run it stood on is no
-  longer in force: the badge then says "Out of date" in place of the status, and the reason what changed (#576). `statistics` covers
-  its valid finite pixels: `count_finite`, `mean`, `std` (population, numpy's default ddof 0), `min` and `max`; null for a colour
+  why (the badge's own words, null when there is nothing to say). `out_of_date` is true for a strain, orientation, phase mapping, DPC or
+  ptychography picture once the recorded origin, ellipse or Q scale its run read was replaced, or its run left the recipe: the badge
+  then says "Out of date" in place of the status, and the reason what changed (#576). `statistics` covers its valid finite pixels: `count_finite`, `mean`, `std` (population, numpy's default ddof 0), `min` and `max`; null for a colour
   result. In the session's `saved_results`, `on_screen` marks the one the picture shows; no entry has it while another picture is shown.
 - **The work stays with the dataset (#576).** `save_session` does what File > Save Session does: the calibration, the detected disks,
   the strain, orientation and phase maps as maps to work with after a reopen, and the recipe. (`save_to_session` keeps the displayed

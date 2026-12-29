@@ -671,6 +671,31 @@ extension SessionReplayAppStateTests {
                        try XCTUnwrap(activeID(state, "diffraction_groups")))
     }
 
+    /// A typed thickness records a new objects run and redraws nothing: the saved objects picture still shows what it says. The phase
+    /// map it was counted from is what can put it out of date. Mutation: the picture judged by its own objects run.
+    func testAThicknessTypedAfterTheObjectsWereSavedLeavesTheirPictureAlone() async throws {
+        let state = AppState()
+        await state.openDemoFixture(specification: uniformLatticeCrop)
+        try preparePhaseMapping(state)
+        await detectDisks(state, "detection")
+        _ = try await mapPhases(state, "phase map")
+        state.publishPrecipitateObjectsProduct()
+        let objects = try XCTUnwrap(activeID(state, "precipitate_objects"))
+        XCTAssertNil(state.displayedResultOutOfDate)
+        state.replay.markProduct(step: objects, as: "precipitate_objects")   // saved: the next run cannot overwrite it
+
+        state.setPrecipitateThickness(ThicknessEntry(nanometres: 120, sigmaNanometres: 15, source: "CBED fringes"))
+        XCTAssertNotEqual(activeID(state, "precipitate_objects"), objects, "precondition: a new objects run")
+        XCTAssertEqual(state.displayedProduct?.provenance["lineage_step"], objects, "precondition: the picture was not drawn again")
+        XCTAssertNil(state.displayedResultOutOfDate)
+
+        state.diskDetection.diskParams.sigmaCC += 1
+        await detectDisks(state, "second detection")
+        state.showPhaseResult(.objects)
+        XCTAssertEqual(state.displayedProduct?.kind, "precipitate_objects", "precondition")
+        XCTAssertEqual(state.displayedResultOutOfDate, offThePathReason, "the phase map left the recipe with its disks")
+    }
+
     /// (b) R4(3): after a rewind to before the run that made the phase map on
     /// screen, the map reads stale with the existing sentence and stays shown.
     /// Mutation it catches: a verdict that ignores the lineage path for a kind
@@ -745,7 +770,7 @@ extension SessionReplayAppStateTests {
     /// the save. Mutations it catches: an unstamped map, or one stamped with the
     /// previous run; a restored map credited to no run (it would read current
     /// off the path); the eye beside the file's current result whatever the
-    /// picture shows.
+    /// picture shows, or beside what landed while the save was writing.
     func testLineageStepRidesTheSaveAndNamesItsNodeInTheRestoredLineage() async throws {
         let suite = "mac4dstem.tests.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
@@ -788,8 +813,13 @@ extension SessionReplayAppStateTests {
         try await saveShownResult(state)
         XCTAssertNotNil(state.savedResultOnScreen)
         XCTAssertEqual(state.savedResultOnScreen, state.sessionInventory.results.first { $0.kind == "phase_map" }?.id)
+        // Another picture lands while the save still writes: it is not the one in the file.
+        state.saveCurrentResultToSessionSidecar()
+        state.statusText = ""
         state.publishPhaseMapProduct()
-        XCTAssertNil(state.savedResultOnScreen, "published again, it is not known to be the one in the file")
+        for _ in 0..<200 where !state.statusText.hasPrefix("Saved") { try await Task.sleep(nanoseconds: 50_000_000) }
+        XCTAssertTrue(state.statusText.hasPrefix("Saved"), state.statusText)
+        XCTAssertNil(state.savedResultOnScreen)
         let onPath = try await reopened()
         XCTAssertTrue(onPath.replay.lineage.activeNodes().contains { $0.id == run.pm2 })
         XCTAssertEqual(productState(onPath, .phaseMapping), .current)
@@ -916,7 +946,7 @@ extension SessionReplayAppStateTests {
     /// catches: the verdict blind to calibration; a verdict that compares
     /// against the newest calibration node instead of the ACTIVE one (the
     /// rewind would keep it stale); a badge that keeps "Quantitative" beside
-    /// the warning in the sidebar, or that turns with every moved control.
+    /// the warning in the sidebar.
     func testAnEllipseChangeAfterStrainReadsStaleAndRewindingToTheRunReadsCurrent() async throws {
         let state = AppState()
         await state.openDemoFixture(specification: uniformLatticeCrop)
@@ -956,7 +986,18 @@ extension SessionReplayAppStateTests {
         XCTAssertNil(state.displayedResultOutOfDate)
         XCTAssertEqual(state.displayedStatusBadgeText?.hasPrefix(status), true, state.displayedStatusBadgeText ?? "no badge")
 
-        // A control that moved since changes no number on screen: the task's row says it, the title line does not.
+        // Clear Calibration takes away what the map stood on.
+        state.clearCalibrationAndRecord()
+        XCTAssertEqual(state.displayedResultOutOfDate?.contains("ellipse calibration"), true, state.displayedStatusBadgeText ?? "no badge")
+    }
+
+    /// A control that moved since the run changes no number on screen: the task's row says it, the title line does not. Mutation: the
+    /// badge asking the row's verdict.
+    func testAMovedControlLeavesTheTitleLineAlone() async throws {
+        let state = AppState()
+        await state.openDemoFixture(specification: uniformLatticeCrop)
+        _ = try await detectAndStrain(state, "strain")
+        XCTAssertNil(state.displayedResultOutOfDate)
         state.strain.basisMode = state.strain.basisMode == .manual ? .automatic : .manual
         XCTAssertNotNil(productState(state, .strain).staleReason, "precondition: the row says what changed")
         XCTAssertNil(state.displayedResultOutOfDate)

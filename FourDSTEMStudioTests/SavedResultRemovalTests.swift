@@ -261,6 +261,27 @@ final class SavedResultRemovalTests: XCTestCase {
         XCTAssertEqual(a.savedResultOnScreen, first.id)
     }
 
+    /// Save Session rereads the list, and the file's own current result is another than the one in view: removing the one in view still
+    /// takes it off the screen. Mutation: `currentResultID` taken as what is on screen (the removed result stayed there).
+    func testRemovingTheResultInViewAfterTheListWasRereadTakesItOffTheScreen() async throws {
+        let cube = try await writeCube("reread.h5")
+        try writeSidecar(beside: cube, kinds: ["first_map", "second_map"])
+        let a = try isolatedAppState()
+        try await hold(cube, in: a)
+        let first = try saved(a, kind: "first_map")
+        await a.selectSavedSessionResult(first)
+        let failure = await a.refreshSessionInventory(from: BraggVectorEMDWriter.sessionSidecarURL(forSourcePath: cube.path)) { true }
+        XCTAssertNil(failure)
+        XCTAssertNotEqual(a.sessionInventory.currentResultID, first.id, "precondition: the file's own current result")
+        XCTAssertEqual(a.savedResultOnScreen, first.id, "the picture did not change")
+
+        await a.removeSavedSessionResult(first)
+
+        XCTAssertNil(a.errorMessage)
+        XCTAssertEqual(a.resultPresentation.product?.displayName, "Map second_map")
+        XCTAssertEqual(a.savedResultOnScreen, try saved(a, kind: "second_map").id)
+    }
+
     /// Mutations: a live picture never marked, right after its save too; a later live picture of the same kind and words marked as the
     /// saved one (the aperture dragged after the save).
     func testALivePictureIsTheSavedOneUntilAnotherTakesItsPlace() throws {

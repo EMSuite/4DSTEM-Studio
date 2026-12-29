@@ -415,7 +415,8 @@ extension AppState {
     }
 
     /// The recorded runs a displayed map stands on, of the kinds whose numbers move with the calibration: the run it names, and for the
-    /// phase room's other pictures the phase map they were made from.
+    /// phase room's other pictures the phase map they were made from. An objects picture is judged by that map too: a typed thickness
+    /// records a new objects run and changes nothing that is drawn.
     private func runs(behind product: DisplayedProduct) -> [SessionLineage.Node] {
         guard let kind = SessionLineage.lineageKind(forProductKind: product.kind) else {
             guard product.origin == .computed, PhaseResultPicture(productKind: product.kind) != nil else { return [] }
@@ -424,7 +425,8 @@ extension AppState {
         guard let run = lineageNode(named: product.provenance["lineage_step"], kind: kind) else { return [] }
         if SessionLineage.calibrationJudgedKinds.contains(kind) { return [run] }
         guard kind == "precipitate_objects" else { return [] }
-        return [run] + (run.inputs ?? []).filter { $0.role == "phases" }.compactMap { lineageNode(named: $0.step, kind: "phase_mapping") }
+        let maps = (run.inputs ?? []).filter { $0.role == "phases" }.compactMap { lineageNode(named: $0.step, kind: "phase_mapping") }
+        return maps.isEmpty ? [run] : maps
     }
 
     /// The word a calibration kind reads as in the stale sentence.

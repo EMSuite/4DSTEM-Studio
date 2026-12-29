@@ -1032,7 +1032,7 @@ extension AppState {
             guard isCurrentOperation(token), epoch == datasetSession.epoch else { return }
             // Decided BEFORE the reread replaces the in-session selection (P3b): the screen changes only when it
             // showed the removed result; a live image, or another saved result in view, stays as it is.
-            let inView = sessionInventory.currentResultID
+            let inView = savedResultOnScreen   // not the file's current one: a save rereads the list while another is in view
             let displaced = SessionGates.removalDisplacesDisplay(
                 displayedOrigin: resultPresentation.product?.origin, currentID: inView, removedID: saved.id)
             sessionInventory = SessionGates.inventory(inventory, keepingInView: inView)

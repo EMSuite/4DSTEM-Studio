@@ -83,7 +83,7 @@ final class AgentDoorAnalysesTests: XCTestCase {
     }
 
     private func enrolledState() -> AppState {
-        let state = AppState()
+        let state = AppState(preferences: AppPreferences(defaults: MemoryDefaults()))
         door.enroll(state) { [weak state] in state?.agentSummary() ?? [:] }
         door.runsAllowed = true
         return state

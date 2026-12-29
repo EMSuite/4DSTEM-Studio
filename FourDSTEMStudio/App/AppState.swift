@@ -229,10 +229,10 @@ final class AppState {
     }
 
     /// A private, uniquely named `UserDefaults` suite for `init`'s
-    /// `preferences` fallback — see Finding C's note above. Nothing this
-    /// initializer does ever WRITES through it (only `AppPreferences.init`'s
-    /// own reads, all misses against a fresh suite), so there is nothing to
-    /// remove afterward: an unwritten suite leaves no plist behind.
+    /// `preferences` fallback — see Finding C's note above. `init` only reads
+    /// from it, and an unwritten suite leaves no file behind. A write through
+    /// `preferences` later does leave one, for good: a test that changes a
+    /// setting passes an `AppPreferences` of its own (#627).
     private static func scratchPreferencesDefaults() -> UserDefaults {
         let suite = "mac4dstem.appstate-default-preferences.\(UUID().uuidString)"
         return UserDefaults(suiteName: suite) ?? .standard

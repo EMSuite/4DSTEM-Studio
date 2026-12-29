@@ -96,7 +96,7 @@ final class AppStoreReleaseTests: XCTestCase {
     func testOnlyTheTestsHostHasAnotherIdentifier() throws {
         let released = "com.mac4dstem.mac4DSTEM"
         XCTAssertEqual(Bundle.main.bundleIdentifier, "\(released).testhost",
-                       "this run reads and changes the settings of the app installed on this Mac")
+                       "this run reads and changes the settings that unsigned builds of the app share")
         let config = try String(contentsOf: root.appendingPathComponent("Config/Version.xcconfig"), encoding: .utf8)
         XCTAssertEqual(config.components(separatedBy: "\n").filter { $0.hasPrefix("MACEM_APP_ID") },
                        ["MACEM_APP_ID = \(released)", "MACEM_APP_ID[config=Debug] = \(released).testhost"])

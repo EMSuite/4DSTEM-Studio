@@ -499,7 +499,7 @@ struct ProductInfoSections: View {
                 InspectorValueRow("Size", "\(product.width) × \(product.height) px", mono: true)
                 InspectorValueRow("Frame", Self.frameLabel(product.domain))
                 InspectorValueRow("Values", product.valueUnits)
-                InspectorValueRow("Status", appState.displayedResultOutOfDate == nil ? Self.statusLabel(product.quantitativeStatus) : "Out of date")
+                InspectorValueRow("Status", appState.displayedResultOutOfDate == nil ? Self.statusLabel(product.quantitativeStatus) : AppState.outOfDateWords)
                 if let note = appState.displayedStatusNote { InspectorNote(note) }
                 // One wording authority for sampling, shared with the
                 // saved-result rows: a product's pixel size reads the same

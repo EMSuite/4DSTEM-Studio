@@ -82,6 +82,17 @@ final class OriginFitRegionTests: XCTestCase {
             XCTAssertEqual($0.localizedDescription, "The origin could not be fitted: the ROI's one usable position does not fix "
                 + "a constant origin. Make the ROI larger.")
         }
+        XCTAssertThrowsError(try OriginCalibration.fitOriginTrimmedOrRefuse(
+            measuredX: [8], measuredY: [8], width: 1, height: 1, fitFunction: .plane, region: [true])) {
+            XCTAssertTrue($0.localizedDescription.hasSuffix("The scan has one position: set Fit over to Whole scan."), $0.localizedDescription)
+        }
+        // On a line scan no region is large enough.
+        XCTAssertThrowsError(try OriginCalibration.fitOriginTrimmedOrRefuse(
+            measuredX: (0..<20).map(Float.init), measuredY: [Float](repeating: 8, count: 20), width: 20, height: 1, fitFunction: .plane,
+            region: (0..<20).map { $0 < 12 })) {
+            XCTAssertTrue($0.localizedDescription.hasSuffix("do not fix a plane. The scan is only one position across: set Origin fit to Constant."),
+                          $0.localizedDescription)
+        }
     }
 
     /// The error of the extended surface against its closed form for a plane over an n × n square with a known scatter,

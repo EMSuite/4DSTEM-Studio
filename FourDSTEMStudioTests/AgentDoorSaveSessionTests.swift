@@ -101,6 +101,8 @@ final class AgentDoorSaveSessionTests: XCTestCase {
         let before = Data("the session of before".utf8)
         try before.write(to: old)
         state.sessionSidecar.leaveAside(old)
+        func leftAside() -> String? { (state.agentSnapshot()["session"] as? [String: Any])?["left_aside"] as? String }
+        XCTAssertEqual(leftAside(), "scan.mac4dstem.h5")
         let saves = Mac4DSTEMAgentDoor.savesAllowed
         defer { Mac4DSTEMAgentDoor.savesAllowed = saves }
         Mac4DSTEMAgentDoor.savesAllowed = false
@@ -115,6 +117,7 @@ final class AgentDoorSaveSessionTests: XCTestCase {
         XCTAssertEqual(try sessionPart(state, "kept_maps"), ["strain"])
         XCTAssertEqual(try BraggVectorEMDWriter.loadWorkingMaps(from: root.appendingPathComponent("scan session 2.mac4dstem.h5")).count, 1)
         XCTAssertEqual(try Data(contentsOf: old), before)
+        XCTAssertNil(leftAside())
         withExtendedLifetime(state) {}
     }
 

@@ -22,22 +22,6 @@ final class CursorSampleModel {
     var sample: ProductSample?
 }
 
-/// The header's pointer readout: the only view (besides the accessibility
-/// value) that re-evaluates when the pointer moves.
-struct CursorReadout: View {
-    let model: CursorSampleModel
-
-    var body: some View {
-        if let sample = model.sample {
-            Text(sample.accessibilityText)
-                .font(.caption.monospacedDigit())
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .accessibilityIdentifier("result.cursorReadout")
-        }
-    }
-}
-
 /// VoiceOver value of the viewer: the sample under the pointer, else the
 /// pane's static description. A modifier so the read happens here, not in the
 /// pane's body.
@@ -73,10 +57,12 @@ final class DiffractionCursorModel {
     }
 }
 
-/// The header's pointer readout: the longest of its variants that fits the gap it is laid over, nothing when none does. The only
-/// view (besides the accessibility value) that re-evaluates when the pointer moves.
+/// The header's pointer readout: the longest of its variants that fits the line under the title, nothing when none does; the
+/// pattern's size while no pointer is on it. The only view (besides the accessibility value) that re-evaluates when the pointer
+/// moves.
 struct DiffractionCursorReadout: View {
     let model: DiffractionCursorModel
+    let size: String?
 
     var body: some View {
         if let sample = model.sample {
@@ -87,9 +73,15 @@ struct DiffractionCursorReadout: View {
                 chip(lines.minimal)
                 EmptyView()
             }
-            .frame(maxWidth: .infinity, alignment: .trailing)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityLabel(sample.spoken())
             .accessibilityIdentifier("pattern.cursorReadout")
+        } else if let size {
+            Text(size)
+                .help("Detector Qx × Qy — columns × rows.")
+                .font(.caption.monospaced())
+                .foregroundStyle(.secondary)
+                .fixedSize()
         }
     }
 

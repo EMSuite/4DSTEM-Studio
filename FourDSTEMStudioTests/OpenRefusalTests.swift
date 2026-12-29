@@ -149,7 +149,8 @@ final class OpenRefusalTests: XCTestCase {
         try write("hollow.hdr", Data())
         let hollow = await refusal(of: "hollow.mib")
         XCTAssertEqual(hollow, "hollow.hdr is empty (0 bytes). The copy may not have finished.")
-        for (picked, header) in [("locked.mib", "locked.hdr"), ("shut.raw", "shut.xml")] {
+        for (picked, header, access) in [("locked.mib", "locked.hdr", "Drag locked.hdr into the window"),
+                                         ("shut.raw", "shut.xml", "Open shut.xml itself (File > Open Dataset…)")] {
             let path = directory.appendingPathComponent(header).path
             try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: path)
             try XCTSkipIf(fileUnreadableReason(path) == nil, "this user may read every file")
@@ -158,7 +159,7 @@ final class OpenRefusalTests: XCTestCase {
             // What the sandbox answers for a file it has not granted.
             XCTAssertEqual(unreadableHeader(header, reason: String(cString: strerror(EPERM))),
                            "\(header), the header of the scan, can't be read: Operation not permitted. "
-                               + "Open \(header) itself (File > Open Dataset…): that gives the app access to it.")
+                               + "\(access): that gives the app access to it.")
         }
     }
 

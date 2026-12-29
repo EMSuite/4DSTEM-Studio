@@ -438,6 +438,8 @@ extension AppState {
             "has_sidecar": sessionInventory.hasSidecar,
             // A session file that exists but could not be read is not "no sidecar" (issue #233; the sandbox refused one).
             "sidecar_unreadable": AgentJSON.orNull(sessionSidecar.unreadableReason),
+            // Nor is one that this open left aside, until the window has written its own (#576).
+            "left_aside": AgentJSON.orNull(sessionSidecar.setAside?.lastPathComponent),
             "has_bragg_vectors": sessionInventory.hasBraggVectors,
             "has_calibration": sessionInventory.hasCalibration,
             "saved_results": sessionInventory.results.map { saved in

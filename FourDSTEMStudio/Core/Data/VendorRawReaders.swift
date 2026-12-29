@@ -121,6 +121,8 @@ private nonisolated func requireReadableHeader(_ path: String) throws {
 package nonisolated func unreadableHeader(_ name: String, reason: String) -> String {
     let advice = switch reason {
     case String(cString: strerror(EACCES)): " Check its permissions in the Finder (File > Get Info)."
+    // The open panel offers an EMPAD .xml and no Merlin .hdr.
+    case String(cString: strerror(EPERM)) where name.lowercased().hasSuffix(".hdr"): " Drag \(name) into the window: that gives the app access to it."
     case String(cString: strerror(EPERM)): " Open \(name) itself (File > Open Dataset…): that gives the app access to it."
     default: ""
     }

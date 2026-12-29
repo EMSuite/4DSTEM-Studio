@@ -132,7 +132,8 @@ on:
 
 concurrency:
   # The nightly run has its own group, so it never queues behind, or holds up, a main push run.
-  group: ci-${{ github.event_name == 'schedule' && 'nightly-' || '' }}${{ github.ref }}
+  # A run started by hand has the group of its commit: it cancels no run of another commit of the branch that still waits for a runner.
+  group: ci-${{ github.event_name == 'schedule' && 'nightly-' || '' }}${{ github.event_name == 'workflow_dispatch' && format('{0}-', github.sha) || '' }}${{ github.ref }}
   # Superseded branch/PR runs cancel; main runs (push and nightly) always complete — on
   # main each commit's finished run IS the record (and an S17-intermittent observation).
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
@@ -413,7 +414,7 @@ jobs:
         run: PYTHON="$(command -v python)" tools/run-tests.sh scientific
 
   # The one job that needs a screen: SavingJourney saves, reopens and exports through the app's own save panels (#602), and
-  # CrystalMapsJourney reads a map's title with the pointer on the map. When it runs and where: as `scientific`, and never on a pull request.
+  # CrystalMapsJourney reads a map's title with the pointer on the map and opens its status. When it runs and where: as `scientific`, and never on a pull request.
   saving:
     name: saving and exporting (UI journeys)
     needs: changes
@@ -461,7 +462,8 @@ jobs:
       - name: Run the journeys
         run: |
           export MAC4DSTEM_GATE_DIR="$RUNNER_TEMP/gate" MAC4DSTEM_UI_SCAN="$RUNNER_TEMP/twinned_nanowire.hdf5" PYTHON="$(command -v python)"
-          tools/run-tests.sh ui SavingJourney CrystalMapsJourney/testTheMapKeepsItsNameUnderThePointer
+          tools/run-tests.sh ui SavingJourney CrystalMapsJourney/testTheMapKeepsItsNameUnderThePointer \
+            CrystalMapsJourney/testTheMapKeepsItsNameInANarrowWindow
       - name: Keep the screenshots, the saved files and the result bundle
         if: always()
         uses: actions/upload-artifact@v7

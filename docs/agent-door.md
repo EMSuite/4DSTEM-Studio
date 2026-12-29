@@ -62,8 +62,8 @@ gave stands in those lines in quotes (#310).
 ### The Agent folder (batches)
 
 The person chooses one folder in Settings > Agents > Agent folder. Nothing outside it is listed, opened or written; paths
-that lead out (`..`, links) are refused, a `.zspy` folder with a symbolic link in it, and a file when another file of its scan or
-its saved session is a link that leads out.
+that lead out (`..`, links) are refused. So are a `.zspy` folder that holds a symbolic link, and a file when another file of its
+scan or its saved session is a link that leads out.
 
 | Tool | Does |
 |---|---|
@@ -280,7 +280,8 @@ result's display `orientation` (0, 90, 180, 270) and `mirrored` (display only, n
   and while such a question stands every one of these tools refuses until it is answered.
 - **A fresh start on a file (#330).** `open_file` with `without_session` true opens the file with its saved session left aside,
   as Reopen Without Session does: the session file is neither read nor changed. A save from that window goes into a new file beside
-  it (`<name> session 2.mac4dstem.h5`), which is the dataset's session from then on.
+  it (`<name> session 2.mac4dstem.h5`), which is the dataset's session from then on; until then `get_window`'s `session.left_aside` names
+  the old one.
 - **Numbers as numbers (#515).** `get_result_values` gives the displayed result's fields (those `export_result` data writes,
   then its quality fields) as Float32: `format` npy saves numpy's .npy into the Agent folder, base64 answers the raw
   little-endian bytes inline up to 4 MB; rows are scan rows. `export_bragg_vectors` writes every position's disks in one file:

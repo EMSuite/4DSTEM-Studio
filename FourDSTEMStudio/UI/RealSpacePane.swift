@@ -37,7 +37,7 @@ struct RealSpacePane: View {
     @State var zoomModel = PaneZoomModel()
     var zp: ZoomPan { zoomModel.state }
     /// The pointer's sample lives in a reference holder that THIS view never
-    /// reads: a hover tick writes it, and only `CursorReadout` and
+    /// reads: a hover tick writes it, and only `ResultPaneSecondLine` and
     /// `CursorAccessibilityValue` (which read it) re-evaluate. As `@State`
     /// value it re-ran the whole pane body — overlays, caches, legend — on
     /// every pointer move (review 2026-10-07, F1).
@@ -61,14 +61,14 @@ struct RealSpacePane: View {
     }
 
     var body: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: 0) {
             header
             GeometryReader { geometry in
                 content(in: geometry.size)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .padding(8)
+        .padding([.horizontal, .bottom], 8)   // none on top: the header's 44 points hold it
         // `PaneSplit` hands a pane an explicit width rather than refusing
         // to go below its minimum the way `HSplitView` did, so the header
         // is compressible (`ViewThatFits`) and the clip is the backstop:
@@ -136,205 +136,60 @@ struct RealSpacePane: View {
 
     // MARK: Header
 
-    /// Single-line on purpose: a wrapping title or cursor readout changes the
-    /// header's height, which moves the image. What yields when the row is
-    /// short: the gap, then a strain map's long badge, then a long title. The
-    /// value under the pointer stands whole.
-    ///
-    /// Two layouts, the first that fits wins (`PaneSplit` residual (a)): the
-    /// full row, or — below the ~420 pt its `.fixedSize()` controls need —
-    /// title, badges, cursor readout and one overflow menu holding the
-    /// quality toggle and the view orientation. Neither layout announces a
-    /// minimum width upward (the constraint-loop rule).
+    /// The title line (`ResultPaneHeader`): what the picture is and how far it can be trusted, over the value under the pointer.
     private var header: some View {
-        ViewThatFits(in: .horizontal) {
-            fullHeader
-            compactHeader
-        }
-        // One constant height for both panes' headers: the diffraction
-        // header's regular-size picker made it taller than the real-space
-        // one, so the two images, each centred below its header, sat a few
-        // points apart (observed on a real cube).
-        .frame(height: LayoutPolicy.paneHeaderHeight)
-    }
-
-    private var title: some View {
-        Text(appState.resultPaneTitle)
-            .font(.headline)
-            .lineLimit(1)
-            .truncationMode(.tail)
-            .help(appState.resultPaneTitle)
-            .accessibilityIdentifier("result.title")
-    }
-
-    private var cursorReadout: some View {
-        CursorReadout(model: cursor)
-            .layoutPriority(1)   // before the title, which comes before a long badge (-1) and the gap (-2)
-    }
-
-    private var compactHeader: some View {
-        HStack {
-            title
-            statusBadge
-            staleBadge
-            zoomModeBadge
-            Spacer(minLength: 8).layoutPriority(-2)
-            cursorReadout
-            compactControls
-        }
-    }
-
-    /// The same controls as `qualityToggle` and `orientationControl`, bound
-    /// to the same state, as menu items.
-    @ViewBuilder
-    private var compactControls: some View {
         @Bindable var appState = appState
         @Bindable var resultPresentation = appState.resultPresentation
-        let hasQuality = appState.displayedProduct?.qualityFields.isEmpty == false
-        let isScan = appState.displayedProduct?.domain == .scan
-        if hasQuality || isScan {
-            Menu {
-                if hasQuality {
-                    Toggle("Inspect quality field", isOn: $resultPresentation.inspectQualityField)
-                }
-                if isScan {
-                    Picker("View orientation — display only",
-                           selection: $appState.realSpaceDisplayOrientation) {
-                        ForEach(RealSpaceDisplayOrientation.allCases) { orientation in
-                            Text(orientation.displayName).tag(orientation)
-                        }
-                    }
-                    .pickerStyle(.inline)
-                    Toggle("Mirror horizontally", isOn: $appState.realSpaceDisplayMirrored)
-                }
-            } label: {
-                Image(systemName: "ellipsis.circle")
-            }
-            .menuStyle(.button)
-            .buttonStyle(.borderless)
-            .controlSize(.small)
-            .fixedSize()
-            .help("Display controls — the pane is too narrow to show them in the header")
-            .accessibilityLabel("More display controls")
-            .accessibilityIdentifier("result.compactControls")
+        let product = appState.displayedProduct
+        return ResultPaneHeader(
+            title: appState.resultPaneTitle, status: status, marks: marks,
+            size: resultSize.map { ResultPaneHeader.PixelSize(width: $0.width, height: $0.height) },
+            units: product?.valueUnits ?? "",   // the readout's, also while a quality field is shown
+            showsDetectorAxes: product?.domain == .detector,
+            offersQualityField: product?.qualityFields.isEmpty == false,
+            offersOrientation: product?.domain == .scan,
+            inspectsQualityField: $resultPresentation.inspectQualityField,
+            orientation: $appState.realSpaceDisplayOrientation, mirrored: $appState.realSpaceDisplayMirrored,
+            cursor: cursor)
+    }
+
+    /// The displayed result's interpretation status, or, while a quality field is being inspected, that field's name instead of a
+    /// new label for the scientific result.
+    private var status: ResultPaneHeader.Status? {
+        guard let product = appState.displayedProduct else { return nil }
+        let status = product.quantitativeStatus
+        let words = appState.displayedStatusBadgeText ?? ""
+        let fieldWords = product.qualityFields.first.map { "quality · \($0.name) (\($0.units))" }
+        if let field = appState.displayedQualityField, let fieldWords {
+            return ResultPaneHeader.Status(
+                words: fieldWords, otherWords: words, short: "Quality field", symbol: "magnifyingglass.circle", color: .gray,
+                detail: "The quality field paired with the result is shown, not the result itself.",
+                spoken: "Inspecting quality field \(field.name), units \(field.units)")
+        }
+        let note = appState.displayedStatusNote
+        let outOfDate = appState.displayedResultOutOfDate != nil   // says more than the status it was measured with (#576)
+        return ResultPaneHeader.Status(
+            words: words, otherWords: fieldWords, short: outOfDate ? AppState.outOfDateWords : status.rawValue.capitalized,
+            symbol: outOfDate ? Self.outOfDateSymbol : Self.symbol(of: status, hasNotes: !appState.strainBadgeNotes.isEmpty),
+            color: outOfDate ? .orange : Self.color(of: status),
+            detail: note ?? "Interpretation status of the displayed result",
+            spoken: "Interpretation status: \(words)" + (note.map { ". " + $0 } ?? ""))
+    }
+
+    /// The symbol the settings use for a map that no longer stands on what is in force.
+    static let outOfDateSymbol = "clock.arrow.circlepath"
+
+    /// One shape for each status, so the symbol says it without its colour; a quantitative map with a note has a shape of its own.
+    static func symbol(of status: ProductQuantitativeStatus, hasNotes: Bool) -> String {
+        switch status {
+        case .quantitative: hasNotes ? "exclamationmark.circle" : "checkmark.circle"
+        case .relative: "arrow.up.arrow.down.circle"
+        case .exploratory: "exclamationmark.triangle"
+        case .categorical: "square.grid.2x2"
         }
     }
 
-    private var fullHeader: some View {
-        HStack {
-            title
-            statusBadge
-            staleBadge
-            qualityToggle
-            orientationControl
-            zoomModeBadge
-
-            Spacer(minLength: 8).layoutPriority(-2)
-
-            if let dims = resultSize {
-                Text("\(dims.width) × \(dims.height)")
-                    .font(.caption.monospaced())
-                    .foregroundStyle(.secondary)
-                    .fixedSize()
-            }
-            if appState.displayedProduct?.domain == .detector {
-                // NAMED, because the app and py4DSTEM disagree about which
-                // axis "qx" is: the file's order is [Ry, Rx, Qy, Qx], so the
-                // app's qx is the columns, while py4DSTEM's qx is the rows.
-                // Unnamed, these two glyphs contradicted the "Qx × Qy" printed
-                // inches away and nobody could tell which convention was meant.
-                Text("py4DSTEM qᵧ →  ·  qₓ ↓")
-                    .font(.caption.monospaced())
-                    .foregroundStyle(.secondary)
-                    .fixedSize()
-                    .help("py4DSTEM's detector axes: its qy runs along the app's "
-                          + "detector columns, its qx down the rows. The app's own "
-                          + "Qx × Qy, shown elsewhere, is columns × rows.")
-                    .accessibilityLabel("Detector axes: q y increases right, q x increases down")
-            }
-            cursorReadout
-        }
-    }
-
-    /// Persistent, coloured badge naming the displayed result's interpretation
-    /// status — or, while a quality field is being inspected, a neutral badge
-    /// naming that field instead of relabeling the scientific result.
-    @ViewBuilder
-    private var statusBadge: some View {
-        if let field = appState.displayedQualityField {
-            badge(text: "quality · \(field.name) (\(field.units))", color: .gray)
-                .help("Interpretation status of the displayed result")
-                .accessibilityLabel("Inspecting quality field \(field.name), units \(field.units)")
-                .accessibilityIdentifier("result.statusBadge")
-        } else if let status = appState.displayedProduct?.quantitativeStatus, let text = appState.displayedStatusBadgeText {
-            let note = appState.displayedStatusNote
-            // The strain notes make it long: in a narrow pane it cuts off, and its tooltip has all.
-            let notes = appState.strainBadgeNotes
-            Text(text)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(appState.displayedResultOutOfDate == nil ? statusColor(status) : .orange)
-                .lineLimit(1)
-                .fixedSize(horizontal: notes.isEmpty, vertical: false)
-                .layoutPriority(notes.isEmpty ? 0 : -1)   // sharing the row evenly, it cut "Strain · ε_xx" under the pointer
-                .help([text, note ?? "Interpretation status of the displayed result"].joined(separator: "\n"))
-                .accessibilityLabel("Interpretation status: \(text)" + (note.map { ". " + $0 } ?? ""))
-                .accessibilityIdentifier("result.statusBadge")
-        }
-    }
-
-    /// The displayed Bragg-vector map was produced by settings the Bragg panel
-    /// no longer holds (backlog #34). The app already knew this — the same flag
-    /// gates strain and ACOM — but the *result pane* said nothing, so a map left
-    /// over from an earlier run (including one left behind by a cancelled
-    /// re-run) read as the current one. A displayed result has to carry its own
-    /// validity; being correct in a panel the user is not looking at does not
-    /// count.
-    @ViewBuilder
-    private var staleBadge: some View {
-        if appState.navigation.analysisMode == .disks,
-           appState.diskDetectionSettingsAreStale,
-           appState.displayedResultKind == "bragg_vector_map" {
-            badge(text: "Earlier settings", color: .orange)
-                .help("This map was produced by the previous detection settings. "
-                      + "Run Detect All Disks again to bring it up to date.")
-                .accessibilityLabel(
-                    "Stale: this map was produced by earlier detection settings"
-                )
-                .accessibilityIdentifier("result.staleBadge")
-        }
-    }
-
-    /// Zooming in changes who owns a drag (#35), and a mode nobody can see is
-    /// just confusing — so the pane says which one it is in, and how to leave.
-    @ViewBuilder
-    private var zoomModeBadge: some View {
-        if isZoomed, mapsScanPositions {
-            Text("Pan ×\(zp.effectiveZoom, specifier: "%.1f")")
-                .font(.caption.weight(.semibold).monospacedDigit())
-                .foregroundStyle(Color.accentColor)
-                .fixedSize()
-                .help("Zoomed in: drag to pan, drag the white marker to move the "
-                      + "scan position, double-click to reset. At 1× a click "
-                      + "anywhere moves the scan position.")
-                .accessibilityLabel(
-                    "Zoomed to \(String(format: "%.1f", locale: .autoupdatingCurrent, zp.effectiveZoom)) times; "
-                        + "dragging pans, and the scan position moves by its marker handle"
-                )
-                .accessibilityIdentifier("result.zoomModeBadge")
-        } else if let text = ZoomPan.badgeText(zoom: zp.effectiveZoom),
-                  let spoken = ZoomPan.badgeSpoken(zoom: zp.effectiveZoom) {
-            // Zoomed out, or a result with no scan marker to explain: only the zoom (View > Zoom changes it with no gesture).
-            Text(text)
-                .font(.caption.weight(.semibold).monospacedDigit())
-                .foregroundStyle(Color.accentColor)
-                .fixedSize()
-                .help("\(spoken). Drag to pan; double-click, or View \u{203A} Zoom to Fit, to see the whole image.")
-                .accessibilityLabel(spoken)
-                .accessibilityIdentifier("result.zoomBadge")
-        }
-    }
-
-    private func statusColor(_ status: ProductQuantitativeStatus) -> Color {
+    private static func color(of status: ProductQuantitativeStatus) -> Color {
         switch status {
         case .quantitative: .green
         case .relative: .blue
@@ -343,78 +198,34 @@ struct RealSpacePane: View {
         }
     }
 
-    /// A badge is a word in its colour, not a capsule; `fixedSize` so a narrow
-    /// pane header never wraps it.
-    private func badge(text: String, color: Color) -> some View {
-        Text(text)
-            .font(.caption.weight(.semibold))
-            .foregroundStyle(color)
-            .fixedSize()
-    }
-
-    /// Swap the viewer to the displayed product's paired quality field
-    /// (strain ↔ fit residual, ACOM ↔ reliability). Display-only — it never
-    /// touches the retained product, exports, or persistence. Hidden entirely
-    /// when the displayed result carries no quality field.
-    @ViewBuilder
-    private var qualityToggle: some View {
-        @Bindable var resultPresentation = appState.resultPresentation
-        if appState.displayedProduct?.qualityFields.isEmpty == false {
-            Toggle(isOn: $resultPresentation.inspectQualityField) {
-                Image(systemName: appState.resultPresentation.inspectQualityField
-                      ? "exclamationmark.magnifyingglass" : "checkmark.seal")
-            }
-            .toggleStyle(.button)
-            .controlSize(.small)
-            .help("Inspect the quality field paired with this result (display only — exports and saved products are unchanged)")
-            .accessibilityLabel(appState.resultPresentation.inspectQualityField
-                ? "Showing quality field; toggle to show the result"
-                : "Inspect the quality field paired with this result")
-            .accessibilityIdentifier("result.qualityToggle")
+    private var marks: [ResultPaneHeader.Mark] {
+        var marks: [ResultPaneHeader.Mark] = []
+        // The displayed Bragg-vector map was produced by settings the Bragg panel no longer holds (backlog #34). The same flag
+        // gates strain and ACOM, but the result pane said nothing, so a map left over from an earlier run read as the current one.
+        if appState.navigation.analysisMode == .disks,
+           appState.diskDetectionSettingsAreStale,
+           appState.displayedResultKind == "bragg_vector_map" {
+            marks.append(.init(kind: .earlierSettings, words: ResultPaneHeader.Mark.earlierSettingsWords,
+                               detail: "This map was produced by the previous detection settings. "
+                                   + "Run Detect All Disks again to bring it up to date.",
+                               spoken: "Stale: this map was produced by earlier detection settings"))
         }
-    }
-
-    /// View orientation for the real-space image (backlog #17b). Offered only
-    /// for scan-domain products: the diffraction pattern must never get one,
-    /// because the app already carries a measured R–Q rotation and a display
-    /// rotation of the CBED would be indistinguishable from it.
-    ///
-    /// The wording deliberately says "View orientation … display only" rather
-    /// than "rotate", so it cannot be read as the scientific rotation. The
-    /// full sentence lives in `.help`: a long single-line `Text` inside a menu
-    /// sets the whole flyout's width.
-    @ViewBuilder
-    private var orientationControl: some View {
-        @Bindable var appState = appState
-        if appState.displayedProduct?.domain == .scan {
-            Menu {
-                Picker("View orientation — display only",
-                       selection: $appState.realSpaceDisplayOrientation) {
-                    ForEach(RealSpaceDisplayOrientation.allCases) { orientation in
-                        Text(orientation.displayName).tag(orientation)
-                    }
-                }
-                .pickerStyle(.inline)
-                Divider()
-                Toggle("Mirror horizontally", isOn: $appState.realSpaceDisplayMirrored)
-            } label: {
-                Image(systemName: appState.realSpaceDisplayIsDefault
-                      ? "rotate.right" : "rotate.right.fill")
-            }
-            // `.borderlessButton` is deprecated; this is its documented
-            // replacement, and unlike it, it exists on both platforms.
-            .menuStyle(.button)
-            .buttonStyle(.borderless)
-            .fixedSize()
-            .controlSize(.small)
-            .help("View orientation of the real-space image — display only. "
-                  + "This is not the measured R–Q rotation calibration.")
-            .accessibilityLabel(
-                "View orientation, display only, currently "
-                    + appState.realSpaceDisplayOrientation.displayName
-                    + (appState.realSpaceDisplayMirrored ? ", mirrored horizontally" : "")
-            )
-            .accessibilityIdentifier("result.viewOrientation")
+        // Zooming in changes who owns a drag (#35), and a mode nobody can see is just confusing: the pane says which one it is
+        // in, and how to leave.
+        if isZoomed, mapsScanPositions {
+            marks.append(.init(kind: .panZoom, words: "Pan ×" + String(format: "%.1f", locale: .autoupdatingCurrent, zp.effectiveZoom),
+                               detail: "Zoomed in: drag to pan, drag the white marker to move the "
+                                   + "scan position, double-click to reset. At 1× a click "
+                                   + "anywhere moves the scan position.",
+                               spoken: "Zoomed to \(String(format: "%.1f", locale: .autoupdatingCurrent, zp.effectiveZoom)) times; "
+                                   + "dragging pans, and the scan position moves by its marker handle"))
+        } else if let text = ZoomPan.badgeText(zoom: zp.effectiveZoom),
+                  let spoken = ZoomPan.badgeSpoken(zoom: zp.effectiveZoom) {
+            // Zoomed out, or a result with no scan marker to explain: only the zoom (View > Zoom changes it with no gesture).
+            marks.append(.init(kind: .zoom, words: text,
+                               detail: "\(spoken). Drag to pan; double-click, or View \u{203A} Zoom to Fit, to see the whole image.",
+                               spoken: spoken))
         }
+        return marks
     }
 }

@@ -307,10 +307,14 @@ extension AppState {
     /// reopened session holds no field and does not put the detector back, so there the point is not compared.
     func recordedReplayStep(for mode: AnalysisMode) -> SessionReplayRecord.Step? {
         guard mode == .dpc, let step = recordedStep(for: mode) else { return recordedStep(for: mode) }
+        return SessionReplayRecord.Step(kind: step.kind, parameters: withPointOfHeldField(step.parameters), recorded: step.recorded)
+    }
+
+    /// A DPC run's parameters with the point of the field in memory in place of the recorded one.
+    func withPointOfHeldField(_ parameters: [String: String]) -> [String: String] {
         let measured = comField == nil ? [:] : dpc.reference?.replayParameters ?? [:]
-        let parameters = step.parameters.filter { !DPCReference.pointKeys.contains($0.key) }
+        return parameters.filter { !DPCReference.pointKeys.contains($0.key) }
             .merging(measured.filter { DPCReference.pointKeys.contains($0.key) }) { _, point in point }
-        return SessionReplayRecord.Step(kind: step.kind, parameters: parameters, recorded: step.recorded)
     }
 
     private func recordedStep(for mode: AnalysisMode) -> SessionReplayRecord.Step? {

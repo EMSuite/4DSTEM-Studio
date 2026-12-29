@@ -62,6 +62,31 @@ final class FinishedResultsAppStateTests: XCTestCase {
         XCTAssertNotNil(state.taskProductState(for: .strain).staleReason, "the sidebar's row agrees")
     }
 
+    /// Without an origin DPC is measured about the detector's centre. Mutation: the point told as a changed origin or as changed
+    /// settings, or compared for a run that names no point - red.
+    func testADPCMapChangesWithThePointItWasMeasuredAbout() async throws {
+        let state = AppState()
+        await state.openDemoFixture(calibrated: false)
+        state.navigation.analysisMode = .dpc
+        let point = state.aperture
+        let outcome = await state.runDPC()
+        XCTAssertEqual(outcome, .published, state.statusText)
+        func changes() throws -> [FinishedResult.Change] {
+            try XCTUnwrap(state.finishedResults.first { $0.mode == .dpc }).changes
+        }
+        XCTAssertEqual(try changes(), [])
+        state.aperture.centerX += 4
+        XCTAssertEqual(try changes(), [.dpcPoint])
+        XCTAssertEqual(FinishedResult.stateSentence(changes: [.dpcPoint], untold: nil), state.taskProductState(for: .dpc).staleReason,
+                       "the sidebar's row says the same")
+        state.aperture = point
+        XCTAssertEqual(try changes(), [])
+        // A run of 5.6.0 says nothing about its point, and that is no sign of a change.
+        state.dpc.reference = nil
+        state.aperture.centerX += 4
+        XCTAssertEqual(try changes(), [])
+    }
+
     /// The image a file opens with is made by nobody. Mutation: every held virtual image listed - red.
     func testOnlyAVirtualImageThatWasRunIsAResult() {
         let state = AppState()

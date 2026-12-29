@@ -68,15 +68,36 @@ final class ReplayPlanTests: XCTestCase {
             .init(kind: "dpc", parameters: ["origin_reference": reference],
                   recorded: Date(timeIntervalSince1970: 0))
         }
-        XCTAssertEqual(try ReplayPlanner.parse(step("calibrated origins")).get(),
-                       .dpc(wantsFittedOrigin: true))
-        XCTAssertEqual(try ReplayPlanner.parse(step("global center")).get(),
-                       .dpc(wantsFittedOrigin: false))
+        XCTAssertEqual(try ReplayPlanner.parse(step("calibrated origins")).get(), .dpc(.fittedOrigins))
+        guard case .failure(let refusal) = ReplayPlanner.parse(step("global center")) else {
+            return XCTFail("a recipe of 5.6.0 or older does not say which point: refused here, before the reopen")
+        }
+        XCTAssertTrue(refusal.reason.contains("does not say which point"), refusal.reason)
         guard case .failure = ReplayPlanner.parse(step("something else")) else {
             return XCTFail("An unknown origin reference must refuse")
         }
-        XCTAssertFalse(ReplayStepPlan.dpc(wantsFittedOrigin: true).usesDetectorFrameParameters,
-                       "DPC records a mode, not detector numbers")
+        XCTAssertFalse(ReplayStepPlan.dpc(.fittedOrigins).usesDetectorFrameParameters,
+                       "the fitted origins are maps of their own, not a number in the recipe")
+    }
+
+    /// The point is a detector number (#626): read back as written, to the last bit, and refused where half of it is missing.
+    func testDPCReadsBackThePointItWasMeasuredAbout() throws {
+        let reference = DPCReference.point(.init(x: 31.4159, y: 0.1))
+        func step(_ parameters: [String: String]) -> SessionReplayRecord.Step {
+            .init(kind: "dpc", parameters: parameters, recorded: Date(timeIntervalSince1970: 0))
+        }
+        XCTAssertEqual(try ReplayPlanner.parse(step(reference.replayParameters)).get(), .dpc(reference))
+        XCTAssertTrue(ReplayStepPlan.dpc(reference).usesDetectorFrameParameters)
+        for key in DPCReference.pointKeys {
+            for value in [nil, "", "nan"] as [String?] {
+                var parameters = reference.replayParameters
+                parameters[key] = value
+                guard case .failure(let refusal) = ReplayPlanner.parse(step(parameters)) else {
+                    XCTFail("\(key) = \(value ?? "missing") must refuse"); continue
+                }
+                XCTAssertTrue(refusal.reason.contains(key), refusal.reason)
+            }
+        }
     }
 
     // MARK: - Disk detection
@@ -541,7 +562,7 @@ final class ReplayPlanTests: XCTestCase {
                       parameters: virtualDetectorStep.parameters,
                       at: Date(timeIntervalSince1970: 0))
         record.record(kind: "dpc",
-                      parameters: ["origin_reference": "global center"],
+                      parameters: ["origin_reference": "calibrated origins"],
                       at: Date(timeIntervalSince1970: 1))
         let planned = ReplayPlanner.plan(
             record, frame: .detectorReduced(bin: 2, crop: nil))
@@ -553,7 +574,7 @@ final class ReplayPlanTests: XCTestCase {
             aperture: Aperture(centerX: 63.5, centerY: 60.5, inner: 6.0, outer: 18.0)
         ), "center_x 31.5 → (31.5+0.5)·2−0.5 = 63.5; radii double — the exact inverse of the load-time re-reference")
         guard case .success = planned[1].result else {
-            return XCTFail("DPC carries no detector numbers — the mapping must not touch it")
+            return XCTFail("DPC about fitted origins carries no detector numbers — the mapping must not touch it")
         }
     }
 

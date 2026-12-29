@@ -72,6 +72,16 @@ package enum ReplayContract {
         }
     }
 
+    /// Whether a setting differs from the recorded one. A DPC run recorded before it named its point (5.6.0 and older) says
+    /// nothing about it, so its absence is no change. The point carried from a binned view comes back with rounding in its last digits.
+    package static func differs(_ key: String, recorded: [String: String], current: [String: String]) -> Bool {
+        guard recorded[key] != current[key] else { return false }
+        guard DPCReference.pointKeys.contains(key), let now = current[key] else { return true }
+        guard let then = recorded[key] else { return false }
+        guard let from = Float(then), let to = Float(now) else { return true }
+        return abs(from - to) > 1e-3
+    }
+
     /// The contract, in pipeline order.
     package static let entries: [Entry] = [
         Entry(
@@ -87,8 +97,12 @@ package enum ReplayContract {
             parse: ReplayPlanner.parseVirtualDetector),
         Entry(
             kind: "dpc", title: "DPC",
-            // `runDPC`: the origin class only; the CoM takes no aperture.
-            keys: ["origin_reference": Key(.invariant, .compared, .read)],
+            // `DPCReference.replayParameters`; the point only where no fitted origins were subtracted.
+            keys: [
+                "origin_reference": Key(.invariant, .compared, .read),
+                "origin_x_px": Key(.positionX, .compared, .read),
+                "origin_y_px": Key(.positionY, .compared, .read),
+            ],
             parse: ReplayPlanner.parseDPC),
         Entry(
             kind: "disk_detection", title: "Bragg disk detection",

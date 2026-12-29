@@ -737,11 +737,12 @@ extension SessionReplayAppStateTests {
     }
 
     /// (c) `lineage_step` survives save -> reopen and names a node of the
-    /// restored lineage, on its active path or off it as it was saved. A
-    /// restored map is not a task's in-memory product, so no verdict surface
-    /// judges it: no run of the reopened session made anything, and the phase
-    /// task reads current. Mutations it catches: an unstamped map, or one
-    /// stamped with the previous run.
+    /// restored lineage, on its active path or off it as it was saved. The save
+    /// keeps the phase map itself too (#576): it comes back into its room as the
+    /// map of the run that made it, and reads current or stale as it did before
+    /// the save. Mutations it catches: an unstamped map, or one stamped with the
+    /// previous run; a restored map credited to no run (it would read current
+    /// off the path).
     func testLineageStepRidesTheSaveAndNamesItsNodeInTheRestoredLineage() async throws {
         let suite = "mac4dstem.tests.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
@@ -771,7 +772,8 @@ extension SessionReplayAppStateTests {
             XCTAssertEqual(product.kind, "phase_map")
             XCTAssertEqual(product.provenance["lineage_step"], run.pm2, "lineage_step rides the save")
             XCTAssertNotNil(restored.replay.lineage.node(id: run.pm2))
-            XCTAssertTrue(restored.replay.producedStep.isEmpty, "no run of the reopened session made it")
+            XCTAssertNotNil(restored.phaseMapping.map, "\(restored.activityLog.messages.suffix(5))")
+            XCTAssertEqual(restored.replay.producedStep["phase_mapping"], run.pm2, "the map belongs to the run that made it")
             return restored
         }
 
@@ -793,6 +795,7 @@ extension SessionReplayAppStateTests {
         XCTAssertEqual(offPath.replay.lineage.node(id: run.pm2)?.product,
                        BraggVectorEMDWriter.resultNodeName(forKind: "phase_map"),
                        "the saved map's run is marked as the one the file carries")
+        XCTAssertEqual(productState(offPath, .phaseMapping).staleReason, offThePathReason)
     }
 
     /// The everyday case, no rewind: d1 -> pm1, then detect again (a new node:

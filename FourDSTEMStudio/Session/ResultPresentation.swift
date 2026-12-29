@@ -26,7 +26,19 @@ package final class ResultPresentation {
     // The scientific value retained when navigation temporarily presents a
     // positioning reference. Mutations go through the methods below so the
     // version-bump order stays exact at every call site.
-    package private(set) var product: DisplayedProduct?
+    package private(set) var product: DisplayedProduct? {
+        didSet { productNumber &+= 1 }
+    }
+
+    /// Counts the pictures shown, so a save can name the one it wrote. A picture's own words do not name it: an image dragged with the
+    /// aperture carries the same ones from frame to frame.
+    package private(set) var productNumber = 0
+    /// The number of the picture the last save put into the session file.
+    package var savedProductNumber: Int?
+    /// Whether the picture on screen is one of the file's: read from it, or written to it and not replaced since.
+    package var showsSavedPicture: Bool {
+        product?.origin == .restoredFromSidecar || savedProductNumber == productNumber
+    }
 
     package var resultColormap: ColormapKind = .viridis {
         didSet { resultVersion &+= 1 }

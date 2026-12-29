@@ -83,7 +83,7 @@ struct ResultsSettings: View {
     /// string row API would drop that structure.
     @ViewBuilder
     private func savedProductRow(_ result: SessionResultDescriptor) -> some View {
-        let isCurrent = result.id == appState.sessionInventory.currentResultID
+        let isCurrent = result.id == appState.savedResultOnScreen
         Button {
             PendingEdits.run { await appState.selectSavedSessionResult(result) }
         } label: {

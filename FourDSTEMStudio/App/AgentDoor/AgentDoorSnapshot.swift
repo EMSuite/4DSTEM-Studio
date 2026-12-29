@@ -305,6 +305,8 @@ extension AppState {
             "quantitative_status": product.quantitativeStatus.rawValue,
             // Why, in the badge's own words (#414, #539); null when there is nothing to say.
             "quantitative_status_reason": AgentJSON.orNull(displayedStatusNote),
+            // The badge says "Out of date" and nothing of the status: the calibration or the run it stood on is no longer in force (#576).
+            "out_of_date": displayedResultOutOfDate != nil,
             "value_units": product.valueUnits,
             "pixel_size_row": AgentJSON.number(product.sampling.row),
             "pixel_size_column": AgentJSON.number(product.sampling.column),
@@ -432,7 +434,7 @@ extension AppState {
             "has_calibration": sessionInventory.hasCalibration,
             "saved_results": sessionInventory.results.map { saved in
                 ["id": saved.id, "kind": saved.kind, "name": saved.displayName, "width": saved.width, "height": saved.height,
-                 "value_units": saved.valueUnits, "provenance": saved.provenance] as [String: Any]
+                 "value_units": saved.valueUnits, "on_screen": saved.id == savedResultOnScreen, "provenance": saved.provenance] as [String: Any]
             },
             // The analyses whose maps the file holds as maps, not pictures; and the finished results it does not hold (#576). One map
             // has one name in all three lists, not the file's name for its run ("acom").

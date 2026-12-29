@@ -13,6 +13,11 @@ import DSTEMSession
 #endif
 
 extension AppState {
+    /// The saved result the pictures' lists mark with an eye.
+    var savedResultOnScreen: String? {
+        SessionGates.savedResultOnScreen(displayedProduct, isSaved: resultPresentation.showsSavedPicture, in: sessionInventory)
+    }
+
     // MARK: - Analyses
 
     /// Run the lightweight/default action for the current mode. Expensive

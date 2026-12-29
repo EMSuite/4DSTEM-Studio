@@ -16,7 +16,7 @@ final class SessionWorkingMapsTests: XCTestCase {
     private var folder: URL!
     private var locator: SessionSidecarLocator!
     private var file: URL { folder.appendingPathComponent("demo.mac4dstem.h5") }
-    private static let crop = LoadSpecification(scanCrop: AxisCrop(yOffset: 0, xOffset: 0, height: 8, width: 8))
+    private nonisolated static let crop = LoadSpecification(scanCrop: AxisCrop(yOffset: 0, xOffset: 0, height: 8, width: 8))
 
     override func setUp() async throws {
         folder = FileManager.default.temporaryDirectory.appendingPathComponent("SessionWorkingMaps-\(UUID().uuidString)")
@@ -163,9 +163,16 @@ final class SessionWorkingMapsTests: XCTestCase {
         XCTAssertEqual(try maps(of: third).mapValues(\.columns), before.mapValues(\.columns))
         XCTAssertEqual(try maps(of: third).mapValues { try words($0) }, try before.mapValues { try words($0) })
 
-        // A changed calibration reaches a restored map as it reaches one made in the window.
+        // A changed calibration reaches a restored map as it reaches one made in the window, in the sidebar and in the title line.
+        third.showComputedProduct(.strain)
+        XCTAssertNil(third.displayedResultOutOfDate)
         third.setManualOrigin(x: 30, y: 30)
         XCTAssertNotEqual(third.taskProductState(for: .strain), .current)
+        XCTAssertEqual(third.displayedResultOutOfDate?.contains("origin calibration"), true, third.displayedStatusBadgeText ?? "no badge")
+        third.showComputedProduct(.orientation)
+        XCTAssertEqual(third.displayedResultOutOfDate?.contains("origin calibration"), true, third.displayedStatusBadgeText ?? "no badge")
+        third.showPhaseResult(.phaseMap)
+        XCTAssertEqual(third.displayedResultOutOfDate?.contains("origin calibration"), true, third.displayedStatusBadgeText ?? "no badge")
     }
 
     // MARK: When there is nothing, or nothing that fits

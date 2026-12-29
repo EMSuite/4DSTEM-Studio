@@ -428,7 +428,7 @@ struct SessionSection: View {
             ForEach(appState.sessionInventory.workingMaps) { keptMapRow($0) }
             ForEach(appState.sessionInventory.results) { result in
                 savedResultRow(
-                    result, isCurrent: result.id == appState.sessionInventory.currentResultID
+                    result, isCurrent: result.id == appState.savedResultOnScreen
                 )
             }
         } else if appState.sessionSidecar.mayClaimNothingSaved(hasSidecar: appState.sessionInventory.hasSidecar), appState.unsavedResults.isEmpty {

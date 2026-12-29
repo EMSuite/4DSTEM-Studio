@@ -270,6 +270,15 @@ package final class SessionGates {
         displayedOrigin == .restoredFromSidecar && currentID == removedID
     }
 
+    /// Which saved result the picture on screen is; nil when it is another picture. The file's current result alone does not say it: after
+    /// an open, and after any run, a live picture stands in its place (the eye stayed beside the saved one, seen on the Mac, #576).
+    /// `isSaved`: `ResultPresentation.showsSavedPicture`.
+    package nonisolated static func savedResultOnScreen(_ displayed: DisplayedProduct?, isSaved: Bool, in inventory: SessionSidecarInventory) -> String? {
+        guard let displayed, isSaved else { return nil }
+        let sameKind = inventory.results.filter { $0.kind == displayed.kind }
+        return (sameKind.first { $0.id == inventory.currentResultID } ?? sameKind.first)?.id
+    }
+
     /// The inventory a removal leaves: the file's own, reread — except that the saved result in view (the
     /// in-session selection, `inView`) stays marked as the current one while the reread still holds it,
     /// because the screen still shows it. When the removed result was the one in view it is not in the reread

@@ -189,4 +189,10 @@ extension AppState {
                 strainAlongDetectorAxesNote == nil ? nil : "detector axes",
                 indexed == Num.fixed(100, 0) ? nil : "\(indexed)% indexed"].compactMap { $0 }
     }
+
+    /// The words of the badge beside the displayed result's name: its status, or that it is out of date, and a strain map's notes.
+    var displayedStatusBadgeText: String? {
+        guard let status = displayedProduct?.quantitativeStatus else { return nil }
+        return ([displayedResultOutOfDate == nil ? status.rawValue.capitalized : "Out of date"] + strainBadgeNotes).joined(separator: " · ")
+    }
 }

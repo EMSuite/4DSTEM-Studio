@@ -1002,14 +1002,13 @@ struct RealSpacePane: View {
                 .help("Interpretation status of the displayed result")
                 .accessibilityLabel("Inspecting quality field \(field.name), units \(field.units)")
                 .accessibilityIdentifier("result.statusBadge")
-        } else if let status = appState.displayedProduct?.quantitativeStatus {
+        } else if let status = appState.displayedProduct?.quantitativeStatus, let text = appState.displayedStatusBadgeText {
             let note = appState.displayedStatusNote
             // The strain notes make it long: in a narrow pane it cuts off, and its tooltip has all.
             let notes = appState.strainBadgeNotes
-            let text = ([status.rawValue.capitalized] + notes).joined(separator: " · ")
             Text(text)
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(statusColor(status))
+                .foregroundStyle(appState.displayedResultOutOfDate == nil ? statusColor(status) : .orange)
                 .lineLimit(1)
                 .fixedSize(horizontal: notes.isEmpty, vertical: false)
                 .layoutPriority(notes.isEmpty ? 0 : -1)   // sharing the row evenly, it cut "Strain · ε_xx" under the pointer

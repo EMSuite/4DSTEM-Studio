@@ -172,7 +172,10 @@ CSV, py4DSTEM `BraggVectors`, calibrated reduced `DataCube` with the recipe.
    also the rotation). ACOM angle maps stay "Exploratory" while
    `ACOMAccuracy` says their error is degrees or unmeasured. The rule has no
    threshold of its own: strain's basis RMS, support and condition number are
-   shown but do not move the badge.
+   shown but do not move the badge. While the calibration or the run a map
+   stood on is no longer in force, the badge says "Out of date" instead
+   (`AppState.displayedResultOutOfDate`, #576); a moved control of its task
+   changes only the task's row in the sidebar.
 7. **Record the recipe.** `Session/SessionReplay.swift` records completed
    runs into a `SessionReplayRecord` — one step per analysis kind, in
    first-run order, not a keystroke log. `Session/ReplayPlan.swift` parses a

@@ -395,18 +395,36 @@ extension AppState {
         guard let node = lineageNode(named: product.provenance["lineage_step"], kind: kind) else {
             return .current
         }
-        var recorded: [String: String] = [:], current: [String: String] = [:]
-        for use in replay.lineage.calibrationUses(of: node) {
-            let key = Self.calibrationKey(forKind: use.kind)
-            recorded[key] = use.used ?? "none"
-            current[key] = use.active ?? "none"
+        return outOfDateReason(of: node).map { .stale(reason: $0) } ?? .current
+    }
+
+    /// Why a recorded run no longer stands: it left the path, or a calibration it consumed was replaced. nil while it stands. Judged on
+    /// the lineage alone, whatever its task's controls say now.
+    private func outOfDateReason(of node: SessionLineage.Node) -> String? {
+        guard replay.lineage.activeNodes().contains(where: { $0.id == node.id }) else { return ProductWorkflow.staleReason(changedKeys: []) }
+        let changed = replay.lineage.calibrationUses(of: node).filter(\.changed).map { Self.calibrationKey(forKind: $0.kind) }.sorted()
+        return changed.isEmpty ? nil : ProductWorkflow.staleReason(changedKeys: changed)
+    }
+
+    /// Why the map on screen no longer stands on what is in force: the origin, the ellipse or the Q scale its run read was replaced, or
+    /// the run left the recipe (disks found again, a rewind). nil while it does, when no recorded run stands behind it, and when only a
+    /// control of its task moved since: its numbers still hold, and the task's row says what changed. The title line, the inspector and
+    /// the agent door say this one sentence, so a map measured about another centre does not stand there as quantitative (#576).
+    var displayedResultOutOfDate: String? {
+        displayedProduct.flatMap { runs(behind: $0).lazy.compactMap(outOfDateReason).first }
+    }
+
+    /// The recorded runs a displayed map stands on, of the kinds whose numbers move with the calibration: the run it names, and for the
+    /// phase room's other pictures the phase map they were made from.
+    private func runs(behind product: DisplayedProduct) -> [SessionLineage.Node] {
+        guard let kind = SessionLineage.lineageKind(forProductKind: product.kind) else {
+            guard product.origin == .computed, PhaseResultPicture(productKind: product.kind) != nil else { return [] }
+            return lineageProducer(ofKind: "phase_mapping").map { [$0] } ?? []
         }
-        let onPath = replay.lineage.activeNodes().contains { $0.id == node.id }
-        return ProductWorkflow.productState(
-            for: mode, hasProduct: true,
-            recordedStep: onPath ? SessionReplayRecord.Step(kind: node.kind, parameters: recorded,
-                                                            recorded: node.recorded) : nil,
-            currentSignature: current)
+        guard let run = lineageNode(named: product.provenance["lineage_step"], kind: kind) else { return [] }
+        if SessionLineage.calibrationJudgedKinds.contains(kind) { return [run] }
+        guard kind == "precipitate_objects" else { return [] }
+        return [run] + (run.inputs ?? []).filter { $0.role == "phases" }.compactMap { lineageNode(named: $0.step, kind: "phase_mapping") }
     }
 
     /// The word a calibration kind reads as in the stale sentence.

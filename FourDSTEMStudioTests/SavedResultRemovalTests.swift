@@ -239,6 +239,47 @@ final class SavedResultRemovalTests: XCTestCase {
         XCTAssertEqual(a.sessionInventory.currentResultID, first.id, "and stays marked as the one in view")
     }
 
+    // MARK: - The eye: which saved result is on screen (#576)
+
+    /// An older session, seen on the Mac: the file's current result had the eye while the opening's own virtual image was on screen.
+    /// Mutation: the eye read from `currentResultID` alone.
+    func testTheEyeMarksOnlyASavedResultThatIsOnScreen() async throws {
+        let cube = try await writeCube("eye.h5")
+        try writeSidecar(beside: cube, kinds: ["first_map", "second_map"])
+        let a = try isolatedAppState()
+        try await hold(cube, in: a)
+        let first = try saved(a, kind: "first_map"), second = try saved(a, kind: "second_map")
+        XCTAssertEqual(a.savedResultOnScreen, second.id, "the open shows the file's current result")
+
+        publishComputed(a, name: "Live virtual image")
+        XCTAssertEqual(a.sessionInventory.currentResultID, second.id, "precondition: still the file's current one")
+        XCTAssertNil(a.savedResultOnScreen)
+        let entries = try XCTUnwrap((a.agentSnapshot()["session"] as? [String: Any])?["saved_results"] as? [[String: Any]])
+        XCTAssertEqual(entries.map { $0["on_screen"] as? Bool }, [false, false], "the door says the same")
+
+        await a.selectSavedSessionResult(first)
+        XCTAssertEqual(a.savedResultOnScreen, first.id)
+    }
+
+    /// Mutations: a live picture never marked, right after its save too; a later live picture of the same kind and words marked as the
+    /// saved one (the aperture dragged after the save).
+    func testALivePictureIsTheSavedOneUntilAnotherTakesItsPlace() throws {
+        func image(_ value: Float) -> DisplayedProduct {
+            DisplayedProduct(kind: "virtual_annulus", displayName: "Virtual detector · Annulus",
+                             payload: .scalar(FloatImage(width: 1, height: 1, pixels: [value])), domain: .scan,
+                             sampling: ProductSampling(row: nil, column: nil, units: nil), valueUnits: "intensity",
+                             quantitativeStatus: .relative)
+        }
+        let shown = ResultPresentation()
+        XCTAssertFalse(shown.showsSavedPicture, "nothing is shown")
+        shown.publish(image(1))
+        XCTAssertFalse(shown.showsSavedPicture)
+        shown.savedProductNumber = shown.productNumber
+        XCTAssertTrue(shown.showsSavedPicture)
+        shown.publish(image(2))
+        XCTAssertFalse(shown.showsSavedPicture)
+    }
+
     /// Mutation A: `displayedOrigin` is ignored (`currentID == removedID` alone) -> the `.computed` and `nil` rows go red.
     /// Mutation B: `currentID` is ignored (`displayedOrigin == .restoredFromSidecar` alone) -> the "another saved
     /// result in view" and `nil` current rows go red. Mutation C: always false -> the first row goes red.

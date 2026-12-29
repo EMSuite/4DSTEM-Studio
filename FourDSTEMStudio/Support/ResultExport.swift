@@ -704,6 +704,7 @@ extension AppState {
         // The picture goes to Results, and the maps the window holds go with it as maps (#576).
         let maps = heldWorkingMaps()
         let unsaved = unsavedWork.stamp(for: carriedItems(vectors: vectors, maps: maps))
+        let picture = resultPresentation.productNumber
         let epoch = datasetSession.epoch
         let token = beginCancellableOperation(
             "Session file", status: "Saving \(metadata.displayName)…"
@@ -762,6 +763,7 @@ extension AppState {
                 self.reportLineageOmission(lineageOmission)
                 guard self.isCurrentOperation(token), self.datasetSession.epoch == epoch else { return }
                 self.unsavedWork.saved(unsaved)
+                self.resultPresentation.savedProductNumber = picture
                 self.sessionSidecar.noteWritten()
                 self.sessionLoadSpecification = specification   // the file now records this view (review a5)
                 let inventoryRefreshError = await self.refreshSessionInventory(from: url) {

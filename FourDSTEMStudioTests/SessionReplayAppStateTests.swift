@@ -689,6 +689,7 @@ extension SessionReplayAppStateTests {
         XCTAssertEqual(state.displayedProduct?.kind, "phase_map", "the map stays shown")
         XCTAssertEqual(state.displayedProduct?.provenance["lineage_step"], run.pm2)
         XCTAssertEqual(productState(state, .phaseMapping).staleReason, offThePathReason)
+        XCTAssertEqual(state.displayedResultOutOfDate, offThePathReason, "the title line says it too")
         let model = LineageGraphModel(
             lineage: state.replay.lineage, productKind: state.displayedProduct?.kind,
             productStep: state.displayedProduct?.provenance["lineage_step"],
@@ -699,6 +700,7 @@ extension SessionReplayAppStateTests {
         let back = await state.rewindLineage(to: run.pm2)
         XCTAssertNil(back, back ?? "")
         XCTAssertEqual(productState(state, .phaseMapping), .current)
+        XCTAssertNil(state.displayedResultOutOfDate)
     }
 
     /// (b) for diffraction groups: the first grouping is saved (so R3 keeps it),
@@ -742,7 +744,8 @@ extension SessionReplayAppStateTests {
     /// map of the run that made it, and reads current or stale as it did before
     /// the save. Mutations it catches: an unstamped map, or one stamped with the
     /// previous run; a restored map credited to no run (it would read current
-    /// off the path).
+    /// off the path); the eye beside the file's current result whatever the
+    /// picture shows.
     func testLineageStepRidesTheSaveAndNamesItsNodeInTheRestoredLineage() async throws {
         let suite = "mac4dstem.tests.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
@@ -766,7 +769,10 @@ extension SessionReplayAppStateTests {
                 try await Task.sleep(nanoseconds: 50_000_000)
             }
             let saved = try XCTUnwrap(restored.sessionInventory.results.first { $0.kind == "phase_map" })
+            XCTAssertEqual(restored.sessionInventory.currentResultID, saved.id, "precondition: the file's current result")
+            XCTAssertNil(restored.savedResultOnScreen, "the picture is the opening's virtual image, not the saved map")
             await restored.selectSavedSessionResult(saved)
+            XCTAssertEqual(restored.savedResultOnScreen, saved.id)
             let product = try XCTUnwrap(restored.displayedProduct)
             XCTAssertEqual(product.origin, .restoredFromSidecar)
             XCTAssertEqual(product.kind, "phase_map")
@@ -777,11 +783,17 @@ extension SessionReplayAppStateTests {
             return restored
         }
 
-        // On the path when saved: current after reopen.
+        // On the path when saved: current after reopen. The saved picture carries the eye until another takes its place.
+        XCTAssertNil(state.savedResultOnScreen)
         try await saveShownResult(state)
+        XCTAssertNotNil(state.savedResultOnScreen)
+        XCTAssertEqual(state.savedResultOnScreen, state.sessionInventory.results.first { $0.kind == "phase_map" }?.id)
+        state.publishPhaseMapProduct()
+        XCTAssertNil(state.savedResultOnScreen, "published again, it is not known to be the one in the file")
         let onPath = try await reopened()
         XCTAssertTrue(onPath.replay.lineage.activeNodes().contains { $0.id == run.pm2 })
         XCTAssertEqual(productState(onPath, .phaseMapping), .current)
+        XCTAssertNil(onPath.displayedResultOutOfDate)
 
         // Off the path when saved (rewound to d1): the restored lineage keeps the
         // rewound path, and the map still names its own run — a branch now.
@@ -796,6 +808,7 @@ extension SessionReplayAppStateTests {
                        BraggVectorEMDWriter.resultNodeName(forKind: "phase_map"),
                        "the saved map's run is marked as the one the file carries")
         XCTAssertEqual(productState(offPath, .phaseMapping).staleReason, offThePathReason)
+        XCTAssertEqual(offPath.displayedResultOutOfDate, offThePathReason, "a saved map says it as one made here")
     }
 
     /// The everyday case, no rewind: d1 -> pm1, then detect again (a new node:
@@ -902,7 +915,8 @@ extension SessionReplayAppStateTests {
     /// run puts its ellipse back and the map reads current again. Mutations it
     /// catches: the verdict blind to calibration; a verdict that compares
     /// against the newest calibration node instead of the ACTIVE one (the
-    /// rewind would keep it stale).
+    /// rewind would keep it stale); a badge that keeps "Quantitative" beside
+    /// the warning in the sidebar, or that turns with every moved control.
     func testAnEllipseChangeAfterStrainReadsStaleAndRewindingToTheRunReadsCurrent() async throws {
         let state = AppState()
         await state.openDemoFixture(specification: uniformLatticeCrop)
@@ -913,6 +927,9 @@ extension SessionReplayAppStateTests {
             $0.step == e1 && $0.role == "calibration" } == true, "precondition: the run recorded its ellipse")
         XCTAssertEqual(productState(state, .strain), .current, "a calibration made before the run is its own")
         XCTAssertEqual(graphState(state, s1), .current)
+        let status = try XCTUnwrap(state.displayedProduct?.quantitativeStatus.rawValue.capitalized)
+        XCTAssertNil(state.displayedResultOutOfDate)
+        XCTAssertEqual(state.displayedStatusBadgeText?.hasPrefix(status), true, state.displayedStatusBadgeText ?? "no badge")
 
         state.applyManualEllipse(a: 10.2, b: 10, thetaDegrees: 20)
         let e2 = try XCTUnwrap(activeID(state, "calibration_ellipse"))
@@ -920,6 +937,15 @@ extension SessionReplayAppStateTests {
         XCTAssertNotNil(state.strain.map)
         XCTAssertEqual(productState(state, .strain).staleReason, calibrationReason("ellipse calibration"))
         XCTAssertEqual(graphState(state, s1), .stale)
+        // The title line, its tooltip and the door: no status that the map no longer has (#576).
+        XCTAssertEqual(state.displayedResultOutOfDate, calibrationReason("ellipse calibration"))
+        let badge = try XCTUnwrap(state.displayedStatusBadgeText)
+        XCTAssertTrue(badge.hasPrefix("Out of date"), badge)
+        XCTAssertFalse(badge.contains(status), badge)
+        XCTAssertEqual(state.displayedStatusNote?.hasPrefix(calibrationReason("ellipse calibration")), true, state.displayedStatusNote ?? "no note")
+        let door = try XCTUnwrap(state.agentSnapshot()["result"] as? [String: Any])
+        XCTAssertEqual(door["out_of_date"] as? Bool, true)
+        XCTAssertEqual(door["quantitative_status_reason"] as? String, state.displayedStatusNote)
 
         let refusal = await state.rewindLineage(to: s1)
         XCTAssertNil(refusal, refusal ?? "")
@@ -927,13 +953,21 @@ extension SessionReplayAppStateTests {
         XCTAssertEqual(state.calibrationSession.calibration.ellipseA, 10.1)
         XCTAssertEqual(productState(state, .strain), .current, "the run's own ellipse is back")
         XCTAssertEqual(graphState(state, s1), .current)
+        XCTAssertNil(state.displayedResultOutOfDate)
+        XCTAssertEqual(state.displayedStatusBadgeText?.hasPrefix(status), true, state.displayedStatusBadgeText ?? "no badge")
+
+        // A control that moved since changes no number on screen: the task's row says it, the title line does not.
+        state.strain.basisMode = state.strain.basisMode == .manual ? .automatic : .manual
+        XCTAssertNotNil(productState(state, .strain).staleReason, "precondition: the row says what changed")
+        XCTAssertNil(state.displayedResultOutOfDate)
     }
 
     /// (a) Q, with its control: phase mapping consumes the Q scale and reads
     /// stale after a Q edit; strain does not (it works in detector pixels on
     /// origin- and ellipse-corrected vectors) and stays current. Mutations it
     /// catches: a verdict blind to Q (the phase map read current); one that
-    /// judges every calibration kind for every product (strain read stale).
+    /// judges every calibration kind for every product (strain read stale); a
+    /// title line that asks the objects' own run alone, which reads no calibration.
     func testAQEditReadsThePhaseMapStaleAndLeavesStrainCurrent() async throws {
         let state = AppState()
         await state.openDemoFixture(specification: uniformLatticeCrop)
@@ -950,6 +984,16 @@ extension SessionReplayAppStateTests {
         XCTAssertEqual(productState(state, .phaseMapping).staleReason, calibrationReason("Q calibration"))
         XCTAssertEqual(graphState(state, pm), .stale)
         XCTAssertEqual(productState(state, .strain), .current, "strain does not consume Q")
+
+        // Every picture made from the phase map says it, the objects counted from it included; the strain map does not.
+        for picture in [PhaseResultPicture.phaseMap, .distance, .objects] {
+            state.showPhaseResult(picture)
+            XCTAssertEqual(state.displayedProduct?.kind, picture.productKind, "precondition")
+            XCTAssertEqual(state.displayedResultOutOfDate, calibrationReason("Q calibration"), picture.productKind)
+        }
+        state.showComputedProduct(.strain)
+        XCTAssertEqual(state.displayedProduct?.kind.hasPrefix("strain_"), true, "precondition")
+        XCTAssertNil(state.displayedResultOutOfDate)
     }
 
     /// A Q edit keeps the orientation map and reads it stale, as it does the
@@ -1043,7 +1087,9 @@ extension SessionReplayAppStateTests {
         XCTAssertNil(state.strain.map, "precondition: no strain map in memory")
         restore(s1)
         XCTAssertEqual(state.taskProductState(for: .strain), .current, "its run is the active strain run")
+        XCTAssertNil(state.displayedResultOutOfDate)
         restore(nil)
+        XCTAssertNil(state.displayedResultOutOfDate)
         XCTAssertEqual(state.taskProductState(for: .strain), .current, "a map naming no run has nothing to judge by")
 
         state.replay.markProduct(step: s1, as: "strain_map")   // saved: a later run cannot overwrite it
@@ -1053,11 +1099,13 @@ extension SessionReplayAppStateTests {
         XCTAssertNotEqual(s1, s2, "precondition: a second run")
         restore(s1)
         XCTAssertEqual(state.taskProductState(for: .strain).staleReason, offThePathReason)
+        XCTAssertEqual(state.displayedResultOutOfDate, offThePathReason)
         restore(s2)
         XCTAssertEqual(state.taskProductState(for: .strain), .current, "settings are not compared for a restored map")
 
         state.applyManualEllipse(a: 10.1, b: 10, thetaDegrees: 20)
         XCTAssertEqual(state.taskProductState(for: .strain).staleReason, calibrationReason("ellipse calibration"))
+        XCTAssertEqual(state.displayedResultOutOfDate, calibrationReason("ellipse calibration"))
         XCTAssertEqual(state.taskProductState(for: .acom), .none, "another task's row is untouched")
     }
 

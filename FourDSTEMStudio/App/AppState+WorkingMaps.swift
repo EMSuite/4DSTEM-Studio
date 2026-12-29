@@ -25,7 +25,7 @@ extension AppState {
     /// The maps of the whole scan this window holds. A preview or a region's map is a trial: it stays a picture, and the file keeps the
     /// map it has.
     func heldWorkingMaps() -> WorkingMapCodec.Held {
-        guard let descriptor else { return .none }
+        guard descriptor != nil else { return .none }
         func run(_ kind: StoredWorkingMap.Kind) -> WorkingMapCodec.Run? { lineageProducer(ofKind: kind.rawValue).map(WorkingMapCodec.Run.init) }
         let maps = [
             WorkingMapCodec.source(of: strain, run: run(.strain)),

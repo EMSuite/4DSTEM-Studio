@@ -12,7 +12,7 @@ import DSTEMSession
 final class StrainProductTests: XCTestCase {
 
     private func syntheticMap() throws -> StrainMap {
-        try XCTUnwrap(StrainFrameTests.syntheticStrainMap())
+        try XCTUnwrap(SyntheticStrain.map())
     }
 
     func testPublishClearsTheFailureAndAdoptsAnAutomaticBasis() throws {

@@ -125,7 +125,7 @@ final class StrainFrameTests: XCTestCase {
     /// `.detector` passes the arrays through untouched — an uncalibrated
     /// session presents exactly what was computed.
     func testDetectorFramePresentationIsTheIdentity() throws {
-        let map = try XCTUnwrap(Self.syntheticStrainMap())
+        let map = try XCTUnwrap(SyntheticStrain.map())
         let presented = map.presented(in: .detector)
         XCTAssertEqual(presented.exx, map.exx)
         XCTAssertEqual(presented.eyy, map.eyy)
@@ -137,7 +137,7 @@ final class StrainFrameTests: XCTestCase {
     /// the unrotated path — never 0, which a diverging colormap shows as
     /// "zero strain".
     func testMaskedPositionsRemainNaNInPresentedComponents() throws {
-        let map = try XCTUnwrap(Self.syntheticStrainMap(dropPosition: 2))
+        let map = try XCTUnwrap(SyntheticStrain.map(dropPosition: 2))
         XCTAssertFalse(map.mask[2], "the dropped position must be unfittable")
         let presented = map.presented(
             in: .scan(rotationRad: 0.61, transposed: false)
@@ -162,11 +162,11 @@ final class StrainFrameTests: XCTestCase {
         ] {
             let theta = angleDeg * .pi / 180
             let raw = try XCTUnwrap(
-                Self.syntheticStrainMap(),
+                SyntheticStrain.map(),
                 "raw fit failed at \(angleDeg)°"
             )
             let refit = try XCTUnwrap(
-                Self.syntheticStrainMap(rotateInputsBy: theta, transposed: transposed),
+                SyntheticStrain.map(rotateInputsBy: theta, transposed: transposed),
                 "rotated-input fit failed at \(angleDeg)°, transposed \(transposed)"
             )
             let rotated = raw.presented(
@@ -194,7 +194,7 @@ final class StrainFrameTests: XCTestCase {
     @MainActor
     func testDisplayedStrainComponentIsExpressedInTheScanFrame() throws {
         let state = AppState()
-        let map = try XCTUnwrap(Self.syntheticStrainMap())
+        let map = try XCTUnwrap(SyntheticStrain.map())
         state.strain.publish(map)
         let rotation: Float = 37.2 * .pi / 180
         state.calibrationSession.calibration.rotationRad = rotation
@@ -245,7 +245,7 @@ final class StrainFrameTests: XCTestCase {
     @MainActor
     func testDisplayedStrainComponentHonorsTheTransposeCalibration() throws {
         let state = AppState()
-        let map = try XCTUnwrap(Self.syntheticStrainMap())
+        let map = try XCTUnwrap(SyntheticStrain.map())
         state.strain.publish(map)
         let rotation: Float = 30 * .pi / 180
         state.calibrationSession.calibration.rotationRad = rotation
@@ -277,7 +277,7 @@ final class StrainFrameTests: XCTestCase {
     @MainActor
     func testDisplayedStrainStaysDetectorFrameWithoutACalibratedRotation() throws {
         let state = AppState()
-        let map = try XCTUnwrap(Self.syntheticStrainMap())
+        let map = try XCTUnwrap(SyntheticStrain.map())
         state.strain.publish(map)
         XCTAssertNil(state.calibrationSession.calibration.rotationRad)
         state.showComputedProduct(.strain)
@@ -307,7 +307,7 @@ final class StrainFrameTests: XCTestCase {
     @MainActor
     func testFlippingTheRotationRederivesTheStrainDisplay() throws {
         let state = AppState()
-        state.strain.publish(try XCTUnwrap(Self.syntheticStrainMap()))
+        state.strain.publish(try XCTUnwrap(SyntheticStrain.map()))
         state.calibrationSession.calibration.rotationRad = .pi / 2
         state.showComputedProduct(.strain)
         let before = state.resultPresentation.resultVersion
@@ -346,7 +346,7 @@ final class StrainFrameTests: XCTestCase {
     @MainActor
     func testScientificBundleExportsThePresentedTensorWithFrameProvenance() throws {
         let state = AppState()
-        let map = try XCTUnwrap(Self.syntheticStrainMap())
+        let map = try XCTUnwrap(SyntheticStrain.map())
         state.strain.publish(map)
         let rotation: Float = -64 * .pi / 180
         state.calibrationSession.calibration.rotationRad = rotation
@@ -381,51 +381,5 @@ final class StrainFrameTests: XCTestCase {
         for i in 0..<map.exx.count where map.mask[i] {
             XCTAssertEqual(residual.pixels[i], map.localResidualPixels[i], accuracy: 0)
         }
-    }
-
-    // MARK: - Fixture
-
-    /// A 3×2 scan over a heterogeneously strained lattice — anisotropic and
-    /// sheared so every tensor component is exercised and the frames are
-    /// distinguishable. `rotateInputsBy` applies v' = R(θ)·F·v to every peak
-    /// about the origin — exactly py4DSTEM's calibrated-vector transform —
-    /// before the fit.
-    static func syntheticStrainMap(
-        rotateInputsBy angle: Float? = nil,
-        transposed: Bool = false,
-        dropPosition: Int? = nil
-    ) -> StrainMap? {
-        let origin = (x: Float(64), y: Float(64))
-        func lattice(g1: (Float, Float), g2: (Float, Float)) -> [BraggPeak] {
-            let hk: [(Float, Float)] = [
-                (1, 0), (-1, 0), (0, 1), (0, -1),
-                (1, 1), (-1, -1), (1, -1), (-1, 1),
-            ]
-            return hk.map { h, k in
-                var x = h * g1.0 + k * g2.0
-                var y = h * g1.1 + k * g2.1
-                if let angle {
-                    let a = transposed ? y : x
-                    let b = transposed ? x : y
-                    let c = cos(angle), s = sin(angle)
-                    (x, y) = (c * a - s * b, s * a + c * b)
-                }
-                return BraggPeak(x: origin.x + x, y: origin.y + y, intensity: 1)
-            }
-        }
-        // Reference-dominated scan (four unstrained positions) plus two
-        // distinct strained states: anisotropic tension/compression and shear
-        // with a small lattice rotation.
-        let unstrained = lattice(g1: (12, 0), g2: (0, 12))
-        let tension = lattice(g1: (12.6, 0), g2: (0, 11.4))
-        let sheared = lattice(g1: (12, 0.5), g2: (0.4, 12))
-        var peaks = [unstrained, unstrained, tension,
-                     unstrained, unstrained, sheared]
-        if let dropPosition { peaks[dropPosition] = [] }
-        return StrainMapper.compute(
-            bragg: BraggVectors(scanWidth: 3, scanHeight: 2, peaks: peaks),
-            originX: origin.x, originY: origin.y,
-            minNumPeaks: 5
-        )
     }
 }

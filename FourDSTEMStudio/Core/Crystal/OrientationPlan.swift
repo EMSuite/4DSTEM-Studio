@@ -120,7 +120,7 @@ package nonisolated struct OrientationPlan {
             azimuthalBlurBins: azimBlurBins, intensityPower: intensityPower, radialPower: radialPower,
             radialKernel: radialKernelInvAngstrom, distinctOrientationDegrees: distinctOrientationDeg,
             excitation: excitation)
-        let isCancelled: (@Sendable () -> Bool)? = cancellation.map { token in { token.isCancelled } }
+        let isCancelled: (@Sendable () -> Bool)? = cancellation.map { token in { @Sendable in token.isCancelled } }
         guard let library = try? ACOMTemplateLibrary.generate(
             reflections: reflections, kMax: kMax, laueClass: laueClass, settings: settings,
             isCancelled: isCancelled, progress: progress) else { return nil }

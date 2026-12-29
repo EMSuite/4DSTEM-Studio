@@ -13,10 +13,13 @@ import DSTEMSession
 #endif
 
 extension AppState {
-    /// The saved result the pictures' lists mark with an eye.
-    var savedResultOnScreen: String? {
-        SessionGates.savedResultOnScreen(displayedProduct, isSaved: resultPresentation.showsSavedPicture, in: sessionInventory)
+    /// The saved result that is the window's picture, also while the orientation room's region canvas covers it.
+    var savedResultInView: String? {
+        SessionGates.savedResultInView(resultPresentation.product, isSaved: resultPresentation.showsSavedPicture, in: sessionInventory)
     }
+
+    /// The saved result the pictures' lists mark with an eye.
+    var savedResultOnScreen: String? { showsACOMRegionReference ? nil : savedResultInView }
 
     // MARK: - Analyses
 

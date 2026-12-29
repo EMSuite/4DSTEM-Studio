@@ -282,6 +282,28 @@ final class SavedResultRemovalTests: XCTestCase {
         XCTAssertEqual(a.savedResultOnScreen, try saved(a, kind: "second_map").id)
     }
 
+    /// The orientation room's region canvas covers the saved result in view: no eye, and a removal still takes the covered picture away,
+    /// or it comes back with the full scan. Mutation: the removal asking what the pane shows.
+    func testRemovingTheResultUnderTheRegionCanvasTakesItAway() async throws {
+        let cube = try await writeCube("canvas.h5")
+        try writeSidecar(beside: cube, kinds: ["first_map", "second_map"])
+        let a = try isolatedAppState()
+        try await hold(cube, in: a)
+        let second = try saved(a, kind: "second_map")
+        XCTAssertEqual(a.savedResultOnScreen, second.id, "precondition")
+        a.scanNavigationImage = FloatImage(width: 4, height: 4, pixels: [Float](repeating: 1, count: 16))
+        a.navigation.workspaceArea = .map
+        a.navigation.analysisMode = .acom
+        a.acomSession.scope = .selectedRegion
+        XCTAssertTrue(a.showsACOMRegionReference, "precondition")
+        XCTAssertNil(a.savedResultOnScreen)
+
+        await a.removeSavedSessionResult(second)
+
+        XCTAssertNil(a.errorMessage)
+        XCTAssertEqual(a.resultPresentation.product?.displayName, "Map first_map")
+    }
+
     /// Mutations: a live picture never marked, right after its save too; a later live picture of the same kind and words marked as the
     /// saved one (the aperture dragged after the save).
     func testALivePictureIsTheSavedOneUntilAnotherTakesItsPlace() throws {

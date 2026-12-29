@@ -411,22 +411,20 @@ extension AppState {
     /// control of its task moved since: its numbers still hold, and the task's row says what changed. The title line, the inspector and
     /// the agent door say this one sentence, so a map measured about another centre does not stand there as quantitative (#576).
     var displayedResultOutOfDate: String? {
-        displayedProduct.flatMap { runs(behind: $0).lazy.compactMap(outOfDateReason).first }
+        displayedProduct.flatMap(run(behind:)).flatMap(outOfDateReason(of:))
     }
 
-    /// The recorded runs a displayed map stands on, of the kinds whose numbers move with the calibration: the run it names, and for the
-    /// phase room's other pictures the phase map they were made from. An objects picture is judged by that map too: a typed thickness
-    /// records a new objects run and changes nothing that is drawn.
-    private func runs(behind product: DisplayedProduct) -> [SessionLineage.Node] {
-        guard let kind = SessionLineage.lineageKind(forProductKind: product.kind) else {
-            guard product.origin == .computed, PhaseResultPicture(productKind: product.kind) != nil else { return [] }
-            return lineageProducer(ofKind: "phase_mapping").map { [$0] } ?? []
-        }
-        guard let run = lineageNode(named: product.provenance["lineage_step"], kind: kind) else { return [] }
-        if SessionLineage.calibrationJudgedKinds.contains(kind) { return [run] }
-        guard kind == "precipitate_objects" else { return [] }
-        let maps = (run.inputs ?? []).filter { $0.role == "phases" }.compactMap { lineageNode(named: $0.step, kind: "phase_mapping") }
-        return maps.isEmpty ? [run] : maps
+    /// The recorded run a displayed map stands on, of the kinds whose numbers move with the calibration. Every picture of the phase room is
+    /// judged by the phase map it is drawn from, the one the window holds: the objects' own run can name another map or none, for a
+    /// minimum size or a thickness typed since records it anew.
+    private func run(behind product: DisplayedProduct) -> SessionLineage.Node? {
+        if product.origin == .computed, PhaseResultPicture(productKind: product.kind) != nil { return lineageProducer(ofKind: "phase_mapping") }
+        guard let kind = SessionLineage.lineageKind(forProductKind: product.kind),
+              let run = lineageNode(named: product.provenance["lineage_step"], kind: kind) else { return nil }
+        if SessionLineage.calibrationJudgedKinds.contains(kind) { return run }
+        guard kind == "precipitate_objects" else { return nil }
+        let map = run.inputs?.first { $0.role == "phases" }.flatMap { lineageNode(named: $0.step, kind: "phase_mapping") }
+        return map ?? run
     }
 
     /// The word a calibration kind reads as in the stale sentence.

@@ -261,7 +261,7 @@ package final class SessionGates {
 
     /// Does removing a saved result take what is ON SCREEN away? Only when the screen shows THAT saved
     /// result: a product restored from the sidecar (`displayedOrigin`) while it is the one in view
-    /// (`currentID`, the in-session selection the inventory carries). A live product computed this session
+    /// (`currentID`, `AppState.savedResultInView`). A live product computed this session
     /// is not what was removed, and neither is a different saved result in view — replacing either with the
     /// file's current result wiped a never-saved image (RC drive 2026-10-02 D3). Lane S, P3b.
     package nonisolated static func removalDisplacesDisplay(
@@ -270,17 +270,17 @@ package final class SessionGates {
         displayedOrigin == .restoredFromSidecar && currentID == removedID
     }
 
-    /// Which saved result the picture on screen is; nil when it is another picture. The file's current result alone does not say it: after
+    /// Which saved result the window's picture is; nil when it is another picture. The file's current result alone does not say it: after
     /// an open, and after any run, a live picture stands in its place (the eye stayed beside the saved one, seen on the Mac, #576).
     /// `isSaved`: `ResultPresentation.showsSavedPicture`.
-    package nonisolated static func savedResultOnScreen(_ displayed: DisplayedProduct?, isSaved: Bool, in inventory: SessionSidecarInventory) -> String? {
+    package nonisolated static func savedResultInView(_ displayed: DisplayedProduct?, isSaved: Bool, in inventory: SessionSidecarInventory) -> String? {
         guard let displayed, isSaved else { return nil }
         let sameKind = inventory.results.filter { $0.kind == displayed.kind }
         return (sameKind.first { $0.id == inventory.currentResultID } ?? sameKind.first)?.id
     }
 
-    /// The inventory a removal leaves: the file's own, reread — except that the saved result in view (the
-    /// in-session selection, `inView`) stays marked as the current one while the reread still holds it,
+    /// The inventory a removal leaves: the file's own, reread — except that the saved result in view
+    /// (`inView`) stays marked as the current one while the reread still holds it,
     /// because the screen still shows it. When the removed result was the one in view it is not in the reread
     /// and the file's own current stands.
     package nonisolated static func inventory(

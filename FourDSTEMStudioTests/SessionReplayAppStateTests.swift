@@ -672,7 +672,8 @@ extension SessionReplayAppStateTests {
     }
 
     /// A typed thickness records a new objects run and redraws nothing: the saved objects picture still shows what it says. The phase
-    /// map it was counted from is what can put it out of date. Mutation: the picture judged by its own objects run.
+    /// map it was counted from is what can put it out of date. Mutations: the picture judged by its own objects run; or by the phase map
+    /// that run names, which is none after new disks.
     func testAThicknessTypedAfterTheObjectsWereSavedLeavesTheirPictureAlone() async throws {
         let state = AppState()
         await state.openDemoFixture(specification: uniformLatticeCrop)
@@ -694,6 +695,13 @@ extension SessionReplayAppStateTests {
         state.showPhaseResult(.objects)
         XCTAssertEqual(state.displayedProduct?.kind, "precipitate_objects", "precondition")
         XCTAssertEqual(state.displayedResultOutOfDate, offThePathReason, "the phase map left the recipe with its disks")
+
+        // Drawn again at another minimum size it has a new objects run, on the path and without a phase map: still the old map's objects.
+        let shown = state.displayedProduct?.provenance["lineage_step"]
+        state.precipitateClassification.minimumObjectAreaPx = 5
+        state.refreshPrecipitateObjectsProductIfShown()
+        XCTAssertNotEqual(state.displayedProduct?.provenance["lineage_step"], shown, "precondition: drawn again, under a new run")
+        XCTAssertEqual(state.displayedResultOutOfDate, offThePathReason)
     }
 
     /// (b) R4(3): after a rewind to before the run that made the phase map on
@@ -839,6 +847,9 @@ extension SessionReplayAppStateTests {
                        "the saved map's run is marked as the one the file carries")
         XCTAssertEqual(productState(offPath, .phaseMapping).staleReason, offThePathReason)
         XCTAssertEqual(offPath.displayedResultOutOfDate, offThePathReason, "a saved map says it as one made here")
+        offPath.showPhaseResult(.objects)
+        XCTAssertEqual(offPath.displayedProduct?.kind, "precipitate_objects", "precondition")
+        XCTAssertEqual(offPath.displayedResultOutOfDate, offThePathReason, "and so do the objects made again from it")
     }
 
     /// The everyday case, no rewind: d1 -> pm1, then detect again (a new node:

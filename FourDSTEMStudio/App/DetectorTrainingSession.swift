@@ -54,8 +54,13 @@ final class DetectorTrainingSession {
         rootOverride = storeRoot; self.trash = trash
     }
 
-    /// Staged candidates live under the temp directory with this prefix.
+    /// Staged candidates live under the temp directory with this prefix, then the id of the process that made them.
     static let stagingPrefix = "mac4dstem-finetune-"
+
+    static func newStagingDirectory() -> URL {
+        FileManager.default.temporaryDirectory.appendingPathComponent(
+            "\(stagingPrefix)\(ProcessInfo.processInfo.processIdentifier)-\(UUID().uuidString)", isDirectory: true)
+    }
 
     /// The store, created on first use. Creating it makes no directory; saving a model does.
     func openStore() throws -> TrainedModelStore {
@@ -126,6 +131,7 @@ final class DetectorTrainingSession {
     /// Once per PROCESS: `install` runs for every window's `AppState`, and a second window's init must not
     /// delete the first window's staged candidate (review pending, training in flight, or adopting). Every
     /// staging folder this process makes is created after its first install, so one sweep at launch is exact.
+    /// Another copy of the app can be running with a candidate in review: its folder names a living process and stays (#616).
     @MainActor private static var didSweep = false
     @MainActor static func sweepStagedCandidatesOnce() {
         guard !didSweep else { return }
@@ -138,8 +144,18 @@ final class DetectorTrainingSession {
     static func sweepStagedCandidates() {
         let fm = FileManager.default, tmp = fm.temporaryDirectory
         for name in (try? fm.contentsOfDirectory(atPath: tmp.path)) ?? [] where name.hasPrefix(stagingPrefix) {
-            try? fm.removeItem(at: tmp.appendingPathComponent(name))
+            let folder = tmp.appendingPathComponent(name)
+            let created = try? fm.attributesOfItem(atPath: folder.path)[.creationDate] as? Date
+            if isAbandoned(name, created: created) { try? fm.removeItem(at: folder) }
         }
+    }
+
+    /// Whether nobody can still want the staging folder `name`: its process is gone, or had this process's id before it. A folder of
+    /// 5.6.0 or older names no process and may be in use by such a copy for a day.
+    private static func isAbandoned(_ name: String, created: Date?) -> Bool {
+        let rest = name.dropFirst(stagingPrefix.count).split(separator: "-")
+        guard rest.count == 6, let id = pid_t(rest[0]) else { return (created ?? .distantPast).timeIntervalSinceNow < -86_400 }
+        return id == ProcessInfo.processInfo.processIdentifier || (kill(id, 0) != 0 && errno == ESRCH)
     }
 
     /// The choice rides in a one-line file inside the store's own folder, so it is exactly as durable as the

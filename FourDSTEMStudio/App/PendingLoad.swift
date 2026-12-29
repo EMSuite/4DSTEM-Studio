@@ -72,6 +72,10 @@ final class PendingLoad: Identifiable {
     /// does not re-create the sheet on every keystroke in the configurator.
     let id = UUID()
 
+    /// The unsaved results that may go when this file is loaded: the ones that were there when its sheet was agreed to. Load asks about
+    /// any other (#606).
+    @ObservationIgnored var answered = UnsavedWork.Stamp.none
+
     /// The dataset as stored, at full extent.
     let source: DatasetDescriptor
     /// Held open so committing does not have to re-open and re-discover.

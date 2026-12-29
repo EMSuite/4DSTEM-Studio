@@ -250,6 +250,59 @@ final class UnsavedWorkTests: XCTestCase {
         try await waitUntil("the map is saved") { left.unsavedResults.isEmpty && !left.isBusy }
         XCTAssertEqual(left.descriptor?.fileName, "left.h5")
         XCTAssertNotNil(left.strain.map)
+
+        // The same with another map that comes while the file is written: no question about a sheet that is not there.
+        let late = try window("late.h5")
+        late.promotionRun.replace(with: try await sheet())
+        late.loadPending()
+        late.confirmRunInterruption(saving: true)
+        for _ in 0..<1000 where !late.isBusy { await Task.yield() }
+        late.unsavedWork.landed(.strain)
+        late.discardPendingLoad()
+        try await waitUntil("the file is written") { !late.isBusy }
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(late.unsavedResults, [.strain], "precondition: it is not in the file")
+        XCTAssertNil(late.pendingRunInterruption)
+    }
+
+    /// "Ignore Session…" says that the session file stays as it is: this window's work goes into a file of its own, which is the
+    /// dataset's session from then on. (That Save Session asks where, instead of writing into the old one, is seen through the door:
+    /// `AgentDoorSaveSessionTests`.) Mutations: the file not remembered; Reopen at Full Extent reading the session after all; Change
+    /// Session File copying the old results into the new file; the name of a file that is there.
+    func testASessionLeftAsideStaysAsItIs() async throws {
+        let first = try window("scan.h5"), old = folder.appendingPathComponent("scan.h5.mac4dstem.h5")
+        let written = await first.saveSession()
+        XCTAssertTrue(written, first.statusText)
+        let before = try Data(contentsOf: old)
+
+        let state = try window("scan.h5"), descriptor = try XCTUnwrap(state.descriptor), sidecar = state.sessionSidecar
+        state.ignoreSessionForDatasetID = URL(fileURLWithPath: descriptor.filePath).standardizedFileURL.path
+        for open in ["the open", "Reopen at Full Extent"] {
+            let snapshot = await state.loadSessionSnapshot(for: descriptor)
+            XCTAssertNil(snapshot, open)
+            XCTAssertNil(state.ignoreSessionForDatasetID, open)
+            XCTAssertTrue(sidecar.isSetAside(sidecar.location(for: descriptor)), open)
+        }
+        XCTAssertFalse(sidecar.mayClaimNothingSaved(hasSidecar: false))
+
+        let fresh = sidecar.freeLocation(forSourcePath: descriptor.filePath)
+        XCTAssertEqual(fresh.lastPathComponent, "scan session 2.mac4dstem.h5")
+        state.adoptSessionSidecar(at: fresh, movingFrom: old, for: descriptor)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: fresh.path), "the old results do not come along")
+        XCTAssertFalse(sidecar.isSetAside(sidecar.location(for: descriptor)))
+        let saved = await state.saveSession()
+        XCTAssertTrue(saved, state.statusText)
+        XCTAssertEqual(try BraggVectorEMDWriter.loadWorkingMaps(from: fresh).count, 1)
+        XCTAssertEqual(try Data(contentsOf: old), before)
+        XCTAssertNil(sidecar.setAside)
+        XCTAssertEqual(sidecar.freeLocation(forSourcePath: descriptor.filePath).lastPathComponent, "scan session 3.mac4dstem.h5")
+
+        // A plain open reads the session again, and without a file there is nothing to leave aside.
+        sidecar.leaveAside(old)
+        sidecar.release()
+        XCTAssertNil(sidecar.setAside)
+        sidecar.leaveAside(folder.appendingPathComponent("missing.mac4dstem.h5"))
+        XCTAssertNil(sidecar.setAside)
     }
 
     /// Whatever would replace the dataset waits for a save that is being written: going ahead would cancel it.
@@ -548,6 +601,12 @@ final class UnsavedWorkTests: XCTestCase {
         XCTAssertNil(Mac4DSTEMAgentDoor.openRefusal(state, discardUnsaved: true))
         XCTAssertNil(state.pendingRunInterruption)
         XCTAssertNil(Mac4DSTEMAgentDoor.openRefusal(try window("clean.h5", unsaved: false), discardUnsaved: false))
+
+        // The person is being asked about this dataset: another one must not come under the answer.
+        _ = state.windowShouldClose()
+        XCTAssertNotNil(Mac4DSTEMAgentDoor.openRefusal(state, discardUnsaved: true))
+        state.dismissRunInterruption()
+        XCTAssertNil(Mac4DSTEMAgentDoor.openRefusal(state, discardUnsaved: true))
         let sentence = RunInterruptionWording.doorRefusal(unsaved: [.strain, .phase])
         for part in ["the strain map and the phase map", "save_session", "discard_unsaved"] { XCTAssertTrue(sentence.contains(part), sentence) }
         let pictures = RunInterruptionWording.doorRefusal(unsaved: [.ptychography])
@@ -561,12 +620,14 @@ final class UnsavedWorkTests: XCTestCase {
     /// Mutations: the second step not asking; the second step asking about everything again.
     func testTheSecondStepOfAnOpenAsksAboutWhatIsNew() throws {
         let state = try window("scan.h5")
-        state.unsavedWork.withoutAsking {}
-        XCTAssertNil(Mac4DSTEMAgentDoor.openRefusal(state, discardUnsaved: false, answered: state.unsavedWork.waived))
+        XCTAssertEqual(state.unsavedWork.waived, .none, "nothing was agreed to yet")
+        var answered = UnsavedWork.Stamp.none
+        state.unsavedWork.withoutAsking { answered = state.unsavedWork.waived }
+        XCTAssertNil(Mac4DSTEMAgentDoor.openRefusal(state, discardUnsaved: false, answered: answered))
         state.unsavedWork.landed(.strain)
-        let refusal = Mac4DSTEMAgentDoor.openRefusal(state, discardUnsaved: false, answered: state.unsavedWork.waived)
+        let refusal = Mac4DSTEMAgentDoor.openRefusal(state, discardUnsaved: false, answered: answered)
         XCTAssertNotNil(refusal)
-        XCTAssertNil(Mac4DSTEMAgentDoor.openRefusal(state, discardUnsaved: true, answered: state.unsavedWork.waived))
+        XCTAssertNil(Mac4DSTEMAgentDoor.openRefusal(state, discardUnsaved: true, answered: answered))
         XCTAssertNotNil(Mac4DSTEMAgentDoor.openRefusal(state, discardUnsaved: false, by: .reopenWhole))
     }
 }

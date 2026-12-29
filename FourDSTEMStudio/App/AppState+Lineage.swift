@@ -453,8 +453,8 @@ extension AppState {
     }
 
     /// The recorded run a displayed map stands on, of the kinds whose numbers move with the calibration. Every live picture of the phase room is
-    /// judged by the phase map it is drawn from, the one the window holds: the objects' own run can name another map or none, for a
-    /// minimum size or a thickness typed since records it anew.
+    /// judged by the phase map it is drawn from, the one the window holds: the objects' own run can name another map, and after
+    /// a changed setting on a map that has left the recipe they name no run at all (#625).
     private func run(behind product: DisplayedProduct) -> SessionLineage.Node? {
         if product.origin == .computed, PhaseResultPicture(productKind: product.kind) != nil { return lineageProducer(ofKind: "phase_mapping") }
         guard let kind = SessionLineage.lineageKind(forProductKind: product.kind),

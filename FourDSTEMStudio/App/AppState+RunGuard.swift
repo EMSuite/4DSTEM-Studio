@@ -53,7 +53,7 @@ extension AppState {
     /// that runs after Reopen at Full Extent detects the disks again.
     func resultsLost(by action: RunInterruption) -> [UnsavedWork.Item] {
         switch action {
-        case .load: unsavedWork.landed(since: unsavedWork.waived, among: unsavedResults)
+        case .load: unsavedWork.landed(since: promotionRun.pendingLoad?.answered ?? .none, among: unsavedResults)
         case .reopenWhole where replay.record.steps.contains { $0.kind == SessionPeakRestore.diskStepKind }:
             unsavedResults.filter { $0 != .disks }
         case .open, .reopenWhole, .close, .quit: unsavedResults
@@ -200,7 +200,7 @@ extension AppState {
         let landed = saving ? [] : unsavedWork.landed(since: asked.results, among: resultsLost(by: action))
         if !landed.isEmpty || runInFlight != nil && runInFlight != asked.run {
             // Not answered for. Asked in the next turn: the dialog that is closing takes its flag back after its button's action.
-            Task { ask(action) }
+            Task { askAgain(action) }
             return
         }
         if action == .quit {
@@ -211,8 +211,19 @@ extension AppState {
         guard saving else { return goAhead(action) }
         Task {
             guard await saveSession() else { return }
-            if resultsNotAnsweredFor(by: action, asked: asked.results).isEmpty { goAhead(action) } else { ask(action) }
+            if resultsNotAnsweredFor(by: action, asked: asked.results).isEmpty { goAhead(action) } else { askAgain(action) }
         }
+    }
+
+    /// Something came between the answer and its action. Not for a sheet that has gone meanwhile, and not in the place of another
+    /// question: a quit that cannot ask is off.
+    private func askAgain(_ action: RunInterruption) {
+        if case .load(let url) = action, !canStillLoad(url) { return }
+        guard pendingRunInterruption == nil else {
+            if action == .quit { RunGuard.answerQuit(self, .cancel) }
+            return
+        }
+        ask(action)
     }
 
     private func goAhead(_ action: RunInterruption) {

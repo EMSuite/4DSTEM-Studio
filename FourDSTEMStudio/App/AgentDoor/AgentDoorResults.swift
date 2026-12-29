@@ -313,8 +313,12 @@ extension Mac4DSTEMAgentDoor {
     /// panel must never hold a door call): beside a dataset inside the Agent folder while saves are allowed, the Save panel when
     /// the agent says the person is asked, else a refusal that says so. nil when the save may go ahead.
     static func prepareSidecarPlace(_ state: AppState, askPerson: Bool) -> ToolRefusal? {
-        guard let descriptor = state.descriptor, state.sessionSidecar.grant(for: descriptor) == nil else { return nil }
-        let derived = state.sessionSidecar.derivedLocation(forSourcePath: descriptor.filePath)
+        guard let descriptor = state.descriptor else { return nil }
+        // Opened without its session: that file stays as it is, and this window's work gets one of its own (#576).
+        let aside = state.sessionSidecar.isSetAside(state.sessionSidecar.location(for: descriptor))
+        guard aside || state.sessionSidecar.grant(for: descriptor) == nil else { return nil }
+        let derived = aside ? state.sessionSidecar.freeLocation(forSourcePath: descriptor.filePath)
+            : state.sessionSidecar.derivedLocation(forSourcePath: descriptor.filePath)
         if let root = folder.url, savesAllowed,
            derived.standardizedFileURL.path.hasPrefix(root.standardizedFileURL.path + "/") {
             state.sessionSidecar.adopt(derived, for: descriptor)

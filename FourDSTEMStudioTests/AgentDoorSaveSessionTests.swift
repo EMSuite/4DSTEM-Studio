@@ -94,6 +94,30 @@ final class AgentDoorSaveSessionTests: XCTestCase {
         withExtendedLifetime(state) {}
     }
 
+    /// A window opened with without_session: the file it left aside stays as it is although the window has access to it, and the work goes
+    /// into a new one beside it. Mutations: the granted file written; a Save panel while the door waits (the call never answers).
+    func testASaveAfterAFreshStartGoesIntoANewFile() async throws {
+        let state = try window(place: "scan.mac4dstem.h5"), old = root.appendingPathComponent("scan.mac4dstem.h5")
+        let before = Data("the session of before".utf8)
+        try before.write(to: old)
+        state.sessionSidecar.leaveAside(old)
+        let saves = Mac4DSTEMAgentDoor.savesAllowed
+        defer { Mac4DSTEMAgentDoor.savesAllowed = saves }
+        Mac4DSTEMAgentDoor.savesAllowed = false
+        let refused = try await call("save_session")
+        XCTAssertTrue(refused.refused && refused.text.contains("ask_person"), refused.text)
+
+        Mac4DSTEMAgentDoor.savesAllowed = true
+        let answer = try await call("save_session")
+        XCTAssertFalse(answer.refused, answer.text)
+        let record = try await finishedRun(state)
+        XCTAssertNil(record.error)
+        XCTAssertEqual(try sessionPart(state, "kept_maps"), ["strain"])
+        XCTAssertEqual(try BraggVectorEMDWriter.loadWorkingMaps(from: root.appendingPathComponent("scan session 2.mac4dstem.h5")).count, 1)
+        XCTAssertEqual(try Data(contentsOf: old), before)
+        withExtendedLifetime(state) {}
+    }
+
     /// Mutation: a save that failed reported as finished without an error.
     func testAFailedSaveSaysSo() async throws {
         let state = try window(place: "no/such/folder/scan.mac4dstem.h5")

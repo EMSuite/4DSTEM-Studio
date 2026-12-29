@@ -69,7 +69,7 @@ extension Mac4DSTEMAgentDoor {
                       + "starts the open and answers at once; get_window says busy until the dataset is in, and get_log says if it failed. "
                       + "Refused while an analysis runs, since opening would stop it. The answer's run_id reaches get_window's "
                       + "operation.finished_run_id when the open ends. without_session true opens the file with its saved session "
-                      + "left aside, as Reopen Without Session does: the session file is neither read nor changed.",
+                      + "left aside, as Reopen Without Session does: the session file is neither read nor changed, and a save goes into a new one.",
                   input: .window,
                   parameters: [AgentParameter("path", .text, summary: "The file, relative to the Agent folder, as list_agent_folder "
                                                   + "names it.", required: true),

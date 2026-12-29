@@ -431,6 +431,12 @@ struct SessionSection: View {
                     result, isCurrent: result.id == appState.savedResultOnScreen
                 )
             }
+        } else if let aside = appState.sessionSidecar.setAside {
+            Text("Saved session left aside")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .help("\(aside.lastPathComponent) stays as it is. The next save asks where this window's work goes.")
+                .accessibilityIdentifier("sidebar.session.aside")
         } else if appState.sessionSidecar.mayClaimNothingSaved(hasSidecar: appState.sessionInventory.hasSidecar), appState.unsavedResults.isEmpty {
             // Not under "could not be read": a session IS saved there (review 2026-10-02 e10).
             Text("Nothing saved yet")

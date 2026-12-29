@@ -114,6 +114,22 @@ final class ReopenWithoutSessionTests: XCTestCase {
                       "the confirmed reopen went on to open the dataset (got: \(state.statusText))")
     }
 
+    /// An agent can begin a run while the question stands. The reopen waits for it as its commands do, and leaves nothing behind that
+    /// the next open would act on. Mutation: the run not looked at - red (the session of the next plain open is skipped).
+    func testAReopenWaitsForARunThatBeganMeanwhile() throws {
+        let (state, _) = try reopenable()
+        state.reopenIgnoringSessionSidecar()
+        let run = state.beginCancellableOperation("Orientation mapping", status: "Running Orientation mapping…")
+
+        state.confirmReopenIgnoringSessionSidecar()
+
+        XCTAssertNil(state.ignoreSessionForDatasetID)
+        XCTAssertNil(state.pendingRunInterruption)
+        XCTAssertFalse(state.openInFlight)
+        XCTAssertTrue(state.statusText.contains("Orientation mapping has begun"), state.statusText)
+        state.finishCancellableOperation(run)
+    }
+
     /// Mutation: the request raises the flag before looking for the reopen path -> red. A dataset with no recorded
     /// reopen path is told so at once; asking a question whose Reopen can only answer "no path" is wrong.
     func testNoQuestionIsAskedWhenThereIsNoPathToReopenFrom() throws {

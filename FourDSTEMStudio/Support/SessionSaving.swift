@@ -85,17 +85,31 @@ extension AppState {
     enum SessionSavePanelWording {
         static let title = "Save Session"
         static let message = "Choose where \(AppName.display) keeps this dataset's analysis. It is reopened with the dataset."
+
+        /// The dataset was opened without its session (#576).
+        static func message(aside name: String) -> String {
+            "\(name) was left aside when this dataset was opened, and stays as it is. " + message
+        }
+
+        static func refusal(aside name: String) -> String {
+            "\(name) was left aside when this dataset was opened, and stays as it is. Choose another name for this window's session."
+        }
     }
 
     func writableSessionSidecarURL(for descriptor: DatasetDescriptor) -> URL? {
-        if let granted = sessionSidecar.grant(for: descriptor) { return granted }
-        let suggested = sessionSidecar.derivedLocation(forSourcePath: descriptor.filePath)
+        let current = sessionSidecar.location(for: descriptor), aside = sessionSidecar.isSetAside(current)
+        if !aside, let granted = sessionSidecar.grant(for: descriptor) { return granted }
         guard let url = runSidecarSavePanel(
             title: SessionSavePanelWording.title,
-            message: SessionSavePanelWording.message,
-            suggesting: suggested
+            message: aside ? SessionSavePanelWording.message(aside: current.lastPathComponent) : SessionSavePanelWording.message,
+            suggesting: aside ? sessionSidecar.freeLocation(forSourcePath: descriptor.filePath)
+                : sessionSidecar.derivedLocation(forSourcePath: descriptor.filePath)
         ) else {
             statusText = "Session not saved"
+            return nil
+        }
+        guard !sessionSidecar.isSetAside(url) else {
+            present(SimpleError(SessionSavePanelWording.refusal(aside: url.lastPathComponent)))
             return nil
         }
         sessionSidecar.adopt(url, for: descriptor)
@@ -319,10 +333,12 @@ extension AppState {
             return
         }
         let current = sessionSidecar.location(for: descriptor)
+        let aside = sessionSidecar.isSetAside(current)
         guard let url = runSidecarSavePanel(
             title: "Change Session File",
-            message: "Choose the companion file \(AppName.display) keeps this dataset's session in. Existing saved results are copied across.",
-            suggesting: current
+            message: aside ? SessionSavePanelWording.message(aside: current.lastPathComponent)
+                : "Choose the companion file \(AppName.display) keeps this dataset's session in. Existing saved results are copied across.",
+            suggesting: aside ? sessionSidecar.freeLocation(forSourcePath: descriptor.filePath) : current
         ) else {
             statusText = "Session file unchanged"
             return
@@ -335,7 +351,8 @@ extension AppState {
     /// the file the inspector will now be describing. Internal so the wiring
     /// is testable — the S1 lesson about tests that cannot reach the call site.
     func adoptSessionSidecar(at url: URL, movingFrom current: URL, for descriptor: DatasetDescriptor) {
-        let outcome = SessionSidecarLocator.copySidecarFile(from: current, to: url)
+        // A session that was left aside is not this window's: its results do not come along (#576).
+        let outcome = sessionSidecar.isSetAside(current) ? .nothingToCopy : SessionSidecarLocator.copySidecarFile(from: current, to: url)
         // Same-file detection by the SAME identity test `copySidecarFile`
         // uses, not by path string: a symlink or case-differing spelling of
         // one file would otherwise skip the re-grant below while the copy

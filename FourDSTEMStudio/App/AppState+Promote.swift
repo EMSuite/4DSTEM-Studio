@@ -43,6 +43,7 @@ extension AppState {
             // blind spot, recorded in docs/open-items.md — S1's surface, not
             // changed here.)
             gates.clearSidecarRestoreFailure()
+            sessionSidecar.endLeavingAside()   // a new open, which reads the dataset's session
             await activate(
                 descriptor: pending.source, reader: pending.reader,
                 specification: pending.configuration.specification,

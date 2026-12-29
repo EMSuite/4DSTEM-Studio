@@ -110,7 +110,40 @@ package final class SessionSidecarLocator {
     /// a successful write, cleared by `release()` when the dataset changes.
     package private(set) var wroteThisSession = false
 
-    package func noteWritten() { wroteThisSession = true }
+    package func noteWritten() {
+        wroteThisSession = true
+        setAside = nil   // the file that was written is this window's own
+    }
+
+    /// The session file this open left aside ("Ignore Session…", "Reopen Without This Session", the agent door's `without_session`): it
+    /// was said to stay on disk, so a save of this window's work never goes into it but asks for a file of its own (#576). Nil when there
+    /// was no such file, and again once the window has written its own.
+    package private(set) var setAside: URL?
+
+    /// The open dataset's session is left aside. A place without a file is nothing to protect.
+    package func leaveAside(_ url: URL) {
+        setAside = FileManager.default.fileExists(atPath: url.path) ? url : nil
+    }
+
+    /// Another open of the dataset, which reads its session again.
+    package func endLeavingAside() { setAside = nil }
+
+    /// Whether `url` is the file left aside. Not once the person has moved that file away.
+    package func isSetAside(_ url: URL) -> Bool {
+        setAside.map { FileManager.default.fileExists(atPath: $0.path) && Self.isSameFile($0, url) } ?? false
+    }
+
+    /// A name no file has yet for the session of a source whose session file is left aside, beside that file.
+    package func freeLocation(forSourcePath path: String) -> URL {
+        let folder = location(forSourcePath: path).deletingLastPathComponent()
+        let stem = URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent
+        var number = 2
+        while true {
+            let url = folder.appendingPathComponent("\(stem) session \(number)" + SessionSidecarFormat.nameSuffix, isDirectory: false)
+            guard FileManager.default.fileExists(atPath: url.path) else { return url }
+            number += 1
+        }
+    }
 
     /// "Reopen Without the Saved Session" was asked for and the window is waiting for the answer (owner card
     /// Q2 a, 2026-10-04: always ask — the reopen replaces the dataset, so everything computed in this window and
@@ -311,6 +344,7 @@ package final class SessionSidecarLocator {
         hasGrant = false
         unreadableReason = nil
         wroteThisSession = false
+        setAside = nil
         confirmsIgnore = false
     }
 
@@ -512,8 +546,8 @@ extension SessionSidecarLocator {
     }
 
     /// Whether the sidebar may say "Nothing saved yet" (review 2026-10-02 e10): not while a session file beside the
-    /// dataset could not be read — something IS saved there, and the warning above already says so.
+    /// dataset could not be read — something IS saved there, and the warning above already says so — or was left aside.
     package func mayClaimNothingSaved(hasSidecar: Bool) -> Bool {
-        !hasSidecar && unreadableReason == nil
+        !hasSidecar && unreadableReason == nil && setAside == nil
     }
 }

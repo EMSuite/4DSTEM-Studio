@@ -405,7 +405,9 @@ final class UnsavedResultsQuestionTests: XCTestCase {
         XCTAssertEqual(state.pendingRunInterruption, .open(next, configure: true))
         state.confirmRunInterruption()
         try await until { !state.openInFlight && !state.datasetSession.isLoading }   // the file does not exist; the sheet is put up here
-        state.promotionRun.replace(with: try await sheet(for: next))
+        let sheet = try await sheet(for: next)
+        sheet.answered = state.unsavedWork.stamp(for: UnsavedWork.Item.allCases)
+        state.promotionRun.replace(with: sheet)
         XCTAssertFalse(state.askBeforeInterruptingRun(.load(next)), "agreed to already")
 
         state.unsavedWork.landed(.strain)   // an agent ran it again meanwhile
@@ -428,6 +430,31 @@ final class UnsavedResultsQuestionTests: XCTestCase {
         XCTAssertNil(state.promotionRun.pendingLoad, "loading")
         try await until { !state.datasetSession.isLoading && state.hasDataset }
         XCTAssertEqual(state.unsavedResults, [])
+    }
+
+    /// The sheet of a real file keeps what was agreed to when it opened, and an agreement about another file adds nothing to it: a
+    /// result that an agent finds while the sheet is up is asked about. Mutations: the sheet not given the agreement (Load asks again);
+    /// the last agreement of the window counted (the new map goes without a word).
+    func testTheAgreementBelongsToTheSheet() async throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("sheet-\(UUID().uuidString).h5")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let source = DemoFourDDataSource()
+        _ = try await BraggVectorEMDWriter.writeCalibratedDataCube(
+            source: source, view: LoadView(fullExtentOf: try await source.discoverPrimaryDataset()), calibration: PixelCalibration(),
+            options: CalibratedDataCubeExportOptions(scanY: 0..<4, scanX: 0..<4), to: file)
+        let state = try withStrain()
+        state.openFileForConfiguration(url: file)
+        XCTAssertEqual(state.pendingRunInterruption, .open(file, configure: true))
+        state.confirmRunInterruption()
+        try await until { state.promotionRun.pendingLoad != nil && !state.datasetSession.isLoading }
+        XCTAssertFalse(state.askBeforeInterruptingRun(.load(file)), "agreed to already")
+
+        state.unsavedWork.landed(.strain)
+        state.unsavedWork.withoutAsking {}   // a spectrum that an agent opens beside it
+        state.loadPending()
+        XCTAssertEqual(state.pendingRunInterruption, .load(file))
+        state.discardPendingLoad()
+        XCTAssertNil(state.pendingRunInterruption)
     }
 
     /// The real runs report their results, and another dataset starts with none (that the load itself forgets the disks of the

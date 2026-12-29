@@ -57,12 +57,11 @@ package final class UnsavedWork {
     /// Set while an open that the person has already confirmed goes ahead, so that it is not asked about again.
     @ObservationIgnored package private(set) var isWaived = false
 
-    /// The unsaved results that were there when an open was last confirmed: one that lands later was not answered for. Load in the Open
-    /// with Options sheet asks about those only (#606).
-    @ObservationIgnored package private(set) var waived = Stamp.none
+    /// The unsaved results a confirmed open was told it may lose; none when nothing was confirmed. An open in two steps keeps them with
+    /// its sheet (`PendingLoad.answered`): one that lands later was not answered for (#606).
+    package var waived: Stamp { isWaived ? stamp(for: Item.allCases) : .none }
 
     package func withoutAsking(_ action: () -> Void) {
-        waived = stamp(for: Item.allCases)
         isWaived = true
         defer { isWaived = false }
         action()

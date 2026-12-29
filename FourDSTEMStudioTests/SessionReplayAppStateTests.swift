@@ -669,7 +669,7 @@ extension SessionReplayAppStateTests {
 
     /// A typed thickness records a new objects run and redraws nothing: the saved objects picture still shows what it says. The phase
     /// map it was counted from is what can put it out of date. Mutations: the picture judged by its own objects run; or by the phase map
-    /// that run names, which is none after new disks.
+    /// a run on record names, where the picture names none.
     func testAThicknessTypedAfterTheObjectsWereSavedLeavesTheirPictureAlone() async throws {
         let state = AppState()
         await state.openDemoFixture(specification: uniformLatticeCrop)
@@ -692,11 +692,11 @@ extension SessionReplayAppStateTests {
         XCTAssertEqual(state.displayedProduct?.kind, "precipitate_objects", "precondition")
         XCTAssertEqual(state.displayedResultOutOfDate, offThePathReason, "the phase map left the recipe with its disks")
 
-        // Drawn again at another minimum size it has a new objects run, on the path and without a phase map: still the old map's objects.
+        // Drawn again at another minimum size it names no run (#625), because its phase map has left the recipe: still the old map's objects.
         let shown = state.displayedProduct?.provenance["lineage_step"]
         state.precipitateClassification.minimumObjectAreaPx = 5
         state.refreshPrecipitateObjectsProductIfShown()
-        XCTAssertNotEqual(state.displayedProduct?.provenance["lineage_step"], shown, "precondition: drawn again, under a new run")
+        XCTAssertNotEqual(state.displayedProduct?.provenance["lineage_step"], shown, "precondition: drawn again")
         XCTAssertEqual(state.displayedResultOutOfDate, offThePathReason)
     }
 

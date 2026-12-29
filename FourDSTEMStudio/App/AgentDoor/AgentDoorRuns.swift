@@ -22,6 +22,9 @@ extension Mac4DSTEMAgentDoor {
     static let busyRefusal = AgentToolOutput.refusal(
         status: 409, message: "The window is busy. Wait until get_window says busy is false, or call stop_run.")
 
+    static let questionRefusal = AgentToolOutput.refusal(
+        status: 409, message: "The window is asking the person about a run or results that would be lost. Wait until they have answered.")
+
     /// The refusal of a tool that would replace the window's dataset (open_file, open_file_with_options, open_demo), or nil when it
     /// may go ahead. During an analysis it names the run (#313), and results the session file does not hold are named too (#576)
     /// unless the agent said to discard them: the window asks the person before an open stops a run or loses results
@@ -35,6 +38,8 @@ extension Mac4DSTEMAgentDoor {
         }
         // A file a person is opening may still be looked into (`askBeforeOpening`); an agent's open would end that look without a word.
         if state.agentBusy || state.openLook != nil { return busyRefusal }
+        // A question that stands is about this dataset: its answer must not act on another one.
+        if state.pendingRunInterruption != nil { return questionRefusal }
         let unsaved = state.unsavedWork.landed(since: answered, among: action.map(state.resultsLost) ?? state.unsavedResults)
         guard !unsaved.isEmpty, !discardUnsaved else { return nil }
         var spectra = ""

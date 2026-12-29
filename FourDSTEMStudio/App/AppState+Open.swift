@@ -39,6 +39,7 @@ extension AppState {
         }
         if !preprocess { guard claimOpen() else { return } }   // the one-load guard (mac4DSTEM#303)
         if !preprocess { OpenDatasetRegistry.beginOpening(url, by: self) }
+        let answered = unsavedWork.waived
         Task {
             defer { if !preprocess { OpenDatasetRegistry.endOpening(url, by: self); releaseOpenClaim() } }
             if !preprocess, await openAsSpectrumImageIfApplicable(url) { return }   // v5.0 WP2: there are no load options for a spectrum image
@@ -77,6 +78,7 @@ extension AppState {
                     fileByteCount: scan == nil ? size?.intValue : scan?.fileByteCount
                 )
                 pending.heldElsewhere = residency.bytesHeldElsewhere()
+                pending.answered = answered
                 let pendingEpoch = datasetSession.epoch
                 // Sample the full source through the pending array's shared cache.
                 // Both open paths report determinate progress for the same epoch.
@@ -252,6 +254,11 @@ extension AppState {
     func confirmReopenIgnoringSessionSidecar() {
         sessionSidecar.confirmsIgnore = false
         guard let recent = reopenableRecent() else { return }
+        // The commands wait for a run and for a save; an agent can have begun either while the question stood.
+        guard !analysisIsRunning, !sessionSaveIsInFlight else {
+            statusText = "Not reopened: \(activeOperation ?? "an analysis") has begun. Stop it or wait until it has finished."
+            return
+        }
         ignoreSessionForDatasetID = recent.id
         unsavedWork.withoutAsking { openRecent(recent) }   // just answered
     }

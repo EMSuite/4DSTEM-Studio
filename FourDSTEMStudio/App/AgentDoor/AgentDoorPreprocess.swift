@@ -129,7 +129,7 @@ extension Mac4DSTEMAgentDoor {
                 }
                 // The window goes on working while the configurator is up: a run, or a result that landed since open_file_with_options.
                 if let refusal = openRefusal(state, discardUnsaved: call.arguments["discard_unsaved"] == "true",
-                                             answered: state.unsavedWork.waived) { return refusal }
+                                             answered: pending.answered) { return refusal }
                 state.statusText = agentChangeLine("the open options", call.arguments)
                 state.commitPendingLoad()
                 answer["loading"] = true
@@ -204,10 +204,13 @@ extension Mac4DSTEMAgentDoor {
                     state.statusText = "An agent preprocessed: " + message
                     // A result that landed while the copy was written was not in the answer.
                     let landed = openAfter ? state.unsavedWork.landed(since: answered, among: state.unsavedResults) : []
-                    let opening = openAfter && landed.isEmpty ? state.agentRun("open_file") { await state.openFileAsync(url: destination) } : nil
+                    let asking = openAfter && state.pendingRunInterruption != nil
+                    let opening = openAfter && landed.isEmpty && !asking
+                        ? state.agentRun("open_file") { await state.openFileAsync(url: destination) } : nil
                     state.agentLastExport = AgentExportOutcome(
                         file: destination.lastPathComponent, state: .written,
-                        error: landed.isEmpty ? nil : "The copy was written, not opened. " + RunInterruptionWording.doorRefusal(unsaved: landed),
+                        error: !landed.isEmpty ? "The copy was written, not opened. " + RunInterruptionWording.doorRefusal(unsaved: landed)
+                            : asking ? "The copy was written, not opened: the window was asking the person a question." : nil,
                         openRunID: opening)
                 case .failed(let message):
                     state.agentExportFailed(destination.lastPathComponent, SimpleError(message), alert: false)   // the sheet shows it

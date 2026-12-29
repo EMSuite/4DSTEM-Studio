@@ -198,12 +198,14 @@ extension AppState {
         // D4: a one-shot, identity-stamped skip. Consumed unconditionally so
         // it cannot linger past this open; honored only when it names the
         // dataset actually being opened.
-        if let ignored = ignoreSessionForDatasetID {
-            ignoreSessionForDatasetID = nil
-            if ignored == URL(fileURLWithPath: descriptor.filePath).standardizedFileURL.path {
-                statusText = "Opened without the saved session — the session file file is untouched"
-                return nil
-            }
+        let ignored = ignoreSessionForDatasetID == URL(fileURLWithPath: descriptor.filePath).standardizedFileURL.path
+        ignoreSessionForDatasetID = nil
+        let location = sessionSidecar.location(for: descriptor)
+        // Reopen at Full Extent comes here again without a new open (`release()`): a session left aside stays aside.
+        if ignored || sessionSidecar.isSetAside(location) {
+            sessionSidecar.leaveAside(location)
+            statusText = "Opened without the saved session, whose file is untouched"
+            return nil
         }
         let epoch = datasetSession.epoch
         // A sidecar another source wrote (`scan.h5`'s, opened beside `scan.dm4`) is left alone and this dataset's own

@@ -317,7 +317,7 @@ jobs:
         # Restored on every run, saved only by a run on main (the nightly; the step after the gate), so pull requests read
         # main's store and never push it out of the repository's 10 GB of caches.
         if: needs.changes.outputs.light != 'true' && runner.environment == 'github-hosted'
-        uses: actions/cache/restore@v5
+        uses: actions/cache/restore@v6
         with:
           path: ~/Library/Caches/mac4dstem-compilation-cache
           key: xccache-${{ runner.os }}-${{ github.run_id }}
@@ -328,7 +328,7 @@ jobs:
         run: MAC4DSTEM_COMPILATION_CACHE="$HOME/Library/Caches/mac4dstem-compilation-cache" tools/run-tests.sh unit
       - name: Save the compilation cache (main, GitHub's runners)
         if: needs.changes.outputs.light != 'true' && runner.environment == 'github-hosted' && github.ref == 'refs/heads/main'
-        uses: actions/cache/save@v5
+        uses: actions/cache/save@v6
         with:
           path: ~/Library/Caches/mac4dstem-compilation-cache
           key: xccache-${{ runner.os }}-${{ github.run_id }}
